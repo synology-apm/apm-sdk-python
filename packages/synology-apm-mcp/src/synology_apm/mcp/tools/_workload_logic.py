@@ -103,17 +103,17 @@ def mutation_params(
 async def backup_body(
     cat: WorkloadCategory, apm: APMClient, *, workload_id: str, namespace: str,
     saas_id: str | None = None, workload_type: str | None = None,
-) -> Any:
+) -> None:
     workload = await resolve_workload(cat, apm, workload_id=workload_id, namespace=namespace, saas_id=saas_id, workload_type=workload_type)
-    return await cat.collection_fn(apm).backup_now(workload)
+    await cat.collection_fn(apm).backup_now(workload)
 
 
 async def cancel_body(
     cat: WorkloadCategory, apm: APMClient, *, workload_id: str, namespace: str,
     saas_id: str | None = None, workload_type: str | None = None,
-) -> Any:
+) -> None:
     workload = await resolve_workload(cat, apm, workload_id=workload_id, namespace=namespace, saas_id=saas_id, workload_type=workload_type)
-    return await cat.collection_fn(apm).cancel_backup(workload)
+    await cat.collection_fn(apm).cancel_backup(workload)
 
 
 async def list_versions_body(
@@ -147,30 +147,30 @@ async def get_version_body(
 async def lock_version_body(
     cat: WorkloadCategory, apm: APMClient, *, workload_id: str, namespace: str, version_id: str,
     saas_id: str | None = None, workload_type: str | None = None,
-) -> Any:
+) -> None:
     _, version = await resolve_version(cat, apm, workload_id=workload_id, namespace=namespace, saas_id=saas_id, workload_type=workload_type, version_id=version_id)
-    return await cat.collection_fn(apm).lock_version(version)
+    await cat.collection_fn(apm).lock_version(version)
 
 
 async def unlock_version_body(
     cat: WorkloadCategory, apm: APMClient, *, workload_id: str, namespace: str, version_id: str,
     saas_id: str | None = None, workload_type: str | None = None,
-) -> Any:
+) -> None:
     _, version = await resolve_version(cat, apm, workload_id=workload_id, namespace=namespace, saas_id=saas_id, workload_type=workload_type, version_id=version_id)
-    return await cat.collection_fn(apm).unlock_version(version)
+    await cat.collection_fn(apm).unlock_version(version)
 
 
 async def change_plan_body(
     cat: WorkloadCategory, apm: APMClient, *, plan_id: str, workload_id: str, namespace: str,
     saas_id: str | None = None, workload_type: str | None = None,
-) -> Any:
+) -> None:
     workload = await resolve_workload(cat, apm, workload_id=workload_id, namespace=namespace, saas_id=saas_id, workload_type=workload_type)
     plan = (
         await apm.retirement_plans.get(plan_id)
         if workload.is_retired
         else await apm.plans.get(plan_id)
     )
-    return await cat.collection_fn(apm).change_plan(workload, plan)
+    await cat.collection_fn(apm).change_plan(workload, plan)
 
 
 async def retire_workload(apm: APMClient, workload: Any, plan_id: str, collection_fn: Callable[[APMClient], Any]) -> dict[str, Any]:
@@ -188,7 +188,7 @@ async def destructive_workload_mutation(
     workload_id: str,
     namespace: str,
     confirm: bool,
-    execute_fn: Callable[[Any], Awaitable[Any]],
+    execute_fn: Callable[[Any], Awaitable[ToolResult | None]],
     saas_id: str | None = None,
     workload_type: str | None = None,
 ) -> ToolResult:

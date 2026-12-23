@@ -46,8 +46,9 @@ variables, a configured profile, or a script's own `--profile` flag instead.)
 The tables below show only the script name for readability.
 
 All scripts print progress to `stderr` and machine-readable output (`-o csv` / `-o json`,
-where supported) to `stdout`, so `uv run --env-file .env python examples/<name>.py -o csv
-> out.csv` captures data cleanly while still showing progress in the terminal.
+where supported) to `stdout`, so
+`uv run --env-file .env python examples/<name>.py -o csv > out.csv` captures data cleanly
+while still showing progress in the terminal.
 
 ## Examples by Category
 

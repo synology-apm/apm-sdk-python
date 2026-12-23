@@ -3,6 +3,7 @@
   "owner": {
     "name": "Synology APM SDK maintainers"
   },
+  "description": "Synology ActiveProtect Manager (APM) MCP server and workflow skills.",
   "plugins": [
     {
       "name": "synology-apm-mcp",

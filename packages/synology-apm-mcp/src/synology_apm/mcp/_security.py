@@ -55,7 +55,7 @@ def confirm_or_preview(action: str, target: dict[str, Any], warning: str) -> dic
 
 
 @overload
-async def run_audited_tool(coro: Awaitable[None], action: str, params: dict[str, Any]) -> ToolResult: ...
+async def run_audited_tool(coro: Awaitable[ToolResult | None], action: str, params: dict[str, Any]) -> ToolResult: ...
 @overload
 async def run_audited_tool(coro: Awaitable[_T], action: str, params: dict[str, Any]) -> _T: ...
 async def run_audited_tool(coro: Awaitable[Any], action: str, params: dict[str, Any]) -> Any:
@@ -80,7 +80,7 @@ async def destructive_tool(
     warning: str,
     resolve_coro: Awaitable[Any],
     preview_target_fn: Callable[[Any], dict[str, Any]],
-    execute_fn: Callable[[Any], Awaitable[Any]],
+    execute_fn: Callable[[Any], Awaitable[ToolResult | None]],
     params: dict[str, Any],
 ) -> ToolResult:
     """Generic handler for admin+confirm tools: resolve → preview-or-execute.

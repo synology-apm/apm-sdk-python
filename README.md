@@ -26,11 +26,11 @@ section for the supported versions and how cross-version differences are handled
 
 ## AI Agent Integration (MCP Server)
 
-`synology-apm-mcp` exposes APM operations — backups, restores, protection plans, M365 and GWS workloads, infrastructure, activities, and logs — as [Model Context Protocol](https://modelcontextprotocol.io/) tools for AI agents such as Claude Desktop and ChatGPT Desktop, plus workflow skills that teach agents domain goals (daily backup reports, storage capacity analysis, failure investigation, and more).
+`synology-apm-mcp` exposes APM operations — backups, restores, protection plans, M365 and GWS workloads, infrastructure, activities, and logs — as [Model Context Protocol](https://modelcontextprotocol.io/) tools for AI agents such as the Claude and ChatGPT desktop apps, plus workflow skills that teach agents domain goals (daily backup reports, storage capacity analysis, failure investigation, and more).
 
 ### Install the MCP Server
 
-See [`packages/synology-apm-mcp/README.md`](packages/synology-apm-mcp/README.md) for the full setup guide — Claude Desktop, ChatGPT Desktop, environment variables, operation modes, and audit logging.
+See [`packages/synology-apm-mcp/README.md`](packages/synology-apm-mcp/README.md) for the full setup guide — the Claude and ChatGPT desktop apps, environment variables, operation modes, and audit logging.
 
 ---
 
@@ -129,7 +129,7 @@ Then open `docs/_build/html/index.html` in your browser.
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Example-data conventions (canonical placeholder values for docstrings, examples, and test fixtures) |
 | [`APM_PRODUCT_OVERVIEW.md`](APM_PRODUCT_OVERVIEW.md) | APM product/domain knowledge: workload categories, protection plans, backup copy, and other core concepts |
 | [`packages/synology-apm-cli/README.md`](packages/synology-apm-cli/README.md) | CLI command reference — authentication, output formats, full command list |
-| [`packages/synology-apm-mcp/README.md`](packages/synology-apm-mcp/README.md) | MCP server guide — Claude Desktop / ChatGPT Desktop setup, operation modes, available tools and workflow skills |
+| [`packages/synology-apm-mcp/README.md`](packages/synology-apm-mcp/README.md) | MCP server guide — Claude / ChatGPT desktop app setup, operation modes, available tools and workflow skills |
 | [`packages/synology-apm-sdk/README.md`](packages/synology-apm-sdk/README.md) | SDK developer guide — quick start and usage examples for every module |
 | [API Reference](https://synology-apm.github.io/apm-sdk-python/) | Full SDK API reference — every public class, method, and type signature (Sphinx, hosted on GitHub Pages) |
 | [`examples/README.md`](examples/README.md) | Example automation scripts (inventory, reports, bulk import/export, …) |

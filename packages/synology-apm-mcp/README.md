@@ -33,21 +33,23 @@ verification code and registers this device as trusted for the profile — the M
 never handles a two-factor code; it only ever uses whatever trusted device `config set` already
 registered for the profile it's pointed at. See "Troubleshooting" below.
 
-## Claude Desktop (Cowork)
+## Claude Desktop App (plugin)
 
-**Prerequisite:** the Claude desktop app (Cowork).
+**Prerequisite:** the Claude desktop app. The plugin's MCP server runs locally, so it works in
+desktop-app sessions, not in Claude on the web.
 
-1. Open **Customize → Plugins → Add marketplace → Add from a repository**, and enter the URL `synology-apm/apm-sdk-python`.
-2. In **Plugins → Personal**, find **Synology APM MCP Server** and click **+** to install — this installs the MCP server and its workflow skills together.
+1. Open **Plugins** in the sidebar, click **Add → Add marketplace**, enter `synology-apm/apm-sdk-python` in **URL**, and click **Sync**. Optionally turn on **Sync automatically** to pick up new plugin releases.
+2. In the marketplace's plugin list, click **+** next to **Synology APM MCP Server**. This installs the MCP server and its workflow skills together.
 
 This plugin connects using the `default` `synology-apm-cli` profile and `operator` mode.
-Claude Desktop currently has no UI to change plugin settings after install — if you need a
-different profile or mode, install manually instead (see Claude Desktop (manual config)
-below).
+The Claude desktop app currently has no UI to change plugin settings after install. If you
+need a different profile or mode, install manually instead (see Claude Desktop App (manual
+config) below).
 
-## Claude Desktop (manual config)
+## Claude Desktop App (manual config)
 
-Open **Settings → Developer**, click **Edit Config**, and add the following:
+Open **Settings → Developer**, click **Edit Config** to open `claude_desktop_config.json`,
+add the following, then fully quit and restart the app:
 
 ```json
 {
@@ -64,21 +66,23 @@ Open **Settings → Developer**, click **Edit Config**, and add the following:
 }
 ```
 
-## ChatGPT Desktop (Work)
+## ChatGPT Desktop App (plugin)
 
-**Prerequisite:** the ChatGPT desktop app (Work).
+**Prerequisite:** the ChatGPT desktop app. The plugin's MCP server runs locally, so it is
+available only in the desktop app.
 
-1. Open **Plugins → Add marketplace**, and enter `synology-apm/apm-sdk-python` as the source.
-2. In **Plugins → Personal**, find **synology-apm-mcp** and click **Install**.
+1. Open **Plugins** in the sidebar, click **Add → Add a marketplace**, enter `synology-apm/apm-sdk-python` in **Source** (leave **Git ref** and **Sparse paths** empty), and click **Add marketplace**.
+2. Under **Personal → synology-apm**, click **+** next to **synology-apm-mcp**. This installs the MCP server and its workflow skills together.
 
 This plugin connects using the `default` `synology-apm-cli` profile and `operator` mode.
-ChatGPT Desktop currently has no UI to change plugin settings after install — if you need a
-different profile or mode, install manually instead (see ChatGPT Desktop (manual config)
-below).
+The ChatGPT desktop app currently has no UI to change plugin settings after install. If you
+need a different profile or mode, install manually instead (see ChatGPT Desktop App (manual
+config) below).
 
-## ChatGPT Desktop (manual config)
+## ChatGPT Desktop App (manual config)
 
-Open `~/.codex/config.toml` (shared with the Codex CLI/IDE extension) and add the following:
+Open `~/.codex/config.toml` (shared by the ChatGPT desktop app, the Codex CLI, and the Codex
+IDE extension) and add the following:
 
 ```toml
 [mcp_servers.synology-apm]
@@ -155,8 +159,8 @@ found at all, an invalid or expired password, an unreachable host, a self-signed
 certificate without `APM_NO_VERIFY_SSL` set, a target that is not the primary APM
 management server, or a two-factor-enabled account with no valid trusted device registered
 for the profile, all print a diagnostic line to stderr (visible when running
-`synology-apm-mcp` directly, or in the host application's MCP server logs, e.g. Claude
-Desktop's Developer settings) but do not stop the process. Every tool call then returns a
+`synology-apm-mcp` directly, or in the host application's MCP server logs, e.g. the Claude
+desktop app's Developer settings) but do not stop the process. Every tool call then returns a
 JSON error describing the failure together with a hint to reconfigure: re-run `uvx
 synology-apm-cli config set`, fix the `APM_HOST`/`APM_USERNAME`/`APM_PASSWORD`/
 `APM_NO_VERIFY_SSL` environment variables directly, or select a different configured profile
@@ -197,7 +201,7 @@ tenant/domain) complements the `apm://saas-applications` resource for larger ten
 
 ## Workflow Skills
 
-When installed via the Claude Desktop (Cowork) or ChatGPT Desktop (Work) plugin,
+When installed as a plugin in the Claude or ChatGPT desktop app,
 workflow skills are also available (a manually configured server does not get them):
 
 - **daily-backup-report** — Status report for a time window

@@ -296,8 +296,8 @@ way it is:
 ## Relationship to Workflow Skills
 
 `skills/` (repo root) contains hand-authored `SKILL.md` workflow skills that compose multiple MCP tools into
-a task. They are bundled with the MCP server only when installed via the Claude Desktop (Cowork) / ChatGPT
-Desktop (Work) plugin — not with a manually-configured server — see `packages/synology-apm-mcp/README.md`.
+a task. They are bundled with the MCP server only when installed as a plugin in the Claude / ChatGPT
+desktop app — not with a manually-configured server — see `packages/synology-apm-mcp/README.md`.
 Skill content itself (plain markdown, not Python) is out of scope for this document; see
 `skills/apm-mcp-conventions/SKILL.md` for the shared conventions the other skills point to, several of which
 mirror conventions recorded above (destructive preview/confirm, list result shape, mode gating).

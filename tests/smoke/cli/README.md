@@ -224,7 +224,7 @@ Each run creates `reports/<UTC timestamp>/`:
   `SKIPPED: <reason>`, each with its optional `note=` and a link into the step's
   `<domain>.md` section when one exists), links to each `<domain>.md`, and a pointer to
   `MANUAL_TESTS.md`.
-- **`<domain>.md`** — a `### \`<step>\`` section for each `ctx.run`/`ctx.run_both` call that
+- **`<domain>.md`** — a `` ### `<step>` `` section for each `ctx.run`/`ctx.run_both` call that
   captured API calls or exited unexpectedly (steps with neither produce no section — their
   result lives only in the `index.md` checklist). Each section lists the captured API calls
   (method + path + HTTP status, query params, request body, response — truncated responses
