@@ -4,11 +4,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from ._shared import auto_to_dict
+from ._base import _Model
 
 
 @dataclass(frozen=True)
-class GWSAutoBackupRule:
+class GWSAutoBackupRule(_Model):
     """A User Services auto-backup rule for a GWS domain.
 
     User Services rules automatically add Mail, Calendar, Contact, and/or Drive members
@@ -35,13 +35,9 @@ class GWSAutoBackupRule:
     contact_group_ids: tuple[str, ...]
     drive_group_ids: tuple[str, ...]
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class GWSSharedDriveSetting:
+class GWSSharedDriveSetting(_Model):
     """Auto-backup setting for the Shared Drive Collaboration Service (enabled when plan_id is non-empty).
 
     Shared Drives are domain-wide — all shared drives are automatically included when enabled.
@@ -61,13 +57,9 @@ class GWSSharedDriveSetting:
         """True when the Shared Drive collaboration service has an assigned backup plan."""
         return bool(self.plan_id)
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class GWSAutoBackupRuleListResult:
+class GWSAutoBackupRuleListResult(_Model):
     """Full auto-backup configuration for one GWS domain.
 
     Attributes:
@@ -82,14 +74,8 @@ class GWSAutoBackupRuleListResult:
     include_unlicensed_accounts: bool
     include_archived_accounts: bool
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(
-            self,
-            exclude=frozenset({"shared_drive_setting"}),
-            extra={
-                "shared_drive_setting": (
-                    self.shared_drive_setting.to_dict() if self.shared_drive_setting is not None else None
-                ),
-            },
-        )
+    _dict_exclude = frozenset({"shared_drive_setting"})
+
+    def _dict_extra(self) -> dict[str, Any]:
+        # Excluded and added back so that it keeps its place at the end of the output.
+        return {"shared_drive_setting": self.shared_drive_setting}

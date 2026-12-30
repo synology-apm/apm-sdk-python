@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import dataclasses
 import json
-from unittest.mock import AsyncMock
 
 import pytest
 
@@ -13,7 +12,6 @@ from synology_apm.sdk.models.workload import M365Workload
 from tests.unit.cli.commands._m365_fixtures import (
     NAMESPACE,
     SAMPLE_PLAN,
-    SAMPLE_RETIREMENT_PLAN,
     SAMPLE_TENANT,
     SAMPLE_WL,
     TENANT_ID,
@@ -21,7 +19,9 @@ from tests.unit.cli.commands._m365_fixtures import (
     WORKLOAD_UID,
     make_mock_apm,
 )
-from tests.unit.cli.conftest import invoke_cli
+from tests.unit.cli.commands._saas_fixtures import SAMPLE_RETIREMENT_PLAN
+from tests.unit.cli.conftest import assert_usage_error, invoke_cli
+from tests.unit.client_double import make_mock_client
 
 SAMPLE_WL_RETIRED = dataclasses.replace(
     SAMPLE_WL, is_retired=True, status=WorkloadStatus.RETIRED,
@@ -34,7 +34,6 @@ SAMPLE_WL_RETIRED = dataclasses.replace(
 
 
 def test_m365_exchange_list_table_shows_workloads() -> None:
-    """m365 exchange list should show workload names in table."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, ["m365", "exchange", "list", "-t", TENANT_ID])
@@ -43,7 +42,6 @@ def test_m365_exchange_list_table_shows_workloads() -> None:
     assert "alice@contoso.com" in result.output
 
 def test_m365_exchange_list_json_output() -> None:
-    """m365 exchange list --output json should produce JSON array."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, ["m365", "exchange", "list", "-t", TENANT_ID, "--output", "json"])
@@ -53,7 +51,6 @@ def test_m365_exchange_list_json_output() -> None:
     assert isinstance(data, list)
 
 def test_m365_exchange_list_table_shows_tenant_header() -> None:
-    """m365 exchange list (table) should fetch and display the tenant header."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, ["m365", "exchange", "list", "-t", TENANT_ID])
@@ -65,7 +62,6 @@ def test_m365_exchange_list_table_shows_tenant_header() -> None:
 
 
 def test_m365_exchange_list_table_shows_dash_for_empty_domain() -> None:
-    """Tenant header shows '-' for the domain when domain is empty."""
     partial_tenant = dataclasses.replace(SAMPLE_TENANT, domain="")
     mock_apm = make_mock_apm(tenant=partial_tenant)
 
@@ -99,7 +95,7 @@ def test_m365_exchange_list_csv_output() -> None:
     assert "backup_server" not in headers       # nested field name must not appear
     assert "apm-server-01" in result.output     # value of backup_server.name
 
-@pytest.mark.parametrize("subcommand,expected_type", [
+@pytest.mark.parametrize(("subcommand", "expected_type"), [
     ("exchange", M365WorkloadType.EXCHANGE),
     ("onedrive", M365WorkloadType.ONEDRIVE),
 ])
@@ -115,7 +111,6 @@ def test_m365_list_passes_workload_type_to_sdk(
     assert call_kwargs["workload_type"] == expected_type
 
 def test_m365_exchange_list_passes_limit_to_sdk() -> None:
-    """m365 exchange list --limit 50 should call workloads.list(limit=50)."""
     mock_apm = make_mock_apm()
 
     invoke_cli(mock_apm, ["m365", "exchange", "list", "-t", TENANT_ID, "--limit", "50"])
@@ -124,7 +119,6 @@ def test_m365_exchange_list_passes_limit_to_sdk() -> None:
     assert call_kwargs["limit"] == 50
 
 def test_m365_exchange_list_verbose_shows_ids() -> None:
-    """m365 exchange list --verbose should show workload ID and namespace."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(
@@ -147,7 +141,6 @@ def test_m365_exchange_list_auto_resolves_first_tenant() -> None:
     mock_apm.saas.list.assert_called_once()
 
 def test_m365_exchange_list_retired_flag() -> None:
-    """m365 exchange list --retired should call workloads.list(is_retired=True)."""
     mock_apm = make_mock_apm()
 
     invoke_cli(mock_apm, ["m365", "exchange", "list", "-t", TENANT_ID, "--retired"])
@@ -190,7 +183,6 @@ def test_m365_exchange_list_plan_filter_resolves_by_name() -> None:
     assert call_kwargs["plan"] == [SAMPLE_PLAN]
 
 def test_m365_exchange_list_plan_filter_resolves_against_retirement_plans_when_retired() -> None:
-    """m365 exchange list --retired --plan <name> resolves against Retirement Plans."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, [
@@ -214,7 +206,7 @@ def test_m365_exchange_list_no_filter_passes_none(kwarg_name: str) -> None:
     call_kwargs = mock_apm.m365.workloads.list.call_args.kwargs
     assert call_kwargs[kwarg_name] is None
 
-@pytest.mark.parametrize("status_flags,expected_status", [
+@pytest.mark.parametrize(("status_flags", "expected_status"), [
     (["--status", "failed"], [WorkloadStatus.FAILED]),
     (
         ["--status", "failed", "--status", "partial"],
@@ -233,13 +225,12 @@ def test_m365_exchange_list_status_filter(
     call_kwargs = mock_apm.m365.workloads.list.call_args.kwargs
     assert call_kwargs["status"] == expected_status
 
-def test_m365_exchange_list_invalid_status_exits_1() -> None:
-    """m365 exchange list --status <invalid> should exit with code 1."""
+def test_m365_exchange_list_invalid_status_exits_2() -> None:
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, ["m365", "exchange", "list", "-t", TENANT_ID, "--status", "nope"])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
 
 def test_m365_exchange_list_shows_backup_server_name() -> None:
     """m365 exchange list table should display the backup server hostname."""
@@ -262,7 +253,6 @@ def test_m365_exchange_get_direct_mode() -> None:
     )
 
 def test_m365_exchange_get_search_mode() -> None:
-    """m365 exchange get <identity> should call workloads.get with keyword."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, ["m365", "exchange", "get", "alice@contoso.com", "-t", TENANT_ID])
@@ -284,7 +274,6 @@ def test_m365_exchange_get_shows_backup_server() -> None:
     assert "apm-server-01" in result.output
 
 def test_m365_exchange_get_json_output() -> None:
-    """m365 exchange get --output json should output JSON object."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, [
@@ -296,27 +285,23 @@ def test_m365_exchange_get_json_output() -> None:
     data = json.loads(result.stdout)
     assert data["workload_id"] == WORKLOAD_ID
 
-def test_m365_exchange_get_no_args_shows_help() -> None:
-    """m365 exchange get without arguments should show help and exit 0."""
-    result = invoke_cli(AsyncMock(), ["m365", "exchange", "get"])
+def test_m365_exchange_get_no_args_is_usage_error() -> None:
+    result = invoke_cli(make_mock_client(), ["m365", "exchange", "get"])
 
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing NAME or --id.")
 
-def test_m365_exchange_get_id_without_namespace_exits_1() -> None:
-    """m365 exchange get --id without --namespace should exit with code 1."""
-    result = invoke_cli(AsyncMock(), ["m365", "exchange", "get", "--id", WORKLOAD_UID])
+def test_m365_exchange_get_id_without_namespace_exits_2() -> None:
+    result = invoke_cli(make_mock_client(), ["m365", "exchange", "get", "--id", WORKLOAD_UID])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
 
-def test_m365_exchange_get_name_and_id_conflict_exits_1() -> None:
-    """m365 exchange get <name> --id <uid> should exit with code 1."""
-    result = invoke_cli(AsyncMock(), [
+def test_m365_exchange_get_name_and_id_conflict_exits_2() -> None:
+    result = invoke_cli(make_mock_client(), [
         "m365", "exchange", "get", "alice@contoso.com",
         "--id", WORKLOAD_UID, "--namespace", NAMESPACE,
     ])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
 
 def test_m365_exchange_backup_direct_mode_triggers_backup() -> None:
     """m365 exchange backup --id --namespace should call backup_now."""
@@ -331,7 +316,6 @@ def test_m365_exchange_backup_direct_mode_triggers_backup() -> None:
     mock_apm.m365.workloads.backup_now.assert_called_once()
 
 def test_m365_exchange_backup_quiet_suppresses_output() -> None:
-    """m365 exchange backup --quiet should produce minimal output."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, [
@@ -410,12 +394,10 @@ def test_m365_exchange_retire_abort_exits_4() -> None:
 
     assert result.exit_code == 4
 
-def test_m365_exchange_retire_no_plan_shows_help() -> None:
-    """m365 exchange retire without --plan should show help and exit 0."""
-    result = invoke_cli(AsyncMock(), ["m365", "exchange", "retire", "--id", WORKLOAD_UID, "--namespace", NAMESPACE])
+def test_m365_exchange_retire_no_plan_is_usage_error() -> None:
+    result = invoke_cli(make_mock_client(), ["m365", "exchange", "retire", "--id", WORKLOAD_UID, "--namespace", NAMESPACE])
 
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing --plan.")
 
 def test_m365_exchange_change_plan_search_mode_active_workload() -> None:
     """change-plan on an active workload resolves --plan against Protection Plans by name."""
@@ -493,12 +475,10 @@ def test_m365_exchange_change_plan_abort_exits_4() -> None:
     mock_apm.m365.workloads.change_plan.assert_not_called()
 
 
-def test_m365_exchange_change_plan_no_plan_shows_help() -> None:
-    """m365 exchange change-plan without --plan should show help and exit 0."""
-    result = invoke_cli(AsyncMock(), ["m365", "exchange", "change-plan", "--id", WORKLOAD_UID, "--namespace", NAMESPACE])
+def test_m365_exchange_change_plan_no_plan_is_usage_error() -> None:
+    result = invoke_cli(make_mock_client(), ["m365", "exchange", "change-plan", "--id", WORKLOAD_UID, "--namespace", NAMESPACE])
 
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing --plan.")
 
 
 def test_m365_exchange_cancel_abort_exits_4() -> None:
@@ -549,7 +529,7 @@ def test_m365_exchange_retire_search_mode_already_retired_errors() -> None:
             return SAMPLE_WL_RETIRED
         raise _NotFound("not found", resource_type="M365Workload", resource_id=name)
 
-    mock_apm.m365.workloads.get_by_name = AsyncMock(side_effect=_get_by_name)
+    mock_apm.m365.workloads.get_by_name.side_effect = _get_by_name
 
     result = invoke_cli(mock_apm, [
         "m365", "exchange", "retire", "alice@contoso.com",

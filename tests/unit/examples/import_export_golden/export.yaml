@@ -1,0 +1,528 @@
+version: 1
+
+# Backup server reference table — one entry per backup server.
+#   ref_key    — stable in-YAML alias; referenced by backup_server_ref and destination_ref
+#                throughout this file. Assign any unique name; rename freely.
+#   name_or_id — server display name or UUID.
+#                If a UUID is given, only an exact UUID match is used; UUID not found is an error.
+#                If a display name is given, a case-insensitive name match is used.
+# 
+# Informational comment per entry (name_or_id UUID, name, hostname, type, description)
+# is not read on import.
+backup_servers:
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174001 | name: apm-server-01 | hostname: 192.0.2.1 | type: dp | description: Head office
+  - ref_key: server-1
+    name_or_id: apm-server-01
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174002 | name: apm-server-02 | hostname: 192.0.2.2 | type: dp
+  - ref_key: server-2
+    name_or_id: apm-server-02
+
+# Remote storage reference table — one entry per remote storage target.
+#   ref_key        — stable in-YAML alias; referenced by destination_ref in tiering plans
+#                    and backup copy configurations. Assign any unique name; rename freely.
+#   name_or_id     — storage display name or UUID.
+#                    If a UUID is given, only an exact UUID match is used; UUID not found is an error.
+#                    If a display name is given, a case-insensitive name match is used.
+#   endpoint       — connection address. Present for active_protect_vault (host:port)
+#                    and s3_compatible (https://... URL with port).
+#                    Not included for endpoint-free types (amazon_s3, amazon_s3_china,
+#                    c2_object_storage, wasabi, azure_blob, azure_blob_china) — see endpoint
+#                    in per-entry comment.
+#   storage_type   — storage type value (active_protect_vault, s3_compatible, etc.).
+#   encryption_enabled — true if client-side encryption is enabled.
+#   vault_name     — bucket name (S3), vault name (APV), or container name (Azure Blob Storage);
+#                    exported as-is, informational — the server provides the authoritative value
+#                    at import time.
+#   account_name   — Azure storage account name. Only present for azure_blob/azure_blob_china.
+#   trust_self_signed  — true to auto-fetch and trust the endpoint's self-signed certificate.
+#                        Present for active_protect_vault and s3_compatible only.
+#                        Endpoint-free types (amazon_s3, etc.) use CA-signed public endpoints.
+# 
+# Informational comment per entry (name_or_id UUID, endpoint, type) is not read on import.
+# 
+# Import: active_protect_vault, s3_compatible, amazon_s3, amazon_s3_china, c2_object_storage,
+#   wasabi, azure_blob, and azure_blob_china types are supported (all imported natively).
+#   amazon_s3 / amazon_s3_china / c2_object_storage / wasabi: imported via native endpoint-free path
+#   (no endpoint or trust_self_signed needed); endpoint in this file is informational only (in comment).
+#   azure_blob / azure_blob_china: also endpoint-free; registered using a Microsoft Entra
+#   application's tenant_id/client_id/secret, supplied via --storage-credentials (see below).
+#   Supply credentials via --storage-credentials (CSV columns: storage_type, endpoint, vault_name,
+#   access_key, secret_key, relink_encryption_key, tenant_id, client_id, secret). access_key/secret_key
+#   are used for every type except azure_blob/azure_blob_china, which use tenant_id/client_id/secret
+#   instead (the Microsoft Entra application's tenant ID, application/client ID, and client secret).
+#   Credential lookup key is (storage_type, endpoint, vault_name) — portable across APM instances.
+#   storage_type disambiguates entries with the same vault name across different services
+#   (e.g. amazon_s3 vs wasabi with the same bucket name).
+#   For amazon_s3 / amazon_s3_china / c2_object_storage / wasabi / azure_blob / azure_blob_china,
+#   endpoint column must be '' (empty) in the CSV — matches the absent endpoint field in the YAML.
+#   relink_encryption_key: blank for first-time registration. After a successful create of an
+#   encrypted vault, the import tool renames the CSV to <file>.<timestamp>.bak, then overwrites
+#   relink_encryption_key with the newly issued key so the CSV is ready for the next re-add.
+#   If unmanaged backup catalogs are found in the vault during import, the entry is reported
+#   as an error — re-add manually via the SDK passing unmanaged_retirement_plan.
+remote_storages:
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174030 | name: APV Vault | endpoint: apv.example.com:8444 | type: active_protect_vault
+  - ref_key: storage-1
+    name_or_id: APV Vault
+    endpoint: apv.example.com:8444
+    storage_type: active_protect_vault
+    encryption_enabled: false
+    vault_name: my-vault
+    trust_self_signed: true
+
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174031 | name: c2_object_storage-remote | endpoint: https://s3.example.com:443 | type: c2_object_storage | import: native endpoint-free path (no endpoint or trust_self_signed needed)
+  - ref_key: storage-2
+    name_or_id: c2_object_storage-remote
+    storage_type: c2_object_storage
+    encryption_enabled: false
+    vault_name: my-bucket
+
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174032 | name: amazon_s3-remote | endpoint: https://s3.example.com:443 | type: amazon_s3 | import: native endpoint-free path (no endpoint or trust_self_signed needed)
+  - ref_key: storage-3
+    name_or_id: amazon_s3-remote
+    storage_type: amazon_s3
+    encryption_enabled: false
+    vault_name: my-bucket
+
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174033 | name: amazon_s3_china-remote | endpoint: https://s3.example.com:443 | type: amazon_s3_china | import: native endpoint-free path (no endpoint or trust_self_signed needed)
+  - ref_key: storage-4
+    name_or_id: amazon_s3_china-remote
+    storage_type: amazon_s3_china
+    encryption_enabled: false
+    vault_name: my-bucket
+
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174034 | name: wasabi-remote | endpoint: https://s3.example.com:443 | type: wasabi | import: native endpoint-free path (no endpoint or trust_self_signed needed)
+  - ref_key: storage-5
+    name_or_id: wasabi-remote
+    storage_type: wasabi
+    encryption_enabled: false
+    vault_name: my-bucket
+
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174035 | name: azure-remote | endpoint: https://s3.example.com:443 | type: azure_blob | import: Microsoft Entra application credentials required (see --storage-credentials)
+  - ref_key: storage-6
+    name_or_id: azure-remote
+    storage_type: azure_blob
+    encryption_enabled: false
+    vault_name: my-container
+    account_name: azurestorage01
+
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174036 | name: azure-china-remote | endpoint: https://s3.example.com:443 | type: azure_blob_china | import: Microsoft Entra application credentials required (see --storage-credentials)
+  - ref_key: storage-7
+    name_or_id: azure-china-remote
+    storage_type: azure_blob_china
+    encryption_enabled: false
+    vault_name: my-container
+    account_name: azurestorage01
+
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174037 | name: tiering-remote | endpoint: https://s3.example.com:443 | type: s3_compatible
+  - ref_key: storage-8
+    name_or_id: tiering-remote
+    endpoint: https://s3.example.com:443
+    storage_type: s3_compatible
+    encryption_enabled: true
+    vault_name: my-bucket
+    trust_self_signed: true
+
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174038 | name: unknown-remote | endpoint: https://s3.example.com:443 | type: unknown | import: not supported for this type
+  - ref_key: storage-9
+    name_or_id: unknown-remote
+    endpoint: https://s3.example.com:443
+    storage_type: unknown
+    encryption_enabled: false
+    vault_name: my-bucket
+    trust_self_signed: false
+
+# Protection plans — machine workloads (VM, PC, PS, FS, database), Microsoft 365, and Google Workspace.
+#   ref_key                         — stable in-YAML alias; referenced by plan_ref in file_servers
+#                                       below. Assign any unique name; rename freely.
+#   name_or_id                      — plan display name or UUID.
+#                                       If a UUID is given, only an exact UUID match is used;
+#                                       UUID not found on this server is an error.
+#                                       If a display name is given, a case-insensitive name match
+#                                       is used; no match triggers plan creation.
+#   type                            — "machine" | "m365" | "gws".
+#   description                     — optional description.
+#   is_immutable                    — true to prevent manual deletion of backup data.
+#   retention                       — retention policy:
+#                                       type: keep_all | keep_days | keep_versions | keep_advanced
+#                                       days / versions / gfs depending on type.
+#   schedule                        — backup frequency: frequency, start_time (HH:MM), weekdays list.
+#   run_schedule_by_controller_time — true to use the management server's local clock.
+#   backup_copy                     — optional secondary copy config; null to disable.
+#                                       destination_type: appliance | remote_storage
+#                                       destination_ref: ref_key from the ref table above.
+#   vm_config / pc_config / ps_config / db_config
+#                                   — workload-type-specific settings (machine only; null if unused).
+#   backup_window                   — optional allowed-hours window (machine only).
+#   tasks                           — per-workload-type task list with scope and optional schedule
+#                                       (machine only).
+protection_plans:
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174003
+  - ref_key: plan-1
+    name_or_id: Daily Backup
+    type: machine
+    description: 'All machines: weekdays'
+    is_immutable: false
+    retention:
+      type: keep_advanced
+      days: 30
+      versions: 10
+      gfs:
+        daily_versions: 7
+        weekly_versions: 4
+        monthly_versions: 12
+        yearly_versions: 3
+    schedule:
+      frequency: weekly
+      start_time: 02:00
+      weekdays:
+      - monday
+      - friday
+    run_schedule_by_controller_time: true
+    backup_copy:
+      destination_type: remote_storage
+      destination_ref: storage-8
+      retention:
+        type: keep_versions
+        versions: 5
+      schedule:
+        frequency: after_backup
+        start_time: null
+        weekdays: []
+    vm_config:
+      enable_app_aware_bkp: true
+      enable_verification: true
+      verification_video_duration_seconds: 120
+      enable_datastore_usage_detection: true
+      datastore_min_free_space_percent: 10
+    pc_config:
+      shutdown_after_backup: false
+      wake_for_backup: true
+      prevent_sleep_during_backup: false
+    ps_config:
+      enable_app_aware_bkp: true
+      enable_verification: false
+      verification_video_duration_seconds: 120
+      shutdown_after_backup: true
+      wake_for_backup: false
+      prevent_sleep_during_backup: false
+    db_config:
+      action_on_error: stop
+      mssql_log_setting: truncate
+      oracle_log_setting: delete
+    backup_window:
+      enabled: true
+      allowed_hours:
+        saturday:
+        - 1
+        - 2
+        - 3
+        sunday: []
+    tasks:
+    - workload_type: pc
+      os_type: windows
+      scope: custom_volume
+      custom_volumes:
+      - 'C:'
+      - 'D:'
+      include_external_drives: false
+      include_boot_partition: true
+      use_main_schedule: false
+      schedule:
+        time_schedule:
+          frequency: daily
+          start_time: '12:30'
+          weekdays: []
+        event_trigger:
+          on_sign_out: false
+          on_lock: true
+          on_startup: false
+          min_interval: 90m
+    - workload_type: pc
+      os_type: mac
+      scope: entire_machine
+      custom_volumes: []
+      include_external_drives: true
+      include_boot_partition: true
+      use_main_schedule: true
+      schedule: null
+    - workload_type: ps
+      os_type: windows
+      scope: entire_machine
+      custom_volumes: []
+      include_external_drives: false
+      include_boot_partition: true
+      use_main_schedule: true
+      schedule: null
+    - workload_type: ps
+      os_type: linux
+      scope: entire_machine
+      custom_volumes: []
+      include_external_drives: false
+      include_boot_partition: true
+      use_main_schedule: true
+      schedule: null
+    - workload_type: fs
+      os_type: none
+      scope: null
+      custom_volumes: []
+      include_external_drives: false
+      include_boot_partition: true
+      use_main_schedule: true
+      schedule: null
+    - workload_type: vm
+      os_type: none
+      scope: null
+      custom_volumes: []
+      include_external_drives: false
+      include_boot_partition: true
+      use_main_schedule: true
+      schedule: null
+
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174004
+  - ref_key: plan-2
+    name_or_id: On Demand
+    type: machine
+    description: ''
+    is_immutable: true
+    retention:
+      type: keep_days
+      days: 7
+    schedule:
+      frequency: manual
+      start_time: null
+      weekdays: []
+    run_schedule_by_controller_time: false
+    backup_copy: null
+    vm_config: null
+    pc_config: null
+    ps_config: null
+    db_config: null
+    backup_window: null
+    tasks: null
+
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174005
+  - ref_key: plan-3
+    name_or_id: M365 Daily Backup
+    type: m365
+    description: ''
+    is_immutable: false
+    retention:
+      type: keep_days
+      days: 90
+    schedule:
+      frequency: daily
+      start_time: 03:00
+      weekdays: []
+    run_schedule_by_controller_time: false
+    backup_copy:
+      destination_type: appliance
+      destination_ref: server-2
+      retention:
+        type: keep_days
+        days: 14
+      schedule:
+        frequency: weekly
+        start_time: 04:00
+        weekdays:
+        - sunday
+
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174006
+  - ref_key: plan-4
+    name_or_id: GWS Hourly Backup
+    type: gws
+    description: ''
+    is_immutable: false
+    retention:
+      type: keep_all
+    schedule:
+      frequency: hourly
+      start_time: 00:45
+      weekdays: []
+    run_schedule_by_controller_time: false
+    backup_copy: null
+
+# Retirement plans — compliance / regulatory retention for decommissioned workloads.
+#   name_or_id                      — plan display name or UUID.
+#                                       If a UUID is given, only an exact UUID match is used;
+#                                       UUID not found on this server is an error.
+#                                       If a display name is given, a case-insensitive name match
+#                                       is used; no match triggers plan creation.
+#   description                     — optional description.
+#   retention_days                  — days to retain data; null to retain indefinitely.
+#   keep_latest_version             — true to always keep at least one version.
+#   run_schedule_by_controller_time — true to use the management server's local clock.
+retirement_plans:
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174007
+  - name_or_id: Compliance Retention
+    description: Seven years
+    retention_days: 2555
+    keep_latest_version: false
+    run_schedule_by_controller_time: false
+
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174008
+  - name_or_id: Keep Forever
+    description: ''
+    retention_days: null
+    keep_latest_version: true
+    run_schedule_by_controller_time: true
+
+# Tiering plans — move older backup versions to remote storage.
+#   name_or_id                      — plan display name or UUID.
+#                                       If a UUID is given, only an exact UUID match is used;
+#                                       UUID not found on this server is an error.
+#                                       If a display name is given, a case-insensitive name match
+#                                       is used; no match triggers plan creation.
+#   description                     — optional description.
+#   tiering_after_days              — move versions older than this many days to the destination.
+#   destination_ref                 — ref_key of the remote storage target (remote_storages above).
+#                                       Plans with a missing destination are skipped on import.
+#   daily_check_time                — daily time (HH:MM) to check for versions eligible for tiering.
+#   run_schedule_by_controller_time — true to use the management server's local clock.
+tiering_plans:
+  # name_or_id: 123e4567-e89b-12d3-a456-426614174009
+  - name_or_id: Tier Old Versions
+    description: ''
+    tiering_after_days: 30
+    destination_ref: storage-8
+    daily_check_time: '20:00'
+    run_schedule_by_controller_time: false
+
+# File Server workloads (SMB/NFS shares backed up as file-server type workloads).
+#   host_ip                    — IP address or hostname of the file server.
+#   host_port                  — port number (default 445 for SMB).
+#   server_type                — share protocol, e.g. "smb".
+#   backup_server_ref          — ref_key of the backup server (backup_servers above);
+#                                or the raw namespace string if no backup server is assigned.
+#   plan_ref                   — ref_key of the protection plan (protection_plans above).
+#   enable_vss                 — true to use VSS snapshots for application-consistent backups.
+#   connection_timeout_seconds — connection timeout in seconds.
+#   trigger_backup             — true to start an immediate backup after import (always false on export).
+#   selectors                  — list of path selectors: {path, excluded_paths}.
+# 
+# Passwords are not stored in this file. Supply them at import time via --fs-credentials:
+#   apm_import_export.py import config.yaml --fs-credentials fs_creds.csv
+# The credential file is a CSV with columns: endpoint, login_user, password.
+#   endpoint = host_ip; login_user must match the login_user field in this YAML.
+#   Lookup key is (endpoint, login_user) — supports multiple accounts at the same host IP.
+# Required when creating new workloads; omit to keep the existing stored credentials on update.
+file_servers:
+- host_ip: 10.0.0.10
+  host_port: 445
+  login_user: admin
+  server_type: smb
+  backup_server_ref: server-1
+  plan_ref: plan-1
+  enable_vss: true
+  connection_timeout_seconds: 180
+  trigger_backup: false
+  selectors:
+  - path: /projects
+    excluded_paths:
+    - /projects/tmp
+
+# SaaS tenant reference table — one entry per M365 tenant.
+#   ref_key   — stable in-YAML alias; referenced by tenant_ref in m365_auto_backup_rules.
+#               Assign any unique name; rename freely.
+#   tenant_id — Azure AD tenant UUID.
+# 
+# Informational comment per entry (name, domain) is not read on import.
+saas_tenants:
+  # name: Contoso | domain: contoso.onmicrosoft.com
+  - ref_key: tenant-1
+    tenant_id: 123e4567-e89b-12d3-a456-426614174060
+  # name: Contoso Labs | domain: contoso.onmicrosoft.com
+  - ref_key: tenant-2
+    tenant_id: 123e4567-e89b-12d3-a456-426614174061
+
+# M365 auto-backup rules — one entry per M365 tenant.
+#   tenant_ref         — ref_key from the saas_tenants table above.
+#                        For backward compatibility, tenant_id may be used directly when tenant_ref is absent.
+#   user_rules         — per-plan rules for Exchange / OneDrive / Chat workloads.
+#     backup_server_ref  — ref_key of the backup server (backup_servers above).
+#     plan_ref           — ref_key of the M365 protection plan (protection_plans above).
+#     exchange_groups    — Azure AD group IDs whose Exchange members are auto-protected.
+#     onedrive_groups    — Azure AD group IDs whose OneDrive members are auto-protected.
+#     chat_groups        — Azure AD group IDs whose Chat members are auto-protected.
+#   collab_services    — tenant-wide settings for Collaboration service types.
+#     group_exchange     — Microsoft 365 Groups auto-backup (backup_server_ref + plan_ref).
+#     mysite             — SharePoint Personal Sites auto-backup.
+#     sharepoint         — SharePoint Sites auto-backup.
+#     teams              — Teams auto-backup.
+#     Omit a type or set to null to disable it; only enabled types are written on export.
+# 
+# On import, each user rule is matched by (backup_server_ref, plan_ref) within the tenant.
+#   No match → create; match + on-conflict=overwrite → update; match + skip → skip.
+# Collab services are always written as a single block per tenant (overwrite or skip).
+# Tenant IDs not found on the target APM are skipped with an error.
+m365_auto_backup_rules:
+  - tenant_ref: tenant-1
+    user_rules:
+    - backup_server_ref: server-1
+      plan_ref: plan-3
+      exchange_groups:
+      - 123e4567-e89b-12d3-a456-426614174070
+      - 123e4567-e89b-12d3-a456-426614174071
+      onedrive_groups:
+      - 123e4567-e89b-12d3-a456-426614174070
+      chat_groups: []
+    collab_services:
+      group_exchange:
+        backup_server_ref: server-1
+        plan_ref: plan-3
+      sharepoint:
+        backup_server_ref: server-1
+        plan_ref: plan-3
+
+# GWS domain reference table — one entry per Google Workspace domain.
+#   ref_key — stable in-YAML alias; referenced by domain_ref in gws_auto_backup_rules.
+#             Assign any unique name; rename freely.
+#   domain  — Google Workspace domain name.
+# 
+# Informational comment per entry (name) is not read on import.
+gws_domains:
+  # name: gwsdemo.example.com
+  - ref_key: domain-1
+    domain: gwsdemo.example.com
+
+# GWS auto-backup rules — one entry per Google Workspace domain.
+#   domain_ref         — ref_key from the gws_domains table above.
+#                        For backward compatibility, domain may be used directly when domain_ref is absent.
+#   user_rules         — per-plan rules for Mail / Calendar / Contact / Drive workloads.
+#     backup_server_ref  — ref_key of the backup server (backup_servers above).
+#     plan_ref           — ref_key of the GWS protection plan (protection_plans above).
+#     mail_groups        — Google Group IDs whose Mail members are auto-protected.
+#     calendar_groups    — Google Group IDs whose Calendar members are auto-protected.
+#     contact_groups     — Google Group IDs whose Contact members are auto-protected.
+#     drive_groups       — Google Group IDs whose Drive members are auto-protected.
+#   collab_services    — domain-wide settings for Collaboration service types.
+#     shared_drive       — Shared Drives auto-backup (backup_server_ref + plan_ref).
+#                          Omit or set to null to disable; only written on export when enabled.
+#   protected_account_types — domain-wide setting, always written on export.
+#     include_unlicensed_accounts — true to auto-protect unlicensed Google Workspace accounts.
+#     include_archived_accounts   — true to auto-protect archived Google Workspace accounts.
+#                                   Omit the whole block to leave the current setting unchanged.
+# 
+# On import, each user rule is matched by (backup_server_ref, plan_ref) within the domain.
+#   No match → create; match + on-conflict=overwrite → update; match + skip → skip.
+# collab_services and protected_account_types are independent settings, each applied or
+#   skipped on its own per domain (overwrite or skip) — omitting one does not affect the other.
+# Domains not found on the target APM are skipped with an error.
+gws_auto_backup_rules:
+  - domain_ref: domain-1
+    user_rules:
+    - backup_server_ref: server-2
+      plan_ref: plan-4
+      mail_groups:
+      - 123e4567-e89b-12d3-a456-426614174072
+      calendar_groups: []
+      contact_groups:
+      - 123e4567-e89b-12d3-a456-426614174072
+      drive_groups: []
+    collab_services:
+      shared_drive:
+        backup_server_ref: server-2
+        plan_ref: plan-4
+    protected_account_types:
+      include_unlicensed_accounts: true
+      include_archived_accounts: false

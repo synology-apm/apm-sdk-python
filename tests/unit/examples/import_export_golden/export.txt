@@ -1,0 +1,53 @@
+=== $ apm_import_export.py export config.yaml
+exit code 0
+=== stdout
+=== stderr
+Fetching index...
+  Backup servers: 2 found.
+  File Server workloads: 2 found.
+  GWS protection plans: 1 found.
+  M365 protection plans: 1 found.
+  Machine protection plans: 2 found.
+  Remote storages: 9 found.
+  Retirement plans: 2 found.
+  Tiering plans: 1 found.
+  1 File Server workload(s) found.
+Fetching M365 auto-backup rules...
+  2 SaaS tenant(s), 1 with auto-backup rules.
+Fetching GWS auto-backup rules...
+  1 GWS domain(s), 1 with auto-backup rules.
+Exported 4 protection, 2 retirement, 1 tiering plan(s), 1 File Server workload(s), 2 backup server(s), 9 remote storage(s), 2 SaaS tenant(s), 1 M365 auto-backup tenant(s), 1 GWS domain(s), 1 GWS auto-backup domain(s) → config.yaml
+Wrote FS credentials template: config.fs-credentials.csv  (1 entries)
+Wrote storage credentials template: config.storage-credentials.csv  (8 entries)
+=== reads
+backup_servers.list(limit=500, offset=0)
+gws.auto_backup_rules.list(domain='gwsdemo.example.com')
+gws.plans.get(plan_id='123e4567-e89b-12d3-a456-426614174006')
+gws.plans.list(limit=500, offset=0)
+m365.auto_backup_rules.list(tenant_id='123e4567-e89b-12d3-a456-426614174060')
+m365.auto_backup_rules.list(tenant_id='123e4567-e89b-12d3-a456-426614174061')
+m365.plans.get(plan_id='123e4567-e89b-12d3-a456-426614174005')
+m365.plans.list(limit=500, offset=0)
+machine.plans.get(plan_id='123e4567-e89b-12d3-a456-426614174003')
+machine.plans.get(plan_id='123e4567-e89b-12d3-a456-426614174004')
+machine.plans.list(limit=500, offset=0)
+machine.workloads.list(workload_types=[MachineWorkloadType.FS], limit=500, offset=0)
+remote_storages.list()
+retirement_plans.list(limit=500, offset=0)
+saas.list(limit=500, offset=0)
+saas.list(limit=500, offset=0)
+tiering_plans.list(limit=500, offset=0)
+=== writes
+=== config.fs-credentials.csv
+endpoint,login_user,password\r
+10.0.0.10,admin,\r
+=== config.storage-credentials.csv
+storage_type,endpoint,vault_name,access_key,secret_key,relink_encryption_key,tenant_id,client_id,secret\r
+active_protect_vault,apv.example.com:8444,my-vault,,,,,,\r
+amazon_s3,,my-bucket,,,,,,\r
+amazon_s3_china,,my-bucket,,,,,,\r
+azure_blob,,my-container,,,,,,\r
+azure_blob_china,,my-container,,,,,,\r
+c2_object_storage,,my-bucket,,,,,,\r
+s3_compatible,https://s3.example.com:443,my-bucket,,,,,,\r
+wasabi,,my-bucket,,,,,,\r

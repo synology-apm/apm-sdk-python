@@ -3,13 +3,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from .._http import WebAPISession
+from .._codec import FallbackEnumCodec
+from .._transport import WebAPISession
 from ..enums import HypervisorType
 from ..exceptions import ResourceNotFoundError
 from ..models.hypervisor import Hypervisor
-from ._shared import ListResult, _not_found_as, _seg
+from ..models.list_result import ListResult
+from ._fields import _seg
+from ._lookup import _find_by_name, _not_found_as
+from ._pagination import _single_page
 
-_HOST_TYPE_MAP: dict[str, HypervisorType] = {
+_HOST_TYPE_CODEC = FallbackEnumCodec({
     "ESXi":            HypervisorType.VSPHERE_ESXI,
     "vCenter":         HypervisorType.VSPHERE_VCENTER,
     "HyperV":          HypervisorType.HYPERV_STANDALONE,
@@ -21,7 +25,7 @@ _HOST_TYPE_MAP: dict[str, HypervisorType] = {
     "ProxmoxCluster":  HypervisorType.PROXMOX_CLUSTER,
     "AWS":             HypervisorType.AWS,
     "Azure":           HypervisorType.AZURE,
-}
+}, fallback=HypervisorType.UNKNOWN)
 
 
 class HypervisorCollection:
@@ -59,27 +63,17 @@ class HypervisorCollection:
         return _parse_hypervisor(raw)
 
     async def get_by_name(self, name: str) -> Hypervisor:
-        """Fetch a hypervisor inventory server by hostname.
+        """Fetch a hypervisor inventory server by hostname or address.
 
-        Matches in order: case-insensitive hostname → case-insensitive address;
-        returns the first match.
+        Returns the first hypervisor that has the name as either of them.
 
         Args:
-            name: Hostname or address.
+            name: Hostname or address (exact match, case-insensitive).
 
         Raises:
             ResourceNotFoundError: No hypervisor with an exact match was found.
         """
-        items, _ = await self.list()
-        q = name.lower()
-        for h in items:
-            if h.hostname.lower() == q or h.address.lower() == q:
-                return h
-        raise ResourceNotFoundError(
-            f"Hypervisor '{name}' not found.",
-            resource_type="Hypervisor",
-            resource_id=name,
-        )
+        return await _find_by_name(_single_page(self.list), name, lambda h: (h.hostname, h.address), "Hypervisor")
 
 
 def _parse_hypervisor(raw: dict[str, Any]) -> Hypervisor:
@@ -89,7 +83,7 @@ def _parse_hypervisor(raw: dict[str, Any]) -> Hypervisor:
         hypervisor_id=raw.get("id") or "",
         hostname=spec.get("hostName") or "",
         address=spec.get("hostAddr") or "",
-        host_type=_HOST_TYPE_MAP.get(spec.get("hostType") or "", HypervisorType.UNKNOWN),
+        host_type=_HOST_TYPE_CODEC.decode(spec.get("hostType")),
         account=spec.get("authUser") or "",
         description=spec.get("description") or "",
         port=int(spec.get("portWebapi") or 0),
@@ -107,4 +101,4 @@ def _parse_optional_host_type(raw: str | None) -> HypervisorType | None:
     """
     if not raw or raw == "NONE":
         return None
-    return _HOST_TYPE_MAP.get(raw, HypervisorType.UNKNOWN)
+    return _HOST_TYPE_CODEC.decode(raw)

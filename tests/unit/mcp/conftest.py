@@ -5,213 +5,57 @@ import json
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, cast
+from types import UnionType
+from typing import Annotated, Any, Union, cast, get_args, get_origin, get_type_hints
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from fastmcp import FastMCP
+from fastmcp import Client, FastMCP
+from fastmcp.exceptions import ToolError
+from pydantic import BaseModel, TypeAdapter
 
 from synology_apm.sdk import (
     ActivityWorkloadType,
     BackupActivity,
     BackupActivityStatus,
+    BackupCopyConfig,
     BackupServer,
-    BackupServerRole,
-    BackupServerType,
-    GWSDomainInfo,
+    GWSPlanCreateRequest,
     GWSUserInfo,
     GWSWorkload,
     GWSWorkloadType,
-    Hypervisor,
     HypervisorType,
     LocationInfo,
     M365ExportActivity,
     M365ExportStatus,
-    M365TenantInfo,
+    M365PlanCreateRequest,
     M365UserInfo,
     M365Workload,
     M365WorkloadType,
+    MachinePlanCreateRequest,
     MachineWorkload,
     MachineWorkloadType,
     ProtectionPlan,
     ProtectionRetentionPolicy,
     ProtectionSchedule,
     RemoteStorage,
-    RemoteStorageStatus,
-    RemoteStorageType,
     RestoreActivity,
     RestoreActivityStatus,
     RetentionType,
-    RetirementPlan,
     ScheduleFrequency,
-    ServerStatus,
     TieringPlan,
     VersionStatus,
     WorkloadCategory,
     WorkloadStatus,
     WorkloadVersion,
 )
+from tests.unit.client_double import make_mock_client
 
 
 @pytest.fixture
-def mock_apm() -> MagicMock:
-    """Return a deeply-mocked APMClient."""
-    apm = MagicMock()
-
-    # Top-level methods
-    apm.get_site_info = AsyncMock()
-
-    # Sub-collections
-    apm.backup_servers.list = AsyncMock()
-    apm.backup_servers.get = AsyncMock()
-    apm.backup_servers.get_by_name = AsyncMock()
-    apm.backup_servers.change_tiering_plan = AsyncMock()
-
-    apm.remote_storages.list = AsyncMock()
-    apm.remote_storages.get = AsyncMock()
-    apm.remote_storages.get_by_name = AsyncMock()
-    apm.remote_storages.add = AsyncMock()
-    apm.remote_storages.update = AsyncMock()
-    apm.remote_storages.delete = AsyncMock()
-
-    apm.hypervisors.list = AsyncMock()
-    apm.hypervisors.get = AsyncMock()
-    apm.hypervisors.get_by_name = AsyncMock()
-
-    apm.machine.workloads.list = AsyncMock()
-    apm.machine.workloads.get = AsyncMock()
-    apm.machine.workloads.get_by_name = AsyncMock()
-    apm.machine.workloads.backup_now = AsyncMock()
-    apm.machine.workloads.cancel_backup = AsyncMock()
-    apm.machine.workloads.retire = AsyncMock()
-    apm.machine.workloads.delete = AsyncMock()
-    apm.machine.workloads.change_plan = AsyncMock()
-    apm.machine.workloads.add_file_server = AsyncMock()
-    apm.machine.workloads.update_file_server = AsyncMock()
-    apm.machine.workloads.list_versions = AsyncMock()
-    apm.machine.workloads.get_version = AsyncMock()
-    apm.machine.workloads.get_latest_version = AsyncMock()
-    apm.machine.workloads.lock_version = AsyncMock()
-    apm.machine.workloads.unlock_version = AsyncMock()
-    apm.machine.workloads.get_verification_video_url = AsyncMock()
-    apm.machine.sandboxes.get_latest_version = AsyncMock()
-    apm.machine.sandboxes.get_default_settings = AsyncMock()
-    apm.machine.sandboxes.validate_settings = AsyncMock()
-    apm.machine.sandboxes.get_resources = AsyncMock()
-    apm.machine.sandboxes.start = AsyncMock()
-    apm.machine.sandboxes.get_console_link = AsyncMock()
-    apm.machine.sandboxes.get_screenshot = AsyncMock()
-
-    apm.machine.plans.list = AsyncMock()
-    apm.machine.plans.get = AsyncMock()
-    apm.machine.plans.get_by_name = AsyncMock()
-    apm.machine.plans.create = AsyncMock()
-    apm.machine.plans.update = AsyncMock()
-    apm.machine.plans.delete = AsyncMock()
-
-    apm.m365.workloads.list = AsyncMock()
-    apm.m365.workloads.get = AsyncMock()
-    apm.m365.workloads.get_by_name = AsyncMock()
-    apm.m365.workloads.backup_now = AsyncMock()
-    apm.m365.workloads.cancel_backup = AsyncMock()
-    apm.m365.workloads.retire = AsyncMock()
-    apm.m365.workloads.delete = AsyncMock()
-    apm.m365.workloads.change_plan = AsyncMock()
-    apm.m365.workloads.list_versions = AsyncMock()
-    apm.m365.workloads.get_version = AsyncMock()
-    apm.m365.workloads.get_latest_version = AsyncMock()
-    apm.m365.workloads.lock_version = AsyncMock()
-    apm.m365.workloads.unlock_version = AsyncMock()
-
-    apm.m365.plans.list = AsyncMock()
-    apm.m365.plans.get = AsyncMock()
-    apm.m365.plans.get_by_name = AsyncMock()
-    apm.m365.plans.create = AsyncMock()
-    apm.m365.plans.update = AsyncMock()
-    apm.m365.plans.delete = AsyncMock()
-
-    apm.m365.auto_backup_rules.list = AsyncMock()
-    apm.m365.auto_backup_rules.create = AsyncMock()
-    apm.m365.auto_backup_rules.update = AsyncMock()
-    apm.m365.auto_backup_rules.delete = AsyncMock()
-    apm.m365.auto_backup_rules.update_collab_settings = AsyncMock()
-
-    apm.gws.workloads.list = AsyncMock()
-    apm.gws.workloads.get = AsyncMock()
-    apm.gws.workloads.get_by_name = AsyncMock()
-    apm.gws.workloads.backup_now = AsyncMock()
-    apm.gws.workloads.cancel_backup = AsyncMock()
-    apm.gws.workloads.retire = AsyncMock()
-    apm.gws.workloads.delete = AsyncMock()
-    apm.gws.workloads.change_plan = AsyncMock()
-    apm.gws.workloads.list_versions = AsyncMock()
-    apm.gws.workloads.get_version = AsyncMock()
-    apm.gws.workloads.get_latest_version = AsyncMock()
-    apm.gws.workloads.lock_version = AsyncMock()
-    apm.gws.workloads.unlock_version = AsyncMock()
-
-    apm.gws.plans.list = AsyncMock()
-    apm.gws.plans.get = AsyncMock()
-    apm.gws.plans.get_by_name = AsyncMock()
-    apm.gws.plans.create = AsyncMock()
-    apm.gws.plans.update = AsyncMock()
-    apm.gws.plans.delete = AsyncMock()
-
-    apm.gws.auto_backup_rules.list = AsyncMock()
-    apm.gws.auto_backup_rules.create = AsyncMock()
-    apm.gws.auto_backup_rules.update = AsyncMock()
-    apm.gws.auto_backup_rules.delete = AsyncMock()
-    apm.gws.auto_backup_rules.update_collab_settings = AsyncMock()
-    apm.gws.auto_backup_rules.update_protected_account_types = AsyncMock()
-
-    apm.m365.exchange_export.list = AsyncMock()
-    apm.m365.exchange_export.start = AsyncMock()
-    apm.m365.exchange_export.cancel = AsyncMock()
-    apm.m365.exchange_export.get_download_url_by_activity = AsyncMock()
-
-    apm.m365.group_export.list = AsyncMock()
-    apm.m365.group_export.start = AsyncMock()
-    apm.m365.group_export.cancel = AsyncMock()
-    apm.m365.group_export.get_download_url_by_activity = AsyncMock()
-
-    apm.plans.list = AsyncMock()
-    apm.plans.get = AsyncMock()
-    apm.plans.get_by_name = AsyncMock()
-    apm.plans.create = AsyncMock()
-    apm.plans.delete = AsyncMock()
-
-    apm.retirement_plans.list = AsyncMock()
-    apm.retirement_plans.get = AsyncMock()
-    apm.retirement_plans.get_by_name = AsyncMock()
-    apm.retirement_plans.create = AsyncMock()
-    apm.retirement_plans.update = AsyncMock()
-    apm.retirement_plans.delete = AsyncMock()
-
-    apm.tiering_plans.list = AsyncMock()
-    apm.tiering_plans.get = AsyncMock()
-    apm.tiering_plans.get_by_name = AsyncMock()
-    apm.tiering_plans.create = AsyncMock()
-    apm.tiering_plans.update = AsyncMock()
-    apm.tiering_plans.delete = AsyncMock()
-
-    apm.activities.backup.list = AsyncMock()
-    apm.activities.backup.get = AsyncMock()
-    apm.activities.backup.cancel = AsyncMock()
-
-    apm.activities.restore.list = AsyncMock()
-    apm.activities.restore.get = AsyncMock()
-    apm.activities.restore.cancel = AsyncMock()
-
-    apm.saas.list = AsyncMock()
-    apm.saas.get_m365_tenant = AsyncMock()
-    apm.saas.get_gws_domain = AsyncMock()
-
-    apm.logs.list_activity = AsyncMock()
-    apm.logs.list_drive = AsyncMock()
-    apm.logs.list_connection = AsyncMock()
-    apm.logs.list_system = AsyncMock()
-
-    return apm
+def mock_apm() -> Any:
+    """Return a double of the APM client for configuring per-test SDK return values."""
+    return make_mock_client()
 
 
 @pytest.fixture
@@ -228,8 +72,7 @@ def admin_server() -> FastMCP:
 
     Session-scoped: registration depends only on mode, not on any per-test mock
     (the APM client is looked up from ctx.lifespan_context at call time, not baked
-    in at registration), so rebuilding it per test would just be wasted work across
-    ~200+ tests.
+    in at registration).
     """
     from synology_apm.mcp._server import create_server
 
@@ -291,13 +134,82 @@ def audit_entries(path: Path) -> list[dict[str, Any]]:
 async def call_tool(server: FastMCP, tool_name: str, ctx: Any, **kwargs: Any) -> dict[str, Any]:
     """Call the function of a tool registered on server (so mode gating applies) directly.
 
-FastMCP's argument validation and result conversion are skipped; use ``client_server`` when
-a test needs them.
-"""
+    An argument whose parameter takes a pydantic model is validated into that model, as FastMCP
+    does, so a test passes plain dicts; a value the model rejects raises pydantic's ValidationError.
+    FastMCP's other argument validation and its result conversion are skipped; use
+    ``client_server`` when a test needs them.
+    """
     tool = await server.get_tool(tool_name)
     assert tool is not None, f"tool {tool_name!r} is not registered"
-    result = await tool.fn(ctx=ctx, **kwargs)  # type: ignore[attr-defined]
+    function = tool.fn  # type: ignore[attr-defined]
+    parameters = get_type_hints(function, include_extras=True)
+    arguments = {
+        name: TypeAdapter(parameters[name]).validate_python(value) if _takes_model(parameters.get(name)) else value
+        for name, value in kwargs.items()
+    }
+    result = await function(ctx=ctx, **arguments)
     return cast("dict[str, Any]", result)
+
+
+def _takes_model(annotation: Any) -> bool:
+    """Whether a parameter's annotation is a pydantic model, or a union with one."""
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return True
+    return get_origin(annotation) in (Annotated, Union, UnionType) and any(map(_takes_model, get_args(annotation)))
+
+
+def workload_key(workload: MachineWorkload | M365Workload | GWSWorkload) -> dict[str, str]:
+    """The key a caller passes to address the workload, and that lists and get return beside it."""
+    if isinstance(workload, M365Workload):
+        return {
+            "category": "m365", "workload_id": workload.workload_id, "namespace": workload.namespace,
+            "tenant_id": workload.tenant_id, "workload_type": workload.workload_type.value,
+        }
+    if isinstance(workload, GWSWorkload):
+        return {
+            "category": "gws", "workload_id": workload.workload_id, "namespace": workload.namespace,
+            "domain": workload.domain, "workload_type": workload.workload_type.value,
+        }
+    return {"category": "machine", "workload_id": workload.workload_id, "namespace": workload.namespace}
+
+
+def plan_request(
+    plan: ProtectionPlan, destination: BackupServer | RemoteStorage | None = None
+) -> MachinePlanCreateRequest | M365PlanCreateRequest | GWSPlanCreateRequest:
+    """The request that gives a plan the settings of the one passed, whose Backup Copy goes to `destination`."""
+    assert plan.policy is not None
+    assert plan.policy.schedule is not None
+    copy = plan.backup_copy_policy
+    assert (copy is None) == (destination is None)
+    shared: dict[str, Any] = dict(
+        name=plan.name, retention=plan.policy.retention, schedule=plan.policy.schedule, description=plan.description,
+        is_immutable=plan.is_immutable, run_schedule_by_controller_time=plan.run_schedule_by_controller_time,
+        backup_copy=BackupCopyConfig(destination=destination, retention=copy.retention, schedule=copy.schedule)
+        if copy is not None and destination is not None else None,
+    )
+    if plan.category is WorkloadCategory.M365:
+        return M365PlanCreateRequest(**shared)
+    if plan.category is WorkloadCategory.GWS:
+        return GWSPlanCreateRequest(**shared)
+    return MachinePlanCreateRequest(
+        **shared, vm_config=plan.vm_config, pc_config=plan.pc_config, ps_config=plan.ps_config,
+        db_config=plan.db_config, backup_window=plan.backup_window, tasks=plan.tasks,
+    )
+
+
+async def tool_error(server: FastMCP, tool_name: str, ctx: Any, **kwargs: Any) -> dict[str, Any]:
+    """Make a call_tool() call that must fail; return the error dict it fails with."""
+    with pytest.raises(ToolError) as exc_info:
+        await call_tool(server, tool_name, ctx, **kwargs)
+    return cast("dict[str, Any]", json.loads(str(exc_info.value)))
+
+
+async def client_error(server: FastMCP, tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """Make a call through a real client that must fail; return the error dict the client gets."""
+    async with Client(server) as client:
+        with pytest.raises(ToolError) as exc_info:
+            await client.call_tool(tool_name, arguments)
+    return cast("dict[str, Any]", json.loads(str(exc_info.value)))
 
 
 async def assert_destructive_preview_then_execute(
@@ -311,76 +223,19 @@ async def assert_destructive_preview_then_execute(
     """Call a destructive tool (confirm=False then confirm=True) through its real
     wiring, asserting the preview-then-execute contract shared by every
     delete/retire tool: no execution without confirmation, exactly one execution
-    once confirmed."""
+    once confirmed, whose result repeats what the call addressed."""
     preview = await call_tool(server, tool_name, ctx, confirm=False, **tool_kwargs)
     assert preview["preview"] is True
     if expected_target is not None:
         assert preview["target"] == expected_target
     execute_mock.assert_not_called()
 
-    await call_tool(server, tool_name, ctx, confirm=True, **tool_kwargs)
+    result = await call_tool(server, tool_name, ctx, confirm=True, **tool_kwargs)
+    assert result == {"ok": True, **tool_kwargs}
     execute_mock.assert_called_once()
 
 
 # ── Model factory helpers ─────────────────────────────────────────────────────
-
-def make_backup_server(**kwargs: Any) -> BackupServer:
-    defaults: dict[str, Any] = dict(
-        backup_server_id="srv-001",
-        namespace="default",
-        server_type=BackupServerType.DP,
-        name="apm-server-01",
-        hostname="192.0.2.1",
-        model="DP320",
-        system_version="APM 1.2-71845",
-        status=ServerStatus.HEALTHY,
-        is_updating=False,
-        serial="SN001",
-        storage_total_bytes=10_000_000_000,
-        storage_used_bytes=3_000_000_000,
-        logical_backup_data_bytes=8_000_000_000,
-        physical_backup_data_bytes=3_000_000_000,
-        role=BackupServerRole.PRIMARY,
-        description="",
-        tiering_plan_name=None,
-        tiering_plan_destination=None,
-        tiering_status=None,
-    )
-    defaults.update(kwargs)
-    return BackupServer(**defaults)
-
-
-def make_hypervisor(**kwargs: Any) -> Hypervisor:
-    defaults: dict[str, Any] = dict(
-        hypervisor_id="hyp-001",
-        hostname="esxi1.example.com",
-        address="192.0.2.40",
-        host_type=HypervisorType.VSPHERE_ESXI,
-        account="root",
-        description="",
-        port=443,
-        version="7.0.0",
-    )
-    defaults.update(kwargs)
-    return Hypervisor(**defaults)
-
-
-def make_remote_storage(**kwargs: Any) -> RemoteStorage:
-    defaults: dict[str, Any] = dict(
-        storage_id="stor-001",
-        name="DSM-Storage",
-        storage_type=RemoteStorageType.S3_COMPATIBLE,
-        device_model="DS720+",
-        endpoint="192.0.2.20:8444",
-        status=RemoteStorageStatus.CONNECTED,
-        used_bytes=1_000_000_000,
-        remaining_bytes=9_000_000_000,
-        encryption_enabled=False,
-        vault_name="MyVault",
-    )
-    defaults.update(kwargs)
-    return RemoteStorage(**defaults)
-
 
 def make_protection_plan(**kwargs: Any) -> ProtectionPlan:
     from synology_apm.sdk import ProtectionPlanPolicy
@@ -416,45 +271,6 @@ def make_protection_plan(**kwargs: Any) -> ProtectionPlan:
     )
     defaults.update(kwargs)
     return ProtectionPlan(**defaults)
-
-
-def make_retirement_plan(**kwargs: Any) -> RetirementPlan:
-    from synology_apm.sdk import RetirementRetentionPolicy
-
-    defaults: dict[str, Any] = dict(
-        plan_id="ret-001",
-        name="Compliance Retention",
-        description="",
-        retention=RetirementRetentionPolicy(days=365, keep_latest_version=True),
-        workload_count=2,
-        run_schedule_by_controller_time=False,
-    )
-    defaults.update(kwargs)
-    return RetirementPlan(**defaults)
-
-
-def make_m365_tenant_info(**kwargs: Any) -> M365TenantInfo:
-    defaults: dict[str, Any] = dict(
-        tenant_id="tenant-001",
-        name="Contoso",
-        domain="contoso.onmicrosoft.com",
-        category=WorkloadCategory.M365,
-        protected_data_bytes=5_000_000_000,
-    )
-    defaults.update(kwargs)
-    return M365TenantInfo(**defaults)
-
-
-def make_gws_domain_info(**kwargs: Any) -> GWSDomainInfo:
-    defaults: dict[str, Any] = dict(
-        domain="gwsdemo.example.com",
-        name="gwsdemo.example.com",
-        domain_admin="evelyn.test@gwsdemo.example.com",
-        category=WorkloadCategory.GWS,
-        protected_data_bytes=5_000_000_000,
-    )
-    defaults.update(kwargs)
-    return GWSDomainInfo(**defaults)
 
 
 def make_machine_workload(**kwargs: Any) -> MachineWorkload:

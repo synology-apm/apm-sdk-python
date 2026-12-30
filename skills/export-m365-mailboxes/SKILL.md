@@ -17,40 +17,54 @@ relies on (list vs. get field completeness, pagination, permission modes).
 2. List the target mailboxes:
    - Exchange user mailboxes: `list_m365_workloads` with `workload_type="exchange"` and the
      resolved `tenant_id`
-   - Group mailboxes: `list_m365_workloads` with `workload_type="group"`
+   - Group mailboxes: `list_m365_workloads` with `workload_type="group"` and the same `tenant_id`
 
-3. For each mailbox workload, resolve the version to export: call `get_m365_version` for that
-   workload without a `version_id` — it resolves to the latest backup version in a single call.
+   Retired mailboxes are listed only with `is_retired=true`: look there too before reporting that a
+   mailbox the user named does not exist.
 
-4. **Before starting anything**, present the list to the user (mailbox name, latest version
-   date) and confirm scope — this is a bulk operation with real processing cost on the APM
-   server.
+   Keep each workload's `key`: every tool below takes it, unchanged, as `workload`.
 
-5. Start the export for each approved mailbox:
-   - Exchange: `start_exchange_export` with the workload identifier, the resolved
-     `version_id`, and `archive_mailbox=false` for the primary mailbox (repeat with
-     `archive_mailbox=true` only if the user also wants the archive mailbox). No tool or
-     workload field reports whether a mailbox has an archive mailbox — there's no way to
-     check in advance; treat a failure from the `archive_mailbox=true` call as "no archive
-     mailbox for this user" rather than retrying.
-   - Group: `start_group_export` with the workload identifier and `version_id` (no archive
-     variant for groups).
-   - Both require `operator` mode or higher.
-   - The result includes `ready_to_download` — if `true`, skip polling and go straight to
-     step 7 for that mailbox.
+3. For each mailbox workload, resolve the version to export: call `list_workload_versions` with its
+   `key`, `status=["success", "partial"]` and `limit=1`, which returns the latest version that was
+   backed up at least in part. If it returns none, there is nothing to export: tell the user, and do
+   not start an export of that mailbox. The PST of a `partial` version may be incomplete: say so in step 4.
 
-6. For exports not immediately ready, poll `list_exchange_exports` / `list_group_exports` for
-   that workload and find the matching activity (most recently started, `status=preparing`)
-   until its `status` becomes `ready_to_download` (or `failed`/`canceled`, which should be
-   reported, not retried silently).
+4. **Before starting anything**, present the list to the user (mailbox name, date and status of the
+   version to export) and confirm scope — this is a bulk operation with real processing cost on the
+   APM server.
 
-7. For each `ready_to_download` activity, call `get_exchange_export_download_url` /
-   `get_group_export_download_url` with its `activity_id` to get the PST download link.
+5. Start the export for each approved mailbox with `start_m365_export`, passing its `key` and the
+   resolved `version_id`:
+   - Exchange only: the primary mailbox is exported unless you pass `archive_mailbox=true`; repeat
+     the call with it only if the user also wants the archive mailbox. Whether a mailbox has one
+     cannot be checked in advance.
+   - Group mailboxes have no archive: `archive_mailbox=true` is rejected for them.
+   - Starting, cancelling and downloading exports require `operator` mode or higher.
+   - `export_name` sets the name of the PST file; without it APM's default applies.
+   - An `invalid_operation` saying that the version holds no mailbox folders means that there is nothing
+     to export; one saying that it holds no archive mailbox folders, that there is no archive mailbox.
+     Report it and do not retry.
+   - Keep the `activity_id` of the result: it addresses this export in every later step. If it is
+     `null`, look the export up in `list_m365_exports` by the rule in the description of
+     `start_m365_export`.
+   - If the result's `ready_to_download` is `true`, skip polling and go to step 7 for that mailbox.
 
-8. If the user wants to cancel in-progress exports instead, call `list_exchange_exports` /
-   `list_group_exports`, filter to `status=preparing`, confirm with the user, then call
-   `cancel_exchange_export` / `cancel_group_export` per `activity_id`.
+6. For exports not immediately ready, poll `list_m365_exports` with that workload's `key` until the
+   `status` of the activity with that `activity_id` is no longer `preparing`:
+   - `ready_to_download`, `downloaded` or `warning`: go to step 7. Tell the user about a `warning`.
+   - `failed`, `canceled` or `expired`: there is no link. Report it; do not retry silently.
 
-9. Present a final report: mailbox name, export status, download URL (if ready) or failure
+7. For each export that has a link, call `get_m365_export_download_url` with the workload's
+   `key` and the `activity_id` to get the PST download link.
+
+8. If the user wants to cancel in-progress exports instead, call `list_m365_exports` per workload,
+   keep the entries whose `status` is `preparing`, confirm with the user, then call
+   `cancel_m365_export` with the workload's `key` and each `activity_id`. The export still shows
+   `preparing` for some seconds after a successful cancel.
+
+9. If the user asks which exports exist, call `list_m365_exports` once per mailbox of step 2, the
+   retired ones included; it works in `readonly` mode, and no tool lists the exports of all mailboxes at once.
+
+10. Present a final report: mailbox name, export status, download URL (if ready) or failure
    reason (if failed) — note that each URL is time-limited, so tell the user to download
    promptly rather than treating the report as a permanent link list.

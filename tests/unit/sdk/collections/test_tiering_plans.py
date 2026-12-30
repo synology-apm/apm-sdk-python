@@ -147,6 +147,20 @@ async def test_list_with_keyword_sends_keyword() -> None:
     assert len(result) == 1
 
 
+@pytest.mark.parametrize("plans", [[SAMPLE_PLAN_RAW], []], ids=["one-match", "no-match"])
+async def test_list_with_keyword_returns_the_number_of_matching_plans(plans: list[dict[str, Any]]) -> None:
+    """The total is the count of the plans that match, not of all plans."""
+    keyword_url = f"{BASE_URL}/api/v1/plan/tiering_plan?offset=0&limit=500&keyword=tiering"
+    async with connected_session() as (session, m):
+
+        m.get(keyword_url, payload={"plans": plans, "total": 2, "filteredTotal": len(plans)})
+        m.get(DEST_URL, payload=SAMPLE_DEST_RAW)
+        _, total = await TieringPlanCollection(session).list(keyword="tiering")
+        await session.disconnect()
+
+    assert total == len(plans)
+
+
 async def test_list_empty_plans() -> None:
     """list() should return ([], 0) when API returns no plans."""
     async with connected_session() as (session, m):

@@ -114,7 +114,6 @@ def test_save_and_load_password_roundtrip(tmp_path: Path) -> None:
 
 
 def test_save_omits_empty_password(tmp_path: Path) -> None:
-    """An empty password should not be written to config.toml."""
     cfg_file = tmp_path / "config.toml"
     cfg = AppConfig()
     cfg.set_profile("default", ProfileConfig(host="https://10.0.0.1", username="admin"))
@@ -199,7 +198,7 @@ def test_save_failure_preserves_existing_file(tmp_path: Path) -> None:
         patch("synology_apm.sdk.config.CONFIG_FILE", cfg_file),
         patch("synology_apm.sdk.config.CONFIG_DIR", tmp_path),
         patch("synology_apm.sdk.config.tomli_w.dump", side_effect=OSError("disk full")),
-        pytest.raises(OSError),
+        pytest.raises(OSError, match="disk full"),
     ):
         save_config(cfg)
 
@@ -421,7 +420,6 @@ def test_resolve_password_cli_over_all(monkeypatch: pytest.MonkeyPatch, tmp_path
 
 
 def test_resolve_profile_selection(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """When a profile is specified, its config should be used."""
     _clean_env(monkeypatch)
     cfg_file = tmp_path / "config.toml"
     cfg = AppConfig()
@@ -503,7 +501,7 @@ def test_resolve_verify_ssl_cli_false_overrides_file_true(monkeypatch: pytest.Mo
     assert resolved.verify_ssl is True
 
 
-@pytest.mark.parametrize("env_value,expected", [
+@pytest.mark.parametrize(("env_value", "expected"), [
     ("false", True),
     ("", False),
 ], ids=["explicit_false_overrides_file", "empty_falls_back_to_file"])
@@ -531,7 +529,6 @@ def test_resolve_verify_ssl_env_false_or_empty_vs_file(
 
 
 def test_resolve_verify_ssl_from_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """no_verify_ssl=true in the config file should disable verify_ssl."""
     _clean_env(monkeypatch)
     cfg_file = tmp_path / "config.toml"
     cfg = AppConfig()
@@ -579,7 +576,7 @@ def test_resolve_connection_keyring_lookup(monkeypatch: pytest.MonkeyPatch, tmp_
     with (
         patch("synology_apm.sdk.config.CONFIG_FILE", cfg_file),
         patch("synology_apm.sdk.config.CONFIG_DIR", tmp_path),
-        patch("synology_apm.sdk.config.keyring.get_password", return_value="keyring-pass") as mock_get,
+        patch("keyring.get_password", return_value="keyring-pass") as mock_get,
     ):
         save_config(cfg)
         resolved = resolve_connection()
@@ -602,7 +599,7 @@ def test_resolve_connection_keyring_skipped_when_cli_password_given(
     with (
         patch("synology_apm.sdk.config.CONFIG_FILE", cfg_file),
         patch("synology_apm.sdk.config.CONFIG_DIR", tmp_path),
-        patch("synology_apm.sdk.config.keyring.get_password") as mock_get,
+        patch("keyring.get_password") as mock_get,
     ):
         save_config(cfg)
         resolved = resolve_connection(password="cli-pass")
@@ -613,7 +610,7 @@ def test_resolve_connection_keyring_skipped_when_cli_password_given(
 
 def test_set_keyring_password_calls_keyring_set() -> None:
     """set_keyring_password should store the password under the profile's stable service name."""
-    with patch("synology_apm.sdk.config.keyring.set_password") as mock_set:
+    with patch("keyring.set_password") as mock_set:
         set_keyring_password("default", "u", "s3cr3t")
 
     mock_set.assert_called_once_with("synology-apm-cli:default", "u", "s3cr3t")
@@ -622,15 +619,14 @@ def test_set_keyring_password_calls_keyring_set() -> None:
 def test_set_keyring_password_wraps_keyring_error() -> None:
     """A KeyringError from the backend should surface as KeyringUnavailableError."""
     with (
-        patch("synology_apm.sdk.config.keyring.set_password", side_effect=keyring.errors.KeyringLocked()),
+        patch("keyring.set_password", side_effect=keyring.errors.KeyringLocked()),
         pytest.raises(KeyringUnavailableError),
     ):
         set_keyring_password("default", "u", "s3cr3t")
 
 
 def test_delete_keyring_password_success_returns_true() -> None:
-    """A clean delete should return True."""
-    with patch("synology_apm.sdk.config.keyring.delete_password") as mock_delete:
+    with patch("keyring.delete_password") as mock_delete:
         result = delete_keyring_password("default", "u")
 
     mock_delete.assert_called_once_with("synology-apm-cli:default", "u")
@@ -640,7 +636,7 @@ def test_delete_keyring_password_success_returns_true() -> None:
 def test_delete_keyring_password_already_absent_returns_true() -> None:
     """PasswordDeleteError (no entry to delete) should still be treated as success."""
     with patch(
-        "synology_apm.sdk.config.keyring.delete_password",
+        "keyring.delete_password",
         side_effect=keyring.errors.PasswordDeleteError(),
     ):
         result = delete_keyring_password("default", "u")
@@ -651,7 +647,7 @@ def test_delete_keyring_password_already_absent_returns_true() -> None:
 def test_delete_keyring_password_backend_failure_returns_false() -> None:
     """A backend-level KeyringError (not PasswordDeleteError) should return False."""
     with patch(
-        "synology_apm.sdk.config.keyring.delete_password",
+        "keyring.delete_password",
         side_effect=keyring.errors.KeyringLocked(),
     ):
         result = delete_keyring_password("default", "u")
@@ -671,7 +667,7 @@ def test_resolve_connection_keyring_error_propagates(monkeypatch: pytest.MonkeyP
     with (
         patch("synology_apm.sdk.config.CONFIG_FILE", cfg_file),
         patch("synology_apm.sdk.config.CONFIG_DIR", tmp_path),
-        patch("synology_apm.sdk.config.keyring.get_password", side_effect=keyring.errors.KeyringLocked()),
+        patch("keyring.get_password", side_effect=keyring.errors.KeyringLocked()),
     ):
         save_config(cfg)
         with pytest.raises(KeyringUnavailableError):
@@ -856,7 +852,7 @@ def test_save_profile_device_token_clears_with_empty_string(tmp_path: Path) -> N
 
 def test_get_keyring_password_calls_keyring_get() -> None:
     """get_keyring_password() should read the password under the profile's stable service name."""
-    with patch("synology_apm.sdk.config.keyring.get_password", return_value="s3cr3t") as mock_get:
+    with patch("keyring.get_password", return_value="s3cr3t") as mock_get:
         result = get_keyring_password("default", "u")
 
     mock_get.assert_called_once_with("synology-apm-cli:default", "u")
@@ -866,7 +862,7 @@ def test_get_keyring_password_calls_keyring_get() -> None:
 def test_get_keyring_password_wraps_keyring_error() -> None:
     """A KeyringError from the backend should surface as KeyringUnavailableError."""
     with (
-        patch("synology_apm.sdk.config.keyring.get_password", side_effect=keyring.errors.KeyringLocked()),
+        patch("keyring.get_password", side_effect=keyring.errors.KeyringLocked()),
         pytest.raises(KeyringUnavailableError),
     ):
         get_keyring_password("default", "u")

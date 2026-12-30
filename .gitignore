@@ -21,7 +21,6 @@ venv/
 .coverage
 htmlcov/
 cassettes/
-*.yaml
 tests/smoke/cli/reports/
 tests/smoke/sdk/reports/
 tests/smoke/smoke_creds.toml

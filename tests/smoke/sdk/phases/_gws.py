@@ -4,7 +4,7 @@ Populates ctx.data["gws_domain"], ctx.data["gws_workloads"] (dict keyed by scope
 change_plan round trips), and ctx.data["gws_retired_workloads"] (dict keyed by scope).
 
 Also runs the ``apm.gws.workloads.change_plan()`` round trips across all scopes' workloads
-(same switch/restore/retired-no-op shape as the m365/machine phases' round trips). Reads
+(same switch/restore/retired-no-op shape as the m365 phase's round trips). Reads
 ctx.data["protection_plans"] and ctx.data["retirement_plans"] (from the plan phase, which
 runs first).
 
@@ -268,7 +268,7 @@ async def _run_scope(ctx: SmokeContext, domain: str, workload_type: GWSWorkloadT
         try:
             wx_result = await apm.gws.workloads.list_versions(wx, limit=20)
             wx_versions, _ = wx_result if wx_result is not None else ([], 0)
-        except Exception:
+        except Exception:  # noqa: BLE001 -- a workload that cannot be probed counts as one without versions
             wx_versions = []
         if wx_versions and wv is None:
             wv = wx

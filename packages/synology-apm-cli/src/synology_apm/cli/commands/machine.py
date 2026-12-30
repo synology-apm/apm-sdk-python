@@ -1,26 +1,18 @@
 """synology-apm-cli machine — device Workload management commands.
 
-get / backup / cancel / retire / change-plan / version list / version get / version lock /
-version unlock support two modes:
-  Search mode: <name>  (name keyword search)
-  Direct mode: --id <id> --namespace <ns>
+The commands on one workload come from ``_workload.py``; ``machine sandbox`` is in ``machine_sandbox.py``.
 """
 from __future__ import annotations
-
-from collections.abc import Sequence
 
 import typer
 
 from synology_apm.cli._async import run_async
+from synology_apm.cli._columns import MACHINE_WORKLOAD_COLUMNS, workload_to_csv_row
+from synology_apm.cli._console import esc
 from synology_apm.cli._display import (
-    fmt_backup_copy,
-    fmt_backup_server,
-    fmt_bytes,
-    fmt_datetime,
     fmt_hypervisor_type,
     fmt_machine_workload_type,
     fmt_verify_status,
-    fmt_workload_status,
     print_list_footer,
     print_workload_detail,
 )
@@ -28,49 +20,47 @@ from synology_apm.cli._helpers import apm_session
 from synology_apm.cli._options import (
     LIMIT_OPTION,
     LIST_OUTPUT_OPTION,
+    NAMESPACE_FILTER_OPTION,
+    NAMESPACE_OPTION,
     OFFSET_OPTION,
     OUTPUT_OPTION,
+    OWNER_WORKLOAD_ID_OPTION,
     PAGE_ALL_OPTION,
+    PLAN_FILTER_OPTION,
+    RETIRED_FILTER_OPTION,
+    RETIRED_OPTION,
     SEARCH_OPTION,
     SINCE_OPTION,
     UNTIL_OPTION,
+    VERBOSE_OPTION,
     VERSION_LIMIT_OPTION,
     VERSION_STATUS_OPTION,
+    WORKLOAD_ID_WITH_NAMESPACE_OPTION,
+    WORKLOAD_NAME_ARGUMENT,
+    WORKLOAD_STATUS_FILTER_OPTION,
 )
-from synology_apm.cli._serializers import (
-    workload_to_csv_row,
-    workload_to_dict,
-)
+from synology_apm.cli._render import Field, build_table, field_rows, without
+from synology_apm.cli._serializers import workload_to_dict
 from synology_apm.cli._validate import (
     MACHINE_TYPE_ARGS,
     VERIFY_STATUS_ARGS,
     WORKLOAD_STATUS_ARGS,
     _resolve_plans,
     parse_enum_list,
-    parse_time_range,
-    require_or_help,
-    validate_resolve_args,
-    validate_version_lock_args,
-    validate_version_workload_args,
 )
-from synology_apm.cli.commands._actions import (
-    _do_backup,
-    _do_cancel,
-    _do_change_plan,
-    _do_retire,
-    _do_version_get,
-    _do_version_list,
-    _do_version_lock_unlock,
+from synology_apm.cli.commands._workload import (
+    WorkloadKind,
+    add_action_commands,
+    add_version_commands,
+    run_get,
+    run_version_list,
 )
 from synology_apm.cli.commands.machine_sandbox import sandbox_app
 from synology_apm.cli.output import (
     ListOutputFormat,
     OutputFormat,
-    cell,
     console,
-    dispatch_output,
     dispatch_paginated_list,
-    new_table,
 )
 from synology_apm.sdk import (
     MachineWorkload,
@@ -79,15 +69,144 @@ from synology_apm.sdk import (
     WorkloadStatus,
 )
 
-app = typer.Typer(help="Manage Machine Workloads (PC / PS / VM / FS).", no_args_is_help=True)
+app = typer.Typer()
 version_app = typer.Typer(help="Manage backup versions.", no_args_is_help=True)
 app.add_typer(version_app, name="version")
 app.add_typer(sandbox_app, name="sandbox")
 
 
+# ── Formatting helpers ────────────────────────────────────────────────────
+
+# Row visibility is driven by field presence, not wl.workload_type directly — the SDK
+# only populates inventory_name/device_uuid for VM and agent_version/ip_address for PC/PS,
+# so asking for the fields yields the same per-type behavior without duplicating that
+# type-to-field mapping here.
+_INFO_FIELDS: tuple[Field[MachineWorkload], ...] = (
+    Field(
+        "Host",
+        markup=lambda wl: (
+            f"{fmt_hypervisor_type(wl.inventory_type)} / " if wl.inventory_type else ""
+        ) + esc(wl.inventory_name or ""),
+        shown=lambda wl: bool(wl.inventory_name),
+    ),
+    Field("Device UUID", lambda wl: wl.device_uuid, shown=lambda wl: bool(wl.device_uuid)),
+    Field("Agent", lambda wl: wl.agent_version, shown=lambda wl: bool(wl.agent_version)),
+    Field("IP", lambda wl: wl.ip_address, shown=lambda wl: bool(wl.ip_address)),
+)
+_STATUS_FIELDS: tuple[Field[MachineWorkload], ...] = (
+    Field(
+        "Verification", markup=lambda wl: fmt_verify_status(wl.verify_status),
+        shown=lambda wl: wl.verify_status is not None,
+    ),
+)
 
 
-# ── synology-apm-cli machine list --type [pc|ps|vm|fs] ───────────────────────────────────────
+def _print_workload_detail(wl: MachineWorkload) -> None:
+    print_workload_detail(
+        console, wl,
+        type_label=f"Machine / {fmt_machine_workload_type(wl)}",
+        info_rows=field_rows(_INFO_FIELDS, wl),
+        status_rows=field_rows(_STATUS_FIELDS, wl),
+    )
+
+
+# ── What distinguishes machine from the SaaS categories ───────────────────
+
+_HELP = {
+    "backup": """Trigger an on-demand backup for a Machine Workload.
+
+        \b
+        Search mode (name lookup):
+          synology-apm-cli machine backup "CORP-PC-001"
+
+        \b
+        Direct mode:
+          synology-apm-cli machine backup --id <id> --namespace <ns>
+        """,
+    "cancel": """Cancel the running backup for a Machine Workload.
+
+        \b
+        Search mode (name lookup):
+          synology-apm-cli machine cancel "CORP-PC-001"
+
+        \b
+        Direct mode:
+          synology-apm-cli machine cancel --id <id> --namespace <ns>
+        """,
+    "retire": """Retire a Machine Workload (irreversible; requires confirmation).
+
+        \b
+        Search mode (name lookup):
+          synology-apm-cli machine retire "CORP-PC-001" --plan "Compliance Retention"
+
+        \b
+        Direct mode:
+          synology-apm-cli machine retire --id <id> --namespace <ns> --plan <plan-id>
+        """,
+    "change-plan": """Change the Protection Plan or Retirement Plan assigned to a Machine Workload.
+
+        The plan type --plan is resolved against is auto-detected from the workload's current
+        state: a Protection Plan for an active workload, a Retirement Plan for an already-retired one.
+
+        \b
+        Search mode (name lookup):
+          synology-apm-cli machine change-plan "CORP-PC-001" --plan "Daily Backup"
+          synology-apm-cli machine change-plan "CORP-PC-001" --retired --plan "Compliance Retention"
+
+        \b
+        Direct mode:
+          synology-apm-cli machine change-plan --id <id> --namespace <ns> --plan <plan-id>
+        """,
+    "version get": """Show activity details and logs for a backup version (omit --id to get the latest).
+
+        \b
+        Search mode (by workload name; searches protected workloads by default):
+          synology-apm-cli machine version get "CORP-PC-001"               (latest version)
+          synology-apm-cli machine version get "CORP-PC-001" --id <ver-id>
+          synology-apm-cli machine version get "CORP-PC-001" --id <ver-id> --retired
+
+        \b
+        Direct mode (Workload ID + Namespace):
+          synology-apm-cli machine version get --workload-id <wl-id> --namespace <ns>
+          synology-apm-cli machine version get --workload-id <wl-id> --namespace <ns> --id <ver-id>
+        """,
+    "version lock": """Lock a backup version to prevent deletion by retention rules.
+
+        \b
+        Search mode:
+          synology-apm-cli machine version lock "CORP-PC-001" --id <ver-id>
+
+        \b
+        Direct mode:
+          synology-apm-cli machine version lock --workload-id <wl-id> --namespace <ns> --id <ver-id>
+        """,
+    "version unlock": """Unlock a backup version, allowing retention rules to delete it.
+
+        \b
+        Search mode:
+          synology-apm-cli machine version unlock "CORP-PC-001" --id <ver-id>
+
+        \b
+        Direct mode:
+          synology-apm-cli machine version unlock --workload-id <wl-id> --namespace <ns> --id <ver-id>
+        """,
+}
+
+_KIND = WorkloadKind(
+    help=_HELP,
+    name_argument=WORKLOAD_NAME_ARGUMENT,
+    scope=None,
+    workloads=lambda apm: apm.machine.workloads,
+    resolve=lambda apm, ref, scope, is_retired: ref.resolve_machine(apm, is_retired),
+    to_dict=workload_to_dict,
+    print_detail=_print_workload_detail,
+    type_label=fmt_machine_workload_type,
+    has_verify=lambda wl: wl.workload_type in (MachineWorkloadType.PS, MachineWorkloadType.VM),
+    resource_type="Workload",
+)
+
+
+# ── synology-apm-cli machine list ─────────────────────────────────────────
 
 @app.command("list")
 @run_async
@@ -96,33 +215,15 @@ async def machine_list(
     type_filter: list[str] | None = typer.Option(
         None, "--type", metavar="[pc|ps|vm|fs]", help="Workload type filter, repeatable (default: all types)"
     ),
-    retired: bool = typer.Option(False, "--retired", help="Show only retired workloads (default: show protected only)"),
+    retired: bool = RETIRED_FILTER_OPTION,
     search: str | None = SEARCH_OPTION,
-    namespace: list[str] | None = typer.Option(
-        None, "--namespace", "-n",
-        help=(
-            "Show only workloads on the given backup server(s), repeatable "
-            "(get namespace from synology-apm-cli infra server list --verbose)"
-        ),
-    ),
+    namespace: list[str] | None = NAMESPACE_FILTER_OPTION,
     hypervisor: str | None = typer.Option(
         None, "--hypervisor",
         help="Filter VM workloads by Hypervisor ID (get ID from synology-apm-cli infra hypervisor list --verbose)",
     ),
-    plan: list[str] | None = typer.Option(
-        None, "--plan",
-        help=(
-            "Plan name or ID (repeatable). Resolved against Protection Plans, or Retirement "
-            "Plans if --retired is set."
-        ),
-    ),
-    status: list[str] | None = typer.Option(
-        None, "--status",
-        help=(
-            "Backup status filter, repeatable: queuing / backing_up / success / failed / "
-            "partial / canceled / no_backups / deleting"
-        ),
-    ),
+    plan: list[str] | None = PLAN_FILTER_OPTION,
+    status: list[str] | None = WORKLOAD_STATUS_FILTER_OPTION,
     verify_status: list[str] | None = typer.Option(
         None, "--verify-status",
         help=(
@@ -134,7 +235,7 @@ async def machine_list(
     offset: int = OFFSET_OPTION,
     page_all: bool = PAGE_ALL_OPTION,
     output: ListOutputFormat = LIST_OUTPUT_OPTION,
-    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose mode"),
+    verbose: bool = VERBOSE_OPTION,
 ) -> None:
     """List Machine Workloads.
 
@@ -201,22 +302,24 @@ async def _do_list(
     if result is None:
         return
     workloads, total = result
-    _print_workload_table(workloads, verbose=verbose, retired=retired)
+    columns = without(MACHINE_WORKLOAD_COLUMNS, "Status") if retired else MACHINE_WORKLOAD_COLUMNS
+    console.print(build_table(columns, workloads, verbose=verbose))
     print_list_footer(console, len(workloads), total, offset)
 
 
-# ── synology-apm-cli machine get ───────────────────────────────────────────────────────
+# ── synology-apm-cli machine get / backup / cancel / retire / change-plan ─
 
 @app.command("get")
 @run_async
 async def machine_get(
     ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Workload name (search mode)"),
-    workload_id: str | None = typer.Option(None, "--id", help="Workload ID (direct mode; requires --namespace)"),
-    namespace: str | None = typer.Option(None, "--namespace", "-n", help="Backup server namespace (direct mode)"),
-    retired: bool = typer.Option(False, "--retired", help="Search in retired workloads (search mode)"),
+    name: str | None = WORKLOAD_NAME_ARGUMENT,
+    workload_id: str | None = WORKLOAD_ID_WITH_NAMESPACE_OPTION,
+    namespace: str | None = NAMESPACE_OPTION,
+    retired: bool = RETIRED_OPTION,
     output: OutputFormat = OUTPUT_OPTION,
-    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose mode"),
+    # Has no effect: kept so that command lines that give it still work.
+    verbose: bool = typer.Option(False, "--verbose", "-v", hidden=True, help="Verbose mode"),
 ) -> None:
     """Show details for a Machine Workload.
 
@@ -229,183 +332,32 @@ async def machine_get(
     Direct mode:
       synology-apm-cli machine get --id <id> --namespace <ns>
     """
-    ref = validate_resolve_args(ctx, name, workload_id, namespace)
-    async with apm_session(ctx) as apm:
-        wl = await ref.resolve_machine(apm, is_retired=retired)
-
-    if dispatch_output(wl, output, workload_to_dict):
-        return
-    _print_workload_detail(wl)
+    await run_get(
+        ctx, _KIND, name=name, workload_id=workload_id, namespace=namespace, retired=retired, output=output,
+    )
 
 
-# ── synology-apm-cli machine backup ────────────────────────────────────────────────────
-
-@app.command("backup")
-@run_async
-async def machine_backup(
-    ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Workload name (search mode)"),
-    workload_id: str | None = typer.Option(None, "--id", help="Workload ID (direct mode)"),
-    namespace: str | None = typer.Option(None, "--namespace", "-n", help="Backup server namespace (direct mode)"),
-    quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress output; suitable for scripting"),
-) -> None:
-    """Trigger an on-demand backup for a Machine Workload.
-
-    \b
-    Search mode (name lookup):
-      synology-apm-cli machine backup "CORP-PC-001"
-
-    \b
-    Direct mode:
-      synology-apm-cli machine backup --id <id> --namespace <ns>
-    """
-    ref = validate_resolve_args(ctx, name, workload_id, namespace)
-    async with apm_session(ctx) as apm:
-        await _do_backup(
-            lambda: ref.resolve_machine(apm),
-            apm.machine.workloads.backup_now,
-            quiet=quiet,
-        )
+add_action_commands(app, _KIND)
 
 
-# ── synology-apm-cli machine cancel ────────────────────────────────────────────────────
-
-@app.command("cancel")
-@run_async
-async def machine_cancel(
-    ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Workload name (search mode)"),
-    workload_id: str | None = typer.Option(None, "--id", help="Workload ID (direct mode)"),
-    namespace: str | None = typer.Option(None, "--namespace", "-n", help="Backup server namespace (direct mode)"),
-    yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation prompt"),
-    quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress output; suitable for scripting"),
-) -> None:
-    """Cancel the running backup for a Machine Workload.
-
-    \b
-    Search mode (name lookup):
-      synology-apm-cli machine cancel "CORP-PC-001"
-
-    \b
-    Direct mode:
-      synology-apm-cli machine cancel --id <id> --namespace <ns>
-    """
-    ref = validate_resolve_args(ctx, name, workload_id, namespace)
-    async with apm_session(ctx, abortable=True) as apm:
-        await _do_cancel(
-            lambda: ref.resolve_machine(apm),
-            apm.machine.workloads.cancel_backup,
-            fmt_machine_workload_type,
-            yes=yes,
-            quiet=quiet,
-        )
-
-
-# ── synology-apm-cli machine retire ────────────────────────────────────────────────────
-
-@app.command("retire")
-@run_async
-async def machine_retire(
-    ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Workload name (search mode)"),
-    workload_id: str | None = typer.Option(None, "--id", help="Workload ID (direct mode)"),
-    namespace: str | None = typer.Option(None, "--namespace", "-n", help="Backup server namespace (direct mode)"),
-    plan: str | None = typer.Option(
-        None, "--plan", help="Retirement Plan name or ID (required). Resolved against Retirement Plans."
-    ),
-    yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation prompt (destructive, irreversible)"),
-    quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress output; suitable for scripting"),
-) -> None:
-    """Retire a Machine Workload (irreversible; requires confirmation).
-
-    \b
-    Search mode (name lookup):
-      synology-apm-cli machine retire "CORP-PC-001" --plan "Compliance Retention"
-
-    \b
-    Direct mode:
-      synology-apm-cli machine retire --id <id> --namespace <ns> --plan <plan-id>
-    """
-    ref = validate_resolve_args(ctx, name, workload_id, namespace)
-    plan = require_or_help(ctx, plan)
-    async with apm_session(ctx, abortable=True) as apm:
-        await _do_retire(
-            lambda: ref.resolve_machine(apm),
-            lambda: apm.machine.workloads.get_by_name(ref.identifier, is_retired=True),
-            apm.machine.workloads.retire,
-            fmt_machine_workload_type,
-            apm=apm,
-            is_direct=ref.is_direct,
-            plan_arg=plan,
-            resource_type="Workload",
-            yes=yes,
-            quiet=quiet,
-        )
-
-
-# ── synology-apm-cli machine change-plan ───────────────────────────────────────────────
-
-@app.command("change-plan")
-@run_async
-async def machine_change_plan(
-    ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Workload name (search mode)"),
-    workload_id: str | None = typer.Option(None, "--id", help="Workload ID (direct mode)"),
-    namespace: str | None = typer.Option(None, "--namespace", "-n", help="Backup server namespace (direct mode)"),
-    retired: bool = typer.Option(False, "--retired", help="Search in retired workloads (search mode)"),
-    plan: str | None = typer.Option(
-        None, "--plan",
-        help="Plan name or ID (required); see the command description for how the plan type is resolved.",
-    ),
-    yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation prompt"),
-    quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress output; suitable for scripting"),
-) -> None:
-    """Change the Protection Plan or Retirement Plan assigned to a Machine Workload.
-
-    The plan type --plan is resolved against is auto-detected from the workload's current
-    state: a Protection Plan for an active workload, a Retirement Plan for an already-retired one.
-
-    \b
-    Search mode (name lookup):
-      synology-apm-cli machine change-plan "CORP-PC-001" --plan "Daily Backup"
-      synology-apm-cli machine change-plan "CORP-PC-001" --retired --plan "Compliance Retention"
-
-    \b
-    Direct mode:
-      synology-apm-cli machine change-plan --id <id> --namespace <ns> --plan <plan-id>
-    """
-    ref = validate_resolve_args(ctx, name, workload_id, namespace)
-    plan = require_or_help(ctx, plan)
-    async with apm_session(ctx, abortable=True) as apm:
-        await _do_change_plan(
-            lambda: ref.resolve_machine(apm, is_retired=retired),
-            apm.machine.workloads.change_plan,
-            fmt_machine_workload_type,
-            apm=apm,
-            plan_arg=plan,
-            yes=yes,
-            quiet=quiet,
-        )
-
-
-# ── synology-apm-cli machine version list / get ────────────────────────────────────────
+# ── synology-apm-cli machine version list / get / lock / unlock ───────────
 
 @version_app.command("list")
 @run_async
 async def machine_version_list(
     ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Workload name (search mode)"),
-    workload_id: str | None = typer.Option(None, "--workload-id", help="Workload ID (direct mode)"),
-    namespace: str | None = typer.Option(None, "--namespace", "-n", help="Backup server namespace (direct mode)"),
+    name: str | None = WORKLOAD_NAME_ARGUMENT,
+    workload_id: str | None = OWNER_WORKLOAD_ID_OPTION,
+    namespace: str | None = NAMESPACE_OPTION,
     limit: int = VERSION_LIMIT_OPTION,
     offset: int = OFFSET_OPTION,
     page_all: bool = PAGE_ALL_OPTION,
     since: str | None = SINCE_OPTION,
     until: str | None = UNTIL_OPTION,
     status: list[str] | None = VERSION_STATUS_OPTION,
-    retired: bool = typer.Option(False, "--retired", help="Search in retired workloads (search mode)"),
+    retired: bool = RETIRED_OPTION,
     output: ListOutputFormat = LIST_OUTPUT_OPTION,
-    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose mode"),
+    verbose: bool = VERBOSE_OPTION,
 ) -> None:
     """List backup version history for a Machine Workload.
 
@@ -418,198 +370,11 @@ async def machine_version_list(
     Direct mode:
       synology-apm-cli machine version list --workload-id <id> --namespace <ns>
     """
-    ref = validate_resolve_args(ctx, name, workload_id, namespace, id_flag="--workload-id")
-    since_dt, until_dt = parse_time_range(since, until)
-    await _do_version_list(
-        ctx,
-        lambda apm: ref.resolve_machine(apm, is_retired=retired),
-        lambda apm: apm.machine.workloads.list_versions,
-        lambda wl: wl.workload_type in (MachineWorkloadType.PS, MachineWorkloadType.VM),
-        status=status, limit=limit, offset=offset, page_all=page_all, since=since_dt, until=until_dt,
-        output=output, verbose=verbose,
+    await run_version_list(
+        ctx, _KIND, name=name, workload_id=workload_id, namespace=namespace, retired=retired,
+        limit=limit, offset=offset, page_all=page_all, since=since, until=until,
+        status=status, output=output, verbose=verbose,
     )
 
 
-@version_app.command("get")
-@run_async
-async def machine_version_get(
-    ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Workload name (search mode)"),
-    version_id: str | None = typer.Option(None, "--id", help="Version ID (from version list; omit to get the latest)"),
-    workload_id: str | None = typer.Option(None, "--workload-id", help="Workload ID (direct mode)"),
-    namespace: str | None = typer.Option(None, "--namespace", "-n", help="Backup server namespace (direct mode)"),
-    retired: bool = typer.Option(False, "--retired", help="Search in retired workloads (search mode)"),
-    output: OutputFormat = OUTPUT_OPTION,
-) -> None:
-    """Show activity details and logs for a backup version (omit --id to get the latest).
-
-    \b
-    Search mode (by workload name; searches protected workloads by default):
-      synology-apm-cli machine version get "CORP-PC-001"               (latest version)
-      synology-apm-cli machine version get "CORP-PC-001" --id <ver-id>
-      synology-apm-cli machine version get "CORP-PC-001" --id <ver-id> --retired
-
-    \b
-    Direct mode (Workload ID + Namespace):
-      synology-apm-cli machine version get --workload-id <wl-id> --namespace <ns>
-      synology-apm-cli machine version get --workload-id <wl-id> --namespace <ns> --id <ver-id>
-    """
-    ref = validate_version_workload_args(ctx, name, workload_id, namespace)
-
-    async with apm_session(ctx) as apm:
-        await _do_version_get(
-            lambda: ref.resolve_machine(apm, is_retired=retired),
-            apm.machine.workloads.get_version,
-            apm.machine.workloads.get_latest_version,
-            apm=apm,
-            version_id=version_id,
-            output=output,
-        )
-
-
-# ── synology-apm-cli machine version lock / unlock ─────────────────────────────────────
-
-
-@version_app.command("lock")
-@run_async
-async def machine_version_lock(
-    ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Workload name (search mode)"),
-    version_id: str | None = typer.Option(None, "--id", help="Version ID (from version list)"),
-    workload_id: str | None = typer.Option(None, "--workload-id", help="Workload ID (direct mode)"),
-    namespace: str | None = typer.Option(None, "--namespace", "-n", help="Backup server namespace (direct mode)"),
-    retired: bool = typer.Option(False, "--retired", help="Search in retired workloads (search mode)"),
-    quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress output; suitable for scripting"),
-) -> None:
-    """Lock a backup version to prevent deletion by retention rules.
-
-    \b
-    Search mode:
-      synology-apm-cli machine version lock "CORP-PC-001" --id <ver-id>
-
-    \b
-    Direct mode:
-      synology-apm-cli machine version lock --workload-id <wl-id> --namespace <ns> --id <ver-id>
-    """
-    ref, version_id = validate_version_lock_args(ctx, name, workload_id, namespace, version_id)
-    async with apm_session(ctx) as apm:
-        await _do_version_lock_unlock(
-            lambda: ref.resolve_machine(apm, is_retired=retired),
-            apm.machine.workloads.get_version,
-            apm.machine.workloads.lock_version,
-            apm.machine.workloads.unlock_version,
-            version_id=version_id,
-            lock=True,
-        )
-    if not quiet:
-        console.print(f"[green]✓[/green] Version locked: {version_id}")
-
-
-@version_app.command("unlock")
-@run_async
-async def machine_version_unlock(
-    ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Workload name (search mode)"),
-    version_id: str | None = typer.Option(None, "--id", help="Version ID (from version list)"),
-    workload_id: str | None = typer.Option(None, "--workload-id", help="Workload ID (direct mode)"),
-    namespace: str | None = typer.Option(None, "--namespace", "-n", help="Backup server namespace (direct mode)"),
-    retired: bool = typer.Option(False, "--retired", help="Search in retired workloads (search mode)"),
-    quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress output; suitable for scripting"),
-) -> None:
-    """Unlock a backup version, allowing retention rules to delete it.
-
-    \b
-    Search mode:
-      synology-apm-cli machine version unlock "CORP-PC-001" --id <ver-id>
-
-    \b
-    Direct mode:
-      synology-apm-cli machine version unlock --workload-id <wl-id> --namespace <ns> --id <ver-id>
-    """
-    ref, version_id = validate_version_lock_args(ctx, name, workload_id, namespace, version_id)
-    async with apm_session(ctx) as apm:
-        await _do_version_lock_unlock(
-            lambda: ref.resolve_machine(apm, is_retired=retired),
-            apm.machine.workloads.get_version,
-            apm.machine.workloads.lock_version,
-            apm.machine.workloads.unlock_version,
-            version_id=version_id,
-            lock=False,
-        )
-    if not quiet:
-        console.print(f"[green]✓[/green] Version unlocked: {version_id}")
-
-
-# ── Formatting helpers ────────────────────────────────────────────────────
-
-
-def _print_workload_table(
-    workloads: Sequence[MachineWorkload], verbose: bool = False, retired: bool = False
-) -> None:
-    t = new_table()
-    t.add_column("Name", min_width=16)
-    t.add_column("Type", min_width=15)
-    if not retired:
-        t.add_column("Status", min_width=12)
-    t.add_column("Verification", min_width=12)
-    t.add_column("Last Backup", min_width=19)
-    t.add_column("Protected Size", min_width=14)
-    t.add_column("Copy Size", min_width=9)
-    t.add_column("Protection Plan", min_width=14)
-    t.add_column("Backup Server", min_width=14)
-    t.add_column("Copy Destination", min_width=16)
-    if verbose:
-        t.add_column("IP Address", min_width=14)
-        t.add_column("Workload ID", min_width=36)
-        t.add_column("Namespace", min_width=36)
-        t.add_column("Plan ID", min_width=36)
-
-    for wl in workloads:
-        row = [cell(wl.name), cell(fmt_machine_workload_type(wl))]
-        if not retired:
-            row.append(cell(fmt_workload_status(wl), styled=True))
-        row.append(cell(fmt_verify_status(wl.verify_status), styled=True))
-        row += [
-            cell(fmt_datetime(wl.last_backup_at)),
-            cell(fmt_bytes(wl.protected_data_bytes)),
-            cell(fmt_bytes(wl.backup_copy_data_bytes) if wl.backup_copy_data_bytes else "-"),
-            cell(wl.plan.name),
-            cell(fmt_backup_server(wl)),
-            cell(fmt_backup_copy(wl)),
-        ]
-        if verbose:
-            row += [
-                cell(wl.ip_address),
-                cell(wl.workload_id),
-                cell(wl.namespace),
-                cell(wl.plan.plan_id),
-            ]
-        t.add_row(*row)
-
-    console.print(t)
-
-
-def _print_workload_detail(wl: MachineWorkload) -> None:
-    # Row visibility is driven by field presence, not wl.workload_type directly — the SDK
-    # only populates inventory_name/device_uuid for VM and agent_version/ip_address for PC/PS,
-    # so branching on the fields yields the same per-type behavior without duplicating that
-    # type-to-field mapping here.
-    info_rows: list[tuple[str, str]] = []
-    if wl.inventory_name:
-        inv_type = f"{fmt_hypervisor_type(wl.inventory_type)} / " if wl.inventory_type else ""
-        info_rows.append(("Host", f"{inv_type}{wl.inventory_name}"))
-    if wl.device_uuid:
-        info_rows.append(("Device UUID", wl.device_uuid))
-    if wl.agent_version:
-        info_rows.append(("Agent", wl.agent_version))
-    if wl.ip_address:
-        info_rows.append(("IP", wl.ip_address))
-    status_rows: list[tuple[str, str]] = []
-    if wl.verify_status is not None:
-        status_rows.append(("Verification", fmt_verify_status(wl.verify_status)))
-    print_workload_detail(
-        console, wl,
-        type_label=f"Machine / {fmt_machine_workload_type(wl)}",
-        info_rows=info_rows,
-        status_rows=status_rows,
-    )
+add_version_commands(version_app, _KIND)

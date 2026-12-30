@@ -1,0 +1,325 @@
+=== table
+$ synology-apm-cli m365 exchange version list alice@contoso.com
+exit code: 0
+--- stdout
+Versions: Alice
+
+ #    ┃ Created             ┃ Status       ┃ Locked ┃ Changed Size ┃ Copy Status         ┃ Locations                            ┃ Version ID                           
+━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 1    │ 2026-04-22 03:15:30 │ ✓ Success    │ 🔒     │ 3.0 GB       │ ✗ Unable to perform │ apm-server-01, DSM-Storage (MyVault) │ 123e4567-e89b-12d3-a456-426614174073 
+ 2    │ 2026-04-21 07:30:00 │ ✗ Failed     │        │ 0 B          │ -                   │ -                                    │ 123e4567-e89b-12d3-a456-426614174075 
+Showing 2 of 2
+--- stderr
+(Using tenant: tenant-001)
+
+=== json
+$ synology-apm-cli m365 exchange version list alice@contoso.com -o json
+exit code: 0
+--- stdout
+[
+  {
+    "version_id": "123e4567-e89b-12d3-a456-426614174073",
+    "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "created_at": "2026-04-22T03:15:30.250000+05:30",
+    "status": "success",
+    "locked": true,
+    "changed_size_bytes": 3221225472,
+    "portal_version_id": "portal-001",
+    "snapshot_id": "snapshot-001",
+    "verify_status": "partial",
+    "locations": [
+      {
+        "namespace": "123e4567-e89b-12d3-a456-426614174003",
+        "location_id": "123e4567-e89b-12d3-a456-426614174070",
+        "connection_id": null,
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      {
+        "namespace": "123e4567-e89b-12d3-a456-426614174003",
+        "location_id": "123e4567-e89b-12d3-a456-426614174071",
+        "connection_id": "123e4567-e89b-12d3-a456-426614174072",
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      }
+    ],
+    "copy_status": "failed",
+    "copy_reason": "storage_full"
+  },
+  {
+    "version_id": "123e4567-e89b-12d3-a456-426614174075",
+    "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "created_at": "2026-04-21T07:30:00+05:30",
+    "status": "failed",
+    "locked": false,
+    "changed_size_bytes": 0,
+    "portal_version_id": "",
+    "snapshot_id": "",
+    "verify_status": null,
+    "locations": [],
+    "copy_status": null,
+    "copy_reason": null
+  }
+]
+--- stderr
+(Using tenant: tenant-001)
+
+=== yaml
+$ synology-apm-cli m365 exchange version list alice@contoso.com -o yaml
+exit code: 0
+--- stdout
+- version_id: 123e4567-e89b-12d3-a456-426614174073
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  created_at: '2026-04-22T03:15:30.250000+05:30'
+  status: success
+  locked: true
+  changed_size_bytes: 3221225472
+  portal_version_id: portal-001
+  snapshot_id: snapshot-001
+  verify_status: partial
+  locations:
+  - namespace: 123e4567-e89b-12d3-a456-426614174003
+    location_id: 123e4567-e89b-12d3-a456-426614174070
+    connection_id: null
+    is_remote_storage: false
+    identifier: 123e4567-e89b-12d3-a456-426614174001
+    name: apm-server-01
+    endpoint: 192.0.2.1
+    vault: null
+  - namespace: 123e4567-e89b-12d3-a456-426614174003
+    location_id: 123e4567-e89b-12d3-a456-426614174071
+    connection_id: 123e4567-e89b-12d3-a456-426614174072
+    is_remote_storage: true
+    identifier: 123e4567-e89b-12d3-a456-426614174002
+    name: DSM-Storage
+    endpoint: 192.0.2.20:8444
+    vault: MyVault
+  copy_status: failed
+  copy_reason: storage_full
+- version_id: 123e4567-e89b-12d3-a456-426614174075
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  created_at: '2026-04-21T07:30:00+05:30'
+  status: failed
+  locked: false
+  changed_size_bytes: 0
+  portal_version_id: ''
+  snapshot_id: ''
+  verify_status: null
+  locations: []
+  copy_status: null
+  copy_reason: null
+
+--- stderr
+(Using tenant: tenant-001)
+
+=== csv
+$ synology-apm-cli m365 exchange version list alice@contoso.com -o csv
+exit code: 0
+--- stdout
+version_id,created_at,status,locked,changed_size_bytes,verify_status,copy_status,location_count
+123e4567-e89b-12d3-a456-426614174073,2026-04-22T03:15:30.250000+05:30,success,True,3221225472,partial,failed,2
+123e4567-e89b-12d3-a456-426614174075,2026-04-21T07:30:00+05:30,failed,False,0,,,0
+--- stderr
+(Using tenant: tenant-001)
+
+=== verbose
+$ synology-apm-cli m365 exchange version list alice@contoso.com --verbose
+exit code: 0
+--- stdout
+Versions: Alice
+Workload ID: 123e4567-e89b-12d3-a456-426614174062
+Namespace:   123e4567-e89b-12d3-a456-426614174003
+
+ #    ┃ Created             ┃ Status       ┃ Locked ┃ Changed Size ┃ Copy Status         ┃ Locations                            ┃ Version ID                           
+━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 1    │ 2026-04-22 03:15:30 │ ✓ Success    │ 🔒     │ 3.0 GB       │ ✗ Unable to perform │ apm-server-01, DSM-Storage (MyVault) │ 123e4567-e89b-12d3-a456-426614174073 
+ 2    │ 2026-04-21 07:30:00 │ ✗ Failed     │        │ 0 B          │ -                   │ -                                    │ 123e4567-e89b-12d3-a456-426614174075 
+Showing 2 of 2
+--- stderr
+(Using tenant: tenant-001)
+
+=== retired
+$ synology-apm-cli m365 exchange version list alice@contoso.com --retired
+exit code: 0
+--- stdout
+Versions: Alice
+
+ #    ┃ Created             ┃ Status       ┃ Locked ┃ Changed Size ┃ Copy Status         ┃ Locations                            ┃ Version ID                           
+━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 1    │ 2026-04-22 03:15:30 │ ✓ Success    │ 🔒     │ 3.0 GB       │ ✗ Unable to perform │ apm-server-01, DSM-Storage (MyVault) │ 123e4567-e89b-12d3-a456-426614174073 
+ 2    │ 2026-04-21 07:30:00 │ ✗ Failed     │        │ 0 B          │ -                   │ -                                    │ 123e4567-e89b-12d3-a456-426614174075 
+Showing 2 of 2
+--- stderr
+(Using tenant: tenant-001)
+
+=== retired verbose
+$ synology-apm-cli m365 exchange version list alice@contoso.com --retired --verbose
+exit code: 0
+--- stdout
+Versions: Alice
+Workload ID: 123e4567-e89b-12d3-a456-426614174065
+Namespace:   123e4567-e89b-12d3-a456-426614174003
+
+ #    ┃ Created             ┃ Status       ┃ Locked ┃ Changed Size ┃ Copy Status         ┃ Locations                            ┃ Version ID                           
+━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 1    │ 2026-04-22 03:15:30 │ ✓ Success    │ 🔒     │ 3.0 GB       │ ✗ Unable to perform │ apm-server-01, DSM-Storage (MyVault) │ 123e4567-e89b-12d3-a456-426614174073 
+ 2    │ 2026-04-21 07:30:00 │ ✗ Failed     │        │ 0 B          │ -                   │ -                                    │ 123e4567-e89b-12d3-a456-426614174075 
+Showing 2 of 2
+--- stderr
+(Using tenant: tenant-001)
+
+=== page-all table
+$ synology-apm-cli m365 exchange version list alice@contoso.com --limit 1 --page-all -o table
+exit code: 0
+--- stdout
+Versions: Alice
+
+ #    ┃ Created             ┃ Status       ┃ Locked ┃ Changed Size ┃ Copy Status         ┃ Locations                            ┃ Version ID                           
+━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 1    │ 2026-04-22 03:15:30 │ ✓ Success    │ 🔒     │ 3.0 GB       │ ✗ Unable to perform │ apm-server-01, DSM-Storage (MyVault) │ 123e4567-e89b-12d3-a456-426614174073 
+ 2    │ 2026-04-21 07:30:00 │ ✗ Failed     │        │ 0 B          │ -                   │ -                                    │ 123e4567-e89b-12d3-a456-426614174075 
+Showing 2 of 2
+--- stderr
+(Using tenant: tenant-001)
+
+=== page-all json
+$ synology-apm-cli m365 exchange version list alice@contoso.com --limit 1 --page-all -o json
+exit code: 0
+--- stdout
+{"version_id":"123e4567-e89b-12d3-a456-426614174073","workload_id":"123e4567-e89b-12d3-a456-426614174050","namespace":"123e4567-e89b-12d3-a456-426614174003","created_at":"2026-04-22T03:15:30.250000+05:30","status":"success","locked":true,"changed_size_bytes":3221225472,"portal_version_id":"portal-001","snapshot_id":"snapshot-001","verify_status":"partial","locations":[{"namespace":"123e4567-e89b-12d3-a456-426614174003","location_id":"123e4567-e89b-12d3-a456-426614174070","connection_id":null,"is_remote_storage":false,"identifier":"123e4567-e89b-12d3-a456-426614174001","name":"apm-server-01","endpoint":"192.0.2.1","vault":null},{"namespace":"123e4567-e89b-12d3-a456-426614174003","location_id":"123e4567-e89b-12d3-a456-426614174071","connection_id":"123e4567-e89b-12d3-a456-426614174072","is_remote_storage":true,"identifier":"123e4567-e89b-12d3-a456-426614174002","name":"DSM-Storage","endpoint":"192.0.2.20:8444","vault":"MyVault"}],"copy_status":"failed","copy_reason":"storage_full"}
+{"version_id":"123e4567-e89b-12d3-a456-426614174075","workload_id":"123e4567-e89b-12d3-a456-426614174050","namespace":"123e4567-e89b-12d3-a456-426614174003","created_at":"2026-04-21T07:30:00+05:30","status":"failed","locked":false,"changed_size_bytes":0,"portal_version_id":"","snapshot_id":"","verify_status":null,"locations":[],"copy_status":null,"copy_reason":null}
+--- stderr
+(Using tenant: tenant-001)
+
+=== page-all yaml
+$ synology-apm-cli m365 exchange version list alice@contoso.com --limit 1 --page-all -o yaml
+exit code: 0
+--- stdout
+---
+- version_id: 123e4567-e89b-12d3-a456-426614174073
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  created_at: '2026-04-22T03:15:30.250000+05:30'
+  status: success
+  locked: true
+  changed_size_bytes: 3221225472
+  portal_version_id: portal-001
+  snapshot_id: snapshot-001
+  verify_status: partial
+  locations:
+  - namespace: 123e4567-e89b-12d3-a456-426614174003
+    location_id: 123e4567-e89b-12d3-a456-426614174070
+    connection_id: null
+    is_remote_storage: false
+    identifier: 123e4567-e89b-12d3-a456-426614174001
+    name: apm-server-01
+    endpoint: 192.0.2.1
+    vault: null
+  - namespace: 123e4567-e89b-12d3-a456-426614174003
+    location_id: 123e4567-e89b-12d3-a456-426614174071
+    connection_id: 123e4567-e89b-12d3-a456-426614174072
+    is_remote_storage: true
+    identifier: 123e4567-e89b-12d3-a456-426614174002
+    name: DSM-Storage
+    endpoint: 192.0.2.20:8444
+    vault: MyVault
+  copy_status: failed
+  copy_reason: storage_full
+
+---
+- version_id: 123e4567-e89b-12d3-a456-426614174075
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  created_at: '2026-04-21T07:30:00+05:30'
+  status: failed
+  locked: false
+  changed_size_bytes: 0
+  portal_version_id: ''
+  snapshot_id: ''
+  verify_status: null
+  locations: []
+  copy_status: null
+  copy_reason: null
+
+--- stderr
+(Using tenant: tenant-001)
+
+=== page-all csv
+$ synology-apm-cli m365 exchange version list alice@contoso.com --limit 1 --page-all -o csv
+exit code: 0
+--- stdout
+version_id,created_at,status,locked,changed_size_bytes,verify_status,copy_status,location_count
+123e4567-e89b-12d3-a456-426614174073,2026-04-22T03:15:30.250000+05:30,success,True,3221225472,partial,failed,2
+123e4567-e89b-12d3-a456-426614174075,2026-04-21T07:30:00+05:30,failed,False,0,,,0
+--- stderr
+(Using tenant: tenant-001)
+
+=== second page
+$ synology-apm-cli m365 exchange version list alice@contoso.com --limit 1 --offset 1
+exit code: 0
+--- stdout
+Versions: Alice
+
+ #    ┃ Created             ┃ Status       ┃ Locked ┃ Changed Size ┃ Copy Status      ┃ Locations        ┃ Version ID                           
+━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 2    │ 2026-04-21 07:30:00 │ ✗ Failed     │        │ 0 B          │ -                │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+Showing 2–2 of 2
+--- stderr
+(Using tenant: tenant-001)
+
+=== no items
+$ synology-apm-cli m365 exchange version list alice@contoso.com --tenant-id example
+exit code: 0
+--- stdout
+Versions: Alice
+
+ #    ┃ Created             ┃ Status       ┃ Locked ┃ Changed Size ┃ Copy Status      ┃ Locations        ┃ Version ID                           
+━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Showing 0 of 0
+
+=== every label
+$ synology-apm-cli m365 exchange version list alice@contoso.com --limit 100
+exit code: 0
+--- stdout
+Versions: Alice
+
+ #    ┃ Created             ┃ Status        ┃ Locked ┃ Changed Size ┃ Copy Status            ┃ Locations        ┃ Version ID                           
+━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 1    │ 2026-04-21 07:30:00 │ -             │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 2    │ 2026-04-21 07:30:00 │ ⠸ Backing up  │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 3    │ 2026-04-21 07:30:00 │ ✓ Success     │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 4    │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 5    │ 2026-04-21 07:30:00 │ ⚠ Partial     │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 6    │ 2026-04-21 07:30:00 │ ⊘ Canceled    │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 7    │ 2026-04-21 07:30:00 │ ‖ Paused      │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 8    │ 2026-04-21 07:30:00 │ Deleting      │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 9    │ 2026-04-21 07:30:00 │ Delete Failed │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 10   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 11   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 12   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 13   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 14   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 15   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 16   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 17   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ -                      │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 18   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ Completed              │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 19   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ Not enabled            │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 20   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ ⠸ Copying              │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 21   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ ⠸ Waiting              │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 22   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ ⠸ Waiting for schedule │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 23   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ ⊘ Skipped              │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 24   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ ✗ Unable to perform    │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+ 25   │ 2026-04-21 07:30:00 │ ✗ Failed      │        │ 0 B          │ ⠸ Waiting for retry    │ -                │ 123e4567-e89b-12d3-a456-426614174075 
+Showing 25 of 25
+--- stderr
+(Using tenant: tenant-001)

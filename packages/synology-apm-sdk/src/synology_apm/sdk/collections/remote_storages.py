@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import builtins
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
-from .._http import WebAPISession
+from .._codec import FallbackEnumCodec
+from .._transport import WebAPISession
 from ..enums import RemoteStorageStatus, RemoteStorageType
 from ..exceptions import (
     APIError,
@@ -15,6 +18,7 @@ from ..exceptions import (
     RemoteStorageUnmanagedCatalogError,
     ResourceNotFoundError,
 )
+from ..models.list_result import ListResult
 from ..models.remote_storage import (
     AccessKeyStorageUpdateRequest,
     AmazonS3ChinaStorageAddRequest,
@@ -31,9 +35,11 @@ from ..models.remote_storage import (
     _AzureBlobStorageAddRequestBase,
     _S3VendorStorageAddRequest,
 )
-from ._shared import ListResult, _not_found_as, _seg
+from ._fields import _seg
+from ._lookup import _find_by_name, _not_found_as
+from ._pagination import _single_page
 
-_REMOTE_STORAGE_STATUS_MAP: dict[str, RemoteStorageStatus] = {
+_REMOTE_STORAGE_STATUS_CODEC = FallbackEnumCodec({
     "Connection":      RemoteStorageStatus.CONNECTED,
     "AuthFailed":      RemoteStorageStatus.AUTH_FAILED,
     "Disconnect":      RemoteStorageStatus.DISCONNECTED,
@@ -41,9 +47,9 @@ _REMOTE_STORAGE_STATUS_MAP: dict[str, RemoteStorageStatus] = {
     "VaultNotMounted": RemoteStorageStatus.VAULT_NOT_MOUNTED,
     "DataCorrupted":   RemoteStorageStatus.DATA_CORRUPTED,
     "SomeUnmanaged":   RemoteStorageStatus.UNMANAGED_CATALOG,
-}
+}, fallback=RemoteStorageStatus.UNKNOWN)
 
-_REMOTE_STORAGE_TYPE_MAP: dict[str, RemoteStorageType] = {
+_REMOTE_STORAGE_TYPE_CODEC = FallbackEnumCodec({
     "AEV":              RemoteStorageType.ACTIVE_PROTECT_VAULT,
     "C2_S3":            RemoteStorageType.C2_OBJECT_STORAGE,
     "AWS_S3":           RemoteStorageType.AMAZON_S3,
@@ -52,12 +58,17 @@ _REMOTE_STORAGE_TYPE_MAP: dict[str, RemoteStorageType] = {
     "AZURE_BLOB":       RemoteStorageType.AZURE_BLOB,
     "AZURE_BLOB_CHINA": RemoteStorageType.AZURE_BLOB_CHINA,
     "COMPATIBLE_S3":    RemoteStorageType.S3_COMPATIBLE,
-}
+}, fallback=RemoteStorageType.UNKNOWN)
 
 _ENDPOINT_REQUIRED_TYPES = {
     RemoteStorageType.ACTIVE_PROTECT_VAULT,
     RemoteStorageType.S3_COMPATIBLE,
 }  # Only these two types use a caller-supplied endpoint; all others connect to fixed service endpoints.
+
+# Every add request; the private bases stand for the vendor S3 and the Azure request classes.
+_StorageAddRequest = (
+    GenericS3StorageAddRequest | APVStorageAddRequest | _S3VendorStorageAddRequest | _AzureBlobStorageAddRequestBase
+)
 
 
 async def _fetch_apv_cert(
@@ -151,6 +162,138 @@ async def _fetch_s3_support_virtual_host(
     return bool(raw.get("supportVirtualHost", True))
 
 
+# ── Add request bodies ────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class _AddTarget:
+    """What one add request registers, in the terms of the request body.
+
+    Attributes:
+        display_name: Display name of the new storage.
+        vault_name: Bucket, vault or container name.
+        access_key: Access key; "" for a storage that authenticates otherwise.
+        secret_key: Secret key; "" likewise.
+        connection: Body fields only this kind of storage has.
+    """
+    display_name: str
+    vault_name:   str
+    access_key:   str
+    secret_key:   str
+    connection:   dict[str, Any]
+
+
+async def _s3_compatible_target(session: WebAPISession, request: GenericS3StorageAddRequest) -> _AddTarget:
+    # Fetch region/cert first, then pass region to the virtual-host check — the two calls are
+    # NOT independent (support_virtual_host requires the real region to authenticate correctly).
+    cert, region = await _fetch_s3_cert_and_region(
+        session, request.endpoint, request.access_key, request.secret_key
+    )
+    supports_vhost = await _fetch_s3_support_virtual_host(
+        session, request.endpoint, request.access_key, request.secret_key, request.vault_name, region, cert,
+    )
+    connection: dict[str, Any] = {
+        "endpoint":           request.endpoint,
+        "customizedRegion":   region,
+        "supportVirtualHost": supports_vhost,
+    }
+    if request.trust_self_signed and cert:
+        connection["certificate"] = cert
+    return _AddTarget(request.vault_name, request.vault_name, request.access_key, request.secret_key, connection)
+
+
+async def _apv_target(session: WebAPISession, request: APVStorageAddRequest) -> _AddTarget:
+    cert = ""
+    if request.trust_self_signed:
+        cert = await _fetch_apv_cert(session, request.endpoint, request.access_key, request.secret_key)
+    info = await _fetch_apv_info(session, request.endpoint, request.access_key, request.secret_key, cert)
+    server_name = info.get("serverName") or ""
+    vault_name = info.get("vaultName") or ""
+    if not server_name or not vault_name:
+        raise APIError(
+            f"APV server at {request.endpoint!r} did not return the expected server name and vault name",
+            error_code=0,
+            response_body=info,
+        )
+    connection = {"endpoint": request.endpoint}
+    if cert:
+        connection["certificate"] = cert
+    return _AddTarget(server_name, vault_name, request.access_key, request.secret_key, connection)
+
+
+async def _s3_vendor_target(session: WebAPISession, request: _S3VendorStorageAddRequest) -> _AddTarget:
+    # Vendor-managed endpoint: APM derives endpoint/region server-side; no pre-flights.
+    return _AddTarget(
+        request.vault_name, request.vault_name, request.access_key, request.secret_key, {"endpoint": ""}
+    )
+
+
+async def _azure_target(session: WebAPISession, request: _AzureBlobStorageAddRequestBase) -> _AddTarget:
+    # No endpoint input, no pre-flights: APM derives the endpoint/region from the storage account.
+    azure_info = _build_azure_info(
+        request.account_name, request.vault_name, request.tenant_id, request.client_id, request.secret,
+    )
+    return _AddTarget(request.vault_name, request.vault_name, "", "", {"azureInfo": azure_info})
+
+
+# Storage type each request class registers, and how its body is filled in.
+_ADD_TARGETS: Mapping[type, tuple[RemoteStorageType, Callable[[WebAPISession, Any], Awaitable[_AddTarget]]]] = {
+    GenericS3StorageAddRequest:      (RemoteStorageType.S3_COMPATIBLE, _s3_compatible_target),
+    APVStorageAddRequest:            (RemoteStorageType.ACTIVE_PROTECT_VAULT, _apv_target),
+    AmazonS3StorageAddRequest:       (RemoteStorageType.AMAZON_S3, _s3_vendor_target),
+    AmazonS3ChinaStorageAddRequest:  (RemoteStorageType.AMAZON_S3_CHINA, _s3_vendor_target),
+    C2ObjectStorageAddRequest:       (RemoteStorageType.C2_OBJECT_STORAGE, _s3_vendor_target),
+    WasabiCloudStorageAddRequest:    (RemoteStorageType.WASABI, _s3_vendor_target),
+    AzureBlobStorageAddRequest:      (RemoteStorageType.AZURE_BLOB, _azure_target),
+    AzureBlobChinaStorageAddRequest: (RemoteStorageType.AZURE_BLOB_CHINA, _azure_target),
+}
+
+
+async def _build_add_body(session: WebAPISession, request: _StorageAddRequest) -> dict[str, Any]:
+    """Build the create-request body, asking the storage for what the caller does not supply."""
+    # Looked up along the MRO, so that a caller's subclass of a request class is accepted.
+    request_class = next((cls for cls in type(request).__mro__ if cls in _ADD_TARGETS), None)
+    if request_class is None:
+        raise TypeError(f"Not a remote storage add request: {type(request).__name__}")
+    storage_type, build_target = _ADD_TARGETS[request_class]
+    target = await build_target(session, request)
+    return {
+        "storageType":           _REMOTE_STORAGE_TYPE_CODEC.encode(storage_type),
+        "displayName":           target.display_name,
+        "storageEncryptionType": "Encryption" if request.encryption_enabled else "NoEncryption",
+        "storageEncryptionKey":  request.relink_encryption_key,
+        "accessKey":             target.access_key,
+        "secretKey":             target.secret_key,
+        "vaultName":             target.vault_name,
+        **target.connection,
+    }
+
+
+def _build_catalog_query(body: dict[str, Any]) -> dict[str, Any]:
+    """Build the query for pre-existing backup catalogs from the create-request body.
+
+    Endpoint-free types have body["endpoint"]="" so they naturally send endpoint:"" here. S3
+    Compatible and APV use the full endpoint and also require customizedRegion/supportVirtualHost
+    when present. Azure has an entirely different shape (azureInfo, no accessKey/secretKey).
+    """
+    if "azureInfo" in body:
+        return {
+            "storageType":        body["storageType"],
+            "vaultName":          body["vaultName"],
+            "supportVirtualHost": True,
+            "azureInfo":          body["azureInfo"],
+        }
+    return {
+        "storageType": body["storageType"],
+        "accessKey":   body["accessKey"],
+        "secretKey":   body["secretKey"],
+        "vaultName":   body["vaultName"],
+        "endpoint":    body.get("endpoint") or "",
+        "certificate": body.get("certificate") or "",
+        **{key: body[key] for key in ("customizedRegion", "supportVirtualHost") if key in body},
+    }
+
+
 class RemoteStorageCollection:
     """Collection interface for managing remote storage devices in APM.
 
@@ -190,25 +333,15 @@ class RemoteStorageCollection:
     async def get_by_name(self, name: str) -> RemoteStorage:
         """Fetch a remote storage device by display name or endpoint.
 
-        Matches in order: case-insensitive name → case-insensitive endpoint;
-        returns the first match.
+        Returns the first storage that has the name as either of them.
 
         Args:
-            name: Display name or endpoint.
+            name: Display name or endpoint (exact match, case-insensitive).
 
         Raises:
             ResourceNotFoundError: No remote storage with an exact match was found.
         """
-        items, _ = await self.list()
-        q = name.lower()
-        for s in items:
-            if s.name.lower() == q or s.endpoint.lower() == q:
-                return s
-        raise ResourceNotFoundError(
-            f"RemoteStorage '{name}' not found.",
-            resource_type="RemoteStorage",
-            resource_id=name,
-        )
+        return await _find_by_name(_single_page(self.list), name, lambda s: (s.name, s.endpoint), "RemoteStorage")
 
     async def add(
         self,
@@ -285,7 +418,7 @@ class RemoteStorageCollection:
                     "storageUuid": storage_id,
                     "items":       relink_items,
                 })
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 -- the storage exists: its key must still be returned
                 relink_warning = str(exc)
 
         storage = await self.get(storage_id)
@@ -320,7 +453,8 @@ class RemoteStorageCollection:
 
         Raises:
             ValueError: request's type does not match storage.storage_type (e.g. an
-                AzureBlobStorageUpdateRequest for a non-Azure storage, or vice versa).
+                AzureBlobStorageUpdateRequest for a non-Azure storage, or vice versa), or the
+                endpoint is missing for an S3 Compatible or ActiveProtect Vault storage.
             ResourceNotFoundError: The storage no longer exists.
             RemoteStorageAuthenticationError: The provider rejected the given credentials.
             APIError: Other credential or certificate validation failures.
@@ -359,17 +493,7 @@ class RemoteStorageCollection:
             raise
 
     async def _create_storage(
-        self,
-        request: (
-            GenericS3StorageAddRequest
-            | APVStorageAddRequest
-            | AmazonS3StorageAddRequest
-            | AmazonS3ChinaStorageAddRequest
-            | C2ObjectStorageAddRequest
-            | WasabiCloudStorageAddRequest
-            | AzureBlobStorageAddRequest
-            | AzureBlobChinaStorageAddRequest
-        ),
+        self, request: _StorageAddRequest
     ) -> tuple[dict[str, Any], builtins.list[dict[str, Any]]]:
         """Build the add-request body, run the unmanaged-catalog pre-flight check, and create
         the storage. Returns (raw create response, unmanaged catalog connections found during
@@ -378,8 +502,8 @@ class RemoteStorageCollection:
         Credential verification (error_code 3000, raised by the provider) can happen at any of
         several points depending on storage type: inside _build_add_body()'s own pre-flight
         fetches (GenericS3StorageAddRequest, APVStorageAddRequest only), at the catalog
-        pre-flight check below, or at the final create call — so everything from body-build
-        through the create call is wrapped in one outer handler for it. body starts as None
+        pre-flight check, or at the final create call — so everything from body-build
+        through the create call is wrapped in one handler for it. body starts as None
         since _build_add_body() itself may be where credentials first get checked, before a
         vault name is even known.
 
@@ -389,35 +513,10 @@ class RemoteStorageCollection:
         """
         body: dict[str, Any] | None = None
         try:
-            body = await self._build_add_body(request)
-
-            # Check for pre-existing backup catalogs. Endpoint-free types (Amazon S3, Amazon S3
-            # China, C2, Wasabi) have body["endpoint"]="" so they naturally send endpoint:"" here
-            # — no special-casing needed. S3 Compatible and APV use the full endpoint and also
-            # require customizedRegion/supportVirtualHost when present (same as the final add
-            # body). Azure has an entirely different body shape (azureInfo, no
-            # accessKey/secretKey) — handled separately.
-            if isinstance(request, _AzureBlobStorageAddRequestBase):
-                catalog_body: dict[str, Any] = {
-                    "storageType":       body["storageType"],
-                    "vaultName":         body["vaultName"],
-                    "supportVirtualHost": True,
-                    "azureInfo":         body["azureInfo"],
-                }
-            else:
-                catalog_body = {
-                    "storageType": body["storageType"],
-                    "accessKey":   body["accessKey"],
-                    "secretKey":   body["secretKey"],
-                    "vaultName":   body["vaultName"],
-                    "endpoint":    body.get("endpoint") or "",
-                    "certificate": body.get("certificate") or "",
-                }
-                if "customizedRegion" in body:
-                    catalog_body["customizedRegion"] = body["customizedRegion"]
-                if "supportVirtualHost" in body:
-                    catalog_body["supportVirtualHost"] = body["supportVirtualHost"]
-            catalog_raw = await self._session.post("/api/v1/storage_connection/remote", json=catalog_body)
+            body = await _build_add_body(self._session, request)
+            catalog_raw = await self._session.post(
+                "/api/v1/storage_connection/remote", json=_build_catalog_query(body)
+            )
             connections = catalog_raw.get("connections") or []
             if connections and request.unmanaged_retirement_plan is None:
                 raise RemoteStorageUnmanagedCatalogError(
@@ -426,28 +525,7 @@ class RemoteStorageCollection:
                     vault_name=body["vaultName"],
                     catalog_count=len(connections),
                 )
-
-            try:
-                raw = await self._session.post("/api/v1/external_storage", json=body)
-            except APIError as exc:
-                if exc.error_code == 3004:
-                    raise RemoteStorageConflictError(
-                        f"RemoteStorage vault '{body['vaultName']}' is already registered.",
-                        resource_type="RemoteStorage",
-                        resource_id=body["vaultName"],
-                        error_code=exc.error_code,
-                        response_body=exc.response_body,
-                    ) from exc
-                if exc.error_code == 3006:
-                    raise RemoteStorageEncryptionMismatchError(
-                        f"Vault '{body['vaultName']}' was registered with encryption; "
-                        "provide relink_encryption_key from the original registration.",
-                        resource_type="RemoteStorage",
-                        resource_id=body["vaultName"],
-                        error_code=exc.error_code,
-                        response_body=exc.response_body,
-                    ) from exc
-                raise
+            raw = await self._post_new_storage(body)
         except APIError as exc:
             resource_id = body["vaultName"] if body is not None else (
                 getattr(request, "vault_name", "") or getattr(request, "endpoint", "")
@@ -456,110 +534,30 @@ class RemoteStorageCollection:
             raise
         return raw, connections
 
-    async def _build_add_body(
-        self,
-        request: (
-            GenericS3StorageAddRequest
-            | APVStorageAddRequest
-            | _S3VendorStorageAddRequest
-            | _AzureBlobStorageAddRequestBase
-        ),
-    ) -> dict[str, Any]:
-        enc_type = "Encryption" if request.encryption_enabled else "NoEncryption"
-        if isinstance(request, _AzureBlobStorageAddRequestBase):
-            # Azure Blob Storage: no endpoint input, no pre-flight fetch — APM derives the
-            # endpoint/region from the storage account server-side.
-            api_type = "AZURE_BLOB_CHINA" if isinstance(request, AzureBlobChinaStorageAddRequest) else "AZURE_BLOB"
-            return {
-                "displayName":           request.vault_name,
-                "storageType":           api_type,
-                "storageEncryptionType": enc_type,
-                "storageEncryptionKey":  request.relink_encryption_key,
-                "accessKey":             "",
-                "secretKey":             "",
-                "vaultName":             request.vault_name,
-                "azureInfo": _build_azure_info(
-                    request.account_name, request.vault_name, request.tenant_id,
-                    request.client_id, request.secret,
-                ),
-            }
-        elif isinstance(request, APVStorageAddRequest):
-            cert = ""
-            if request.trust_self_signed:
-                cert = await _fetch_apv_cert(
-                    self._session, request.endpoint, request.access_key, request.secret_key
-                )
-            info = await _fetch_apv_info(
-                self._session, request.endpoint, request.access_key, request.secret_key, cert
-            )
-            server_name = info.get("serverName") or ""
-            vault_name  = info.get("vaultName") or ""
-            if not server_name or not vault_name:
-                raise APIError(
-                    f"APV server at {request.endpoint!r} did not return the expected server name and vault name",
-                    error_code=0,
-                    response_body=info,
-                )
-            body: dict[str, Any] = {
-                "storageType":           "AEV",
-                "displayName":           server_name,
-                "storageEncryptionType": enc_type,
-                "storageEncryptionKey":  request.relink_encryption_key,
-                "accessKey":             request.access_key,
-                "secretKey":             request.secret_key,
-                "vaultName":             vault_name,
-                "endpoint":              request.endpoint,
-            }
-            if cert:
-                body["certificate"] = cert
-            return body
-        elif isinstance(request, _S3VendorStorageAddRequest):
-            # All vendor-managed endpoint types: APM derives endpoint/region server-side; no pre-flights.
-            # Body structure is identical for all four — only storageType differs.
-            if isinstance(request, AmazonS3StorageAddRequest):
-                api_type = "AWS_S3"
-            elif isinstance(request, AmazonS3ChinaStorageAddRequest):
-                api_type = "AWS_S3_CHINA"
-            elif isinstance(request, C2ObjectStorageAddRequest):
-                api_type = "C2_S3"
-            else:
-                api_type = "WASABI_S3"
-            return {
-                "storageType":           api_type,
-                "displayName":           request.vault_name,
-                "storageEncryptionType": enc_type,
-                "storageEncryptionKey":  request.relink_encryption_key,
-                "accessKey":             request.access_key,
-                "secretKey":             request.secret_key,
-                "vaultName":             request.vault_name,
-                "endpoint":              "",
-            }
-        else:
-            # GenericS3StorageAddRequest: fetch region/cert first, then pass region to the
-            # virtual-host check — the two calls are NOT independent (support_virtual_host
-            # requires the real region to authenticate correctly).
-            fetched_cert, region = await _fetch_s3_cert_and_region(
-                self._session, request.endpoint, request.access_key, request.secret_key
-            )
-            supports_vhost = await _fetch_s3_support_virtual_host(
-                self._session, request.endpoint, request.access_key, request.secret_key,
-                request.vault_name, region, fetched_cert,
-            )
-            body = {
-                "storageType":           "COMPATIBLE_S3",
-                "displayName":           request.vault_name,
-                "storageEncryptionType": enc_type,
-                "storageEncryptionKey":  request.relink_encryption_key,
-                "accessKey":             request.access_key,
-                "secretKey":             request.secret_key,
-                "vaultName":             request.vault_name,
-                "endpoint":             request.endpoint,
-                "customizedRegion":      region,
-                "supportVirtualHost":    supports_vhost,
-            }
-            if request.trust_self_signed and fetched_cert:
-                body["certificate"] = fetched_cert
-            return body
+    async def _post_new_storage(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Send the create request, mapping an already registered vault and a missing encryption key."""
+        try:
+            raw: dict[str, Any] = await self._session.post("/api/v1/external_storage", json=body)
+        except APIError as exc:
+            if exc.error_code == 3004:
+                raise RemoteStorageConflictError(
+                    f"RemoteStorage vault '{body['vaultName']}' is already registered.",
+                    resource_type="RemoteStorage",
+                    resource_id=body["vaultName"],
+                    error_code=exc.error_code,
+                    response_body=exc.response_body,
+                ) from exc
+            if exc.error_code == 3006:
+                raise RemoteStorageEncryptionMismatchError(
+                    f"Vault '{body['vaultName']}' was registered with encryption; "
+                    "provide relink_encryption_key from the original registration.",
+                    resource_type="RemoteStorage",
+                    resource_id=body["vaultName"],
+                    error_code=exc.error_code,
+                    response_body=exc.response_body,
+                ) from exc
+            raise
+        return raw
 
     async def _build_update_body(
         self, storage: RemoteStorage, request: AccessKeyStorageUpdateRequest | AzureBlobStorageUpdateRequest
@@ -624,10 +622,10 @@ def _parse_remote_storage(raw: dict[str, Any]) -> RemoteStorage:
     return RemoteStorage(
         storage_id=raw.get("id") or "",
         name=raw.get("displayName") or "",
-        storage_type=_REMOTE_STORAGE_TYPE_MAP.get(raw.get("storageType") or "", RemoteStorageType.UNKNOWN),
+        storage_type=_REMOTE_STORAGE_TYPE_CODEC.decode(raw.get("storageType")),
         device_model=raw.get("modelName") or "",
         endpoint=raw.get("endpoint") or "",
-        status=_REMOTE_STORAGE_STATUS_MAP.get(raw.get("connectionStatus") or "", RemoteStorageStatus.UNKNOWN),
+        status=_REMOTE_STORAGE_STATUS_CODEC.decode(raw.get("connectionStatus")),
         used_bytes=used_bytes,
         remaining_bytes=remaining_bytes,
         encryption_enabled=bool(raw.get("isEncryption") or False),

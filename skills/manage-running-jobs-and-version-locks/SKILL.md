@@ -11,36 +11,46 @@ a specific backup version from automatic retention cleanup:
 See [apm-mcp-conventions](../apm-mcp-conventions/SKILL.md) for shared conventions this skill
 relies on (list vs. get field completeness, pagination, permission modes).
 
+## Listing what is running
+
+Call `list_backup_activities` and `list_restore_activities` without `history`; for one workload, pass its
+`key` as `workload`. A running sandbox is among the restores, with `restore_type` `instant_sandbox`. Look
+for running exports only when the user asks about exports: see
+[export-m365-mailboxes](../export-m365-mailboxes/SKILL.md).
+
 ## Cancelling a running job
 
-1. If the user names a workload rather than a specific job: find its id with
+1. If the user names a workload rather than a specific job: find it with
    `list_machine_workloads`/`list_m365_workloads`/`list_gws_workloads`
-   (`keyword`), then cancel by workload with
-   `cancel_machine_backup`/`cancel_m365_backup`/`cancel_gws_backup`. If the user already knows
-   the activity (e.g. from a report produced by `daily-backup-report` or
-   `analyze-restore-activities`), cancel it directly by id with `cancel_backup_activity` or
+   (`keyword`), then cancel its running backup with `cancel_workload_backup`, passing its `key` as
+   `workload`. To stop a running restore, find its `activity_id` in the list above. If the user already
+   knows the activity, cancel it directly by id with `cancel_backup_activity` or
    `cancel_restore_activity` instead — no workload lookup needed. To cancel an in-progress M365
    mailbox export instead, see [export-m365-mailboxes](../export-m365-mailboxes/SKILL.md)
-   (`cancel_exchange_export`/`cancel_group_export`) — a different job type, not covered here.
-2. All five cancel tools require `operator` mode or higher (see
-   [apm-mcp-conventions](../apm-mcp-conventions/SKILL.md#permission-modes) for what to do on a
-   permission error).
-3. Report the outcome; a job that already finished before the cancel call reaches the server is
-   not an error — just report its final status.
+   (`cancel_m365_export`) — a different job type, not covered here.
+   `cancel_restore_activity` stops and deletes the VM of a sandbox, so it follows the
+   [preview/confirm pattern](../apm-mcp-conventions/SKILL.md#destructive-action-preview-pattern);
+   the other cancel tools act immediately.
+2. All of these cancel tools require `operator` mode or higher.
+3. Report the outcome. The cancel tools fail with `invalid_operation` when the job has already
+   finished; that is not a problem to solve — just report it, with the final status when the
+   message names one. `cancel_workload_backup` fails the same way when the workload has no ongoing
+   backup; for a backup started only a moment ago, check `list_backup_activities` and call it
+   again.
 
 ## Locking or unlocking a version
 
-4. List the workload's versions with
-   `list_machine_versions`/`list_m365_versions`/`list_gws_versions` (newest first) to find the
-   target `version_id` — or use `get_machine_version`/`get_m365_version`/`get_gws_version` with
-   no `version_id` if the user means the latest version.
-5. Call `lock_machine_version`/`lock_m365_version`/`lock_gws_version` to prevent a version from
-   being auto-deleted by its plan's retention policy, or
-   `unlock_machine_version`/`unlock_m365_version`/`unlock_gws_version` to release that hold and
-   let normal retention apply again.
+4. Find the workload as in step 1 and keep its `key`. List its versions with
+   `list_workload_versions` (newest first) to find the target `version_id`. "The latest version" means
+   the latest usable one: `status=["success", "partial"]` with `limit=1`. Show the user the version's
+   `created_at` and `status` and have them confirm it: lock and unlock take effect at once, without a
+   preview.
+5. Call `lock_workload_version` with the `key` and the `version_id` to prevent the version from
+   being auto-deleted by its plan's retention policy, or `unlock_workload_version` with the same
+   arguments to release that hold and let normal retention apply again.
 6. Both require `admin` mode.
-7. Report the outcome, including the version's timestamp so the user can confirm it's the one
-   they meant.
+7. Check `locked` with `get_workload_version` and that `version_id`, and report it with the version's
+   `created_at`.
 
 ## See also
 

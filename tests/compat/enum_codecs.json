@@ -1,0 +1,2419 @@
+{
+  "_activity_parsers._ACTIVITY_WORKLOAD_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "ActivityWorkloadType",
+    "fallback": "UNKNOWN",
+    "members": {
+      "GWS": {
+        "decoded_from": [
+          "APPLICATION_GW"
+        ],
+        "filter_values": [
+          "APPLICATION_GW"
+        ]
+      },
+      "M365": {
+        "decoded_from": [
+          "APPLICATION_M365"
+        ],
+        "filter_values": [
+          "APPLICATION_M365"
+        ]
+      },
+      "MACHINE_CLOUDVM": {
+        "decoded_from": [
+          "MACHINE_CLOUDVM"
+        ],
+        "filter_values": [
+          "MACHINE_CLOUDVM"
+        ]
+      },
+      "MACHINE_FS": {
+        "decoded_from": [
+          "MACHINE_FS"
+        ],
+        "filter_values": [
+          "MACHINE_FS"
+        ]
+      },
+      "MACHINE_PC": {
+        "decoded_from": [
+          "MACHINE_PC"
+        ],
+        "filter_values": [
+          "MACHINE_PC"
+        ]
+      },
+      "MACHINE_PS": {
+        "decoded_from": [
+          "MACHINE_PS"
+        ],
+        "filter_values": [
+          "MACHINE_PS"
+        ]
+      },
+      "MACHINE_VM": {
+        "decoded_from": [
+          "MACHINE_VM"
+        ],
+        "filter_values": [
+          "MACHINE_VM"
+        ]
+      },
+      "MSSQL": {
+        "decoded_from": [
+          "APPLICATION_MSSQL"
+        ],
+        "filter_values": [
+          "APPLICATION_MSSQL"
+        ]
+      },
+      "ORACLE": {
+        "decoded_from": [
+          "APPLICATION_ORACLE"
+        ],
+        "filter_values": [
+          "APPLICATION_ORACLE"
+        ]
+      },
+      "UNKNOWN": {
+        "decoded_from": [],
+        "filter_values": null
+      }
+    }
+  },
+  "_activity_parsers._BACKUP_SCOPE_CODEC": {
+    "aliases": {},
+    "enum": "BackupScope",
+    "fallback": null,
+    "members": {
+      "ENTIRE_DEVICE": {
+        "decoded_from": [
+          "ENTIRE_DEVICE"
+        ],
+        "filter_values": [
+          "ENTIRE_DEVICE"
+        ]
+      },
+      "ENTIRE_DEVICE_WITH_EXT_DRIVES": {
+        "decoded_from": [
+          "ENTIRE_DEVICE_WITH_EXT_DRIVES"
+        ],
+        "filter_values": [
+          "ENTIRE_DEVICE_WITH_EXT_DRIVES"
+        ]
+      },
+      "FILE": {
+        "decoded_from": [
+          "FILE"
+        ],
+        "filter_values": [
+          "FILE"
+        ]
+      },
+      "VOLUME": {
+        "decoded_from": [
+          "VOLUME"
+        ],
+        "filter_values": [
+          "VOLUME"
+        ]
+      }
+    }
+  },
+  "_activity_parsers._BACKUP_STATUS_CODEC": {
+    "aliases": {},
+    "enum": "BackupActivityStatus",
+    "fallback": "BACKING_UP",
+    "members": {
+      "BACKING_UP": {
+        "decoded_from": [
+          "BACKUPING"
+        ],
+        "filter_values": [
+          "BACKUPING"
+        ]
+      },
+      "CANCELED": {
+        "decoded_from": [
+          "CANCELED"
+        ],
+        "filter_values": [
+          "CANCELED"
+        ]
+      },
+      "CANCELING": {
+        "decoded_from": [
+          "CANCELING"
+        ],
+        "filter_values": [
+          "CANCELING"
+        ]
+      },
+      "FAILED": {
+        "decoded_from": [
+          "FAILED",
+          "ERROR",
+          "UNKNOWN"
+        ],
+        "filter_values": [
+          "ERROR",
+          "UNKNOWN"
+        ]
+      },
+      "PARTIAL": {
+        "decoded_from": [
+          "WARNING"
+        ],
+        "filter_values": [
+          "WARNING"
+        ]
+      },
+      "QUEUING": {
+        "decoded_from": [
+          "QUEUING",
+          "NOT_BACKED_UP_YET"
+        ],
+        "filter_values": [
+          "QUEUING",
+          "NOT_BACKED_UP_YET"
+        ]
+      },
+      "SUCCESS": {
+        "decoded_from": [
+          "SUCCESS"
+        ],
+        "filter_values": [
+          "SUCCESS"
+        ]
+      }
+    }
+  },
+  "_activity_parsers._CATEGORY_SERVICE_CODEC": {
+    "aliases": {},
+    "enum": "MachineWorkloadType",
+    "fallback": null,
+    "members": {
+      "FS": {
+        "decoded_from": [
+          "MACHINE_FS"
+        ],
+        "filter_values": [
+          "MACHINE_FS"
+        ]
+      },
+      "PC": {
+        "decoded_from": [
+          "MACHINE_PC"
+        ],
+        "filter_values": [
+          "MACHINE_PC"
+        ]
+      },
+      "PS": {
+        "decoded_from": [
+          "MACHINE_PS"
+        ],
+        "filter_values": [
+          "MACHINE_PS"
+        ]
+      },
+      "VM": {
+        "decoded_from": [
+          "MACHINE_VM"
+        ],
+        "filter_values": [
+          "MACHINE_VM"
+        ]
+      }
+    }
+  },
+  "_activity_parsers._GWS_SAAS_SERVICE_CODEC": {
+    "aliases": {},
+    "enum": "GWSWorkloadType",
+    "fallback": null,
+    "members": {
+      "CALENDAR": {
+        "decoded_from": [
+          "GW_CALENDAR"
+        ],
+        "filter_values": [
+          "GW_CALENDAR"
+        ]
+      },
+      "CONTACT": {
+        "decoded_from": [
+          "GW_CONTACT"
+        ],
+        "filter_values": [
+          "GW_CONTACT"
+        ]
+      },
+      "DRIVE": {
+        "decoded_from": [
+          "GW_DRIVE"
+        ],
+        "filter_values": [
+          "GW_DRIVE"
+        ]
+      },
+      "MAIL": {
+        "decoded_from": [
+          "GW_MAIL"
+        ],
+        "filter_values": [
+          "GW_MAIL"
+        ]
+      },
+      "SHARED_DRIVE": {
+        "decoded_from": [
+          "GW_TEAM_DRIVE"
+        ],
+        "filter_values": [
+          "GW_TEAM_DRIVE"
+        ]
+      }
+    }
+  },
+  "_activity_parsers._M365_SAAS_SERVICE_CODEC": {
+    "aliases": {},
+    "enum": "M365WorkloadType",
+    "fallback": null,
+    "members": {
+      "CHAT": {
+        "decoded_from": [
+          "M365_USER_CHAT"
+        ],
+        "filter_values": [
+          "M365_USER_CHAT"
+        ]
+      },
+      "EXCHANGE": {
+        "decoded_from": [
+          "M365_USER_EXCHANGE"
+        ],
+        "filter_values": [
+          "M365_USER_EXCHANGE"
+        ]
+      },
+      "GROUP": {
+        "decoded_from": [
+          "M365_GROUP_EXCHANGE"
+        ],
+        "filter_values": [
+          "M365_GROUP_EXCHANGE"
+        ]
+      },
+      "ONEDRIVE": {
+        "decoded_from": [
+          "M365_USER_DRIVE"
+        ],
+        "filter_values": [
+          "M365_USER_DRIVE"
+        ]
+      },
+      "SHAREPOINT": {
+        "decoded_from": [
+          "M365_SITE"
+        ],
+        "filter_values": [
+          "M365_SITE"
+        ]
+      },
+      "TEAMS": {
+        "decoded_from": [
+          "M365_TEAMS"
+        ],
+        "filter_values": [
+          "M365_TEAMS"
+        ]
+      }
+    }
+  },
+  "_activity_parsers._RESTORE_STATUS_CODEC": {
+    "aliases": {
+      "SANDBOX_READY": "READY_FOR_MIGRATE"
+    },
+    "enum": "RestoreActivityStatus",
+    "fallback": "RESTORING",
+    "members": {
+      "CANCELED": {
+        "decoded_from": [
+          "CANCELED"
+        ],
+        "filter_values": [
+          "CANCELED"
+        ]
+      },
+      "CANCELING": {
+        "decoded_from": [
+          "CANCELING"
+        ],
+        "filter_values": [
+          "CANCELING"
+        ]
+      },
+      "FAILED": {
+        "decoded_from": [
+          "FAILED",
+          "ERROR",
+          "DEVICE_MISSING",
+          "MIGRATE_FAILED"
+        ],
+        "filter_values": [
+          "FAILED",
+          "DEVICE_MISSING",
+          "MIGRATE_FAILED"
+        ]
+      },
+      "MIGRATE_VM_MANUALLY": {
+        "decoded_from": [
+          "MIGRATE_VM_MANUALLY"
+        ],
+        "filter_values": [
+          "MIGRATE_VM_MANUALLY"
+        ]
+      },
+      "MIGRATING": {
+        "decoded_from": [
+          "MIGRATING"
+        ],
+        "filter_values": [
+          "MIGRATING"
+        ]
+      },
+      "PARTIAL": {
+        "decoded_from": [
+          "WARNING",
+          "PARTIAL_SUCCESS"
+        ],
+        "filter_values": [
+          "WARNING",
+          "PARTIAL_SUCCESS"
+        ]
+      },
+      "PREPARING": {
+        "decoded_from": [
+          "PREPARING"
+        ],
+        "filter_values": [
+          "PREPARING"
+        ]
+      },
+      "READY_FOR_MIGRATE": {
+        "decoded_from": [
+          "READY_FOR_MIGRATE"
+        ],
+        "filter_values": [
+          "READY_FOR_MIGRATE"
+        ]
+      },
+      "RESTORING": {
+        "decoded_from": [
+          "RESTORING"
+        ],
+        "filter_values": [
+          "RESTORING"
+        ]
+      },
+      "SANDBOX_READY": {
+        "decoded_from": [],
+        "filter_values": [
+          "READY_FOR_MIGRATE"
+        ]
+      },
+      "SUCCESS": {
+        "decoded_from": [
+          "SUCCESS"
+        ],
+        "filter_values": [
+          "SUCCESS"
+        ]
+      }
+    }
+  },
+  "_activity_parsers._RESTORE_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "RestoreType",
+    "fallback": "UNKNOWN",
+    "members": {
+      "CUSTOMIZED_VOLUME": {
+        "decoded_from": [
+          "RESTORE_CUSTOMIZED_VOLUME"
+        ],
+        "filter_values": [
+          "RESTORE_CUSTOMIZED_VOLUME"
+        ]
+      },
+      "FILE_LEVEL": {
+        "decoded_from": [
+          "FILE_LEVEL_RESTORE"
+        ],
+        "filter_values": [
+          "FILE_LEVEL_RESTORE"
+        ]
+      },
+      "FULL": {
+        "decoded_from": [
+          "FULL_RESTORE"
+        ],
+        "filter_values": [
+          "FULL_RESTORE"
+        ]
+      },
+      "INSTANT_HYPERV": {
+        "decoded_from": [
+          "INSTANT_RESTORE_HYPERV"
+        ],
+        "filter_values": [
+          "INSTANT_RESTORE_HYPERV"
+        ]
+      },
+      "INSTANT_NUTANIX": {
+        "decoded_from": [
+          "INSTANT_RESTORE_NUTANIX"
+        ],
+        "filter_values": [
+          "INSTANT_RESTORE_NUTANIX"
+        ]
+      },
+      "INSTANT_PROXMOX": {
+        "decoded_from": [
+          "INSTANT_RESTORE_PROXMOX"
+        ],
+        "filter_values": [
+          "INSTANT_RESTORE_PROXMOX"
+        ]
+      },
+      "INSTANT_SANDBOX": {
+        "decoded_from": [
+          "INSTANT_RESTORE_AEM"
+        ],
+        "filter_values": [
+          "INSTANT_RESTORE_AEM"
+        ]
+      },
+      "INSTANT_VMWARE": {
+        "decoded_from": [
+          "INSTANT_RESTORE_VMWARE"
+        ],
+        "filter_values": [
+          "INSTANT_RESTORE_VMWARE"
+        ]
+      },
+      "MSSQL_DATABASE": {
+        "decoded_from": [
+          "MSSQL_DATABASE_RESTORE"
+        ],
+        "filter_values": [
+          "MSSQL_DATABASE_RESTORE"
+        ]
+      },
+      "ORACLE_DATABASE": {
+        "decoded_from": [
+          "ORACLE_DATABASE_RESTORE"
+        ],
+        "filter_values": [
+          "ORACLE_DATABASE_RESTORE"
+        ]
+      },
+      "SYSTEM_VOLUME": {
+        "decoded_from": [
+          "RESTORE_SYSTEM_VOLUME"
+        ],
+        "filter_values": [
+          "RESTORE_SYSTEM_VOLUME"
+        ]
+      },
+      "UNKNOWN": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "VM_FULL": {
+        "decoded_from": [
+          "VM_FULL_RESTORE"
+        ],
+        "filter_values": [
+          "VM_FULL_RESTORE"
+        ]
+      }
+    }
+  },
+  "_copy_status._COPY_ERROR_STATUS_CODEC": {
+    "aliases": {},
+    "enum": "VersionCopyStatus",
+    "fallback": null,
+    "members": {
+      "COMPLETED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "FAILED": {
+        "decoded_from": [
+          "INFRASTRUCTURE_ERROR",
+          "VAULT_NOT_MOUNTED",
+          "DESTINATION_DATA_CORRUPTED",
+          "DESTINATION_NOT_EXIST",
+          "MISSING_LINK_KEY",
+          "FS_READONLY"
+        ],
+        "filter_values": [
+          "INFRASTRUCTURE_ERROR",
+          "VAULT_NOT_MOUNTED",
+          "DESTINATION_DATA_CORRUPTED",
+          "DESTINATION_NOT_EXIST",
+          "MISSING_LINK_KEY",
+          "FS_READONLY"
+        ]
+      },
+      "IN_PROGRESS": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "NOT_ENABLED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "RETRY": {
+        "decoded_from": [
+          "DESTINATION_DISCONNECTED",
+          "UNDER_MAINTENANCE",
+          "AUTHENTICATION_FAIL",
+          "OUT_OF_STORAGE",
+          "OUT_OF_LICENSE_QUOTA",
+          "SOURCE_INCOMPATIBLE",
+          "DESTINATION_INCOMPATIBLE",
+          "SSL_VERIFY_FAILED"
+        ],
+        "filter_values": [
+          "DESTINATION_DISCONNECTED",
+          "UNDER_MAINTENANCE",
+          "AUTHENTICATION_FAIL",
+          "OUT_OF_STORAGE",
+          "OUT_OF_LICENSE_QUOTA",
+          "SOURCE_INCOMPATIBLE",
+          "DESTINATION_INCOMPATIBLE",
+          "SSL_VERIFY_FAILED"
+        ]
+      },
+      "SCHEDULED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "SKIPPED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "WAITING": {
+        "decoded_from": [],
+        "filter_values": null
+      }
+    }
+  },
+  "_copy_status._COPY_REASON_CODEC": {
+    "aliases": {},
+    "enum": "CopyReason",
+    "fallback": null,
+    "members": {
+      "AUTH_FAILED": {
+        "decoded_from": [
+          "AUTHENTICATION_FAIL"
+        ],
+        "filter_values": [
+          "AUTHENTICATION_FAIL"
+        ]
+      },
+      "CERT_AUTH_FAILED": {
+        "decoded_from": [
+          "SSL_VERIFY_FAILED"
+        ],
+        "filter_values": [
+          "SSL_VERIFY_FAILED"
+        ]
+      },
+      "DATA_CORRUPTED": {
+        "decoded_from": [
+          "DESTINATION_DATA_CORRUPTED"
+        ],
+        "filter_values": [
+          "DESTINATION_DATA_CORRUPTED"
+        ]
+      },
+      "DESTINATION_DISCONNECTED": {
+        "decoded_from": [
+          "DESTINATION_DISCONNECTED"
+        ],
+        "filter_values": [
+          "DESTINATION_DISCONNECTED"
+        ]
+      },
+      "DESTINATION_MISSING": {
+        "decoded_from": [
+          "MISSING_LINK_KEY"
+        ],
+        "filter_values": [
+          "MISSING_LINK_KEY"
+        ]
+      },
+      "DESTINATION_UPDATING": {
+        "decoded_from": [
+          "UNDER_MAINTENANCE"
+        ],
+        "filter_values": [
+          "UNDER_MAINTENANCE"
+        ]
+      },
+      "INFRASTRUCTURE_ERROR": {
+        "decoded_from": [
+          "INFRASTRUCTURE_ERROR"
+        ],
+        "filter_values": [
+          "INFRASTRUCTURE_ERROR"
+        ]
+      },
+      "NO_DESTINATION": {
+        "decoded_from": [
+          "DESTINATION_NOT_EXIST"
+        ],
+        "filter_values": [
+          "DESTINATION_NOT_EXIST"
+        ]
+      },
+      "NO_VERSIONS_TO_COPY": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "QUOTA_EXCEEDED": {
+        "decoded_from": [
+          "OUT_OF_LICENSE_QUOTA"
+        ],
+        "filter_values": [
+          "OUT_OF_LICENSE_QUOTA"
+        ]
+      },
+      "SKIPPED_DB_OUTDATED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "SKIPPED_NAS_ENCRYPTED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "SKIPPED_NAS_TO_EXTERNAL": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "SKIPPED_SOURCE_EQ_DEST": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "STORAGE_FULL": {
+        "decoded_from": [
+          "OUT_OF_STORAGE"
+        ],
+        "filter_values": [
+          "OUT_OF_STORAGE"
+        ]
+      },
+      "VAULT_SETUP_ISSUE": {
+        "decoded_from": [
+          "VAULT_NOT_MOUNTED"
+        ],
+        "filter_values": [
+          "VAULT_NOT_MOUNTED"
+        ]
+      },
+      "VERSION_INCOMPATIBLE": {
+        "decoded_from": [
+          "SOURCE_INCOMPATIBLE",
+          "DESTINATION_INCOMPATIBLE"
+        ],
+        "filter_values": [
+          "SOURCE_INCOMPATIBLE",
+          "DESTINATION_INCOMPATIBLE"
+        ]
+      },
+      "VOLUME_READONLY": {
+        "decoded_from": [
+          "FS_READONLY"
+        ],
+        "filter_values": [
+          "FS_READONLY"
+        ]
+      }
+    }
+  },
+  "_copy_status._COPY_SKIP_REASON_CODEC": {
+    "aliases": {},
+    "enum": "CopyReason",
+    "fallback": null,
+    "members": {
+      "AUTH_FAILED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "CERT_AUTH_FAILED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "DATA_CORRUPTED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "DESTINATION_DISCONNECTED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "DESTINATION_MISSING": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "DESTINATION_UPDATING": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "INFRASTRUCTURE_ERROR": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "NO_DESTINATION": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "NO_VERSIONS_TO_COPY": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "QUOTA_EXCEEDED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "SKIPPED_DB_OUTDATED": {
+        "decoded_from": [
+          "REASON_SKIPPED_FOR_DB_VERSION_INVALID"
+        ],
+        "filter_values": [
+          "REASON_SKIPPED_FOR_DB_VERSION_INVALID"
+        ]
+      },
+      "SKIPPED_NAS_ENCRYPTED": {
+        "decoded_from": [
+          "REASON_SKIPPED_FOR_NAS_ENCRYPTED_SHARED_FOLDER"
+        ],
+        "filter_values": [
+          "REASON_SKIPPED_FOR_NAS_ENCRYPTED_SHARED_FOLDER"
+        ]
+      },
+      "SKIPPED_NAS_TO_EXTERNAL": {
+        "decoded_from": [
+          "REASON_SKIPPED_FOR_NAS_TO_EXTERNAL_STORAGE"
+        ],
+        "filter_values": [
+          "REASON_SKIPPED_FOR_NAS_TO_EXTERNAL_STORAGE"
+        ]
+      },
+      "SKIPPED_SOURCE_EQ_DEST": {
+        "decoded_from": [
+          "REASON_SKIPPED_FOR_SOURCE_EQUAL_TO_DESTINATION"
+        ],
+        "filter_values": [
+          "REASON_SKIPPED_FOR_SOURCE_EQUAL_TO_DESTINATION"
+        ]
+      },
+      "STORAGE_FULL": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "VAULT_SETUP_ISSUE": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "VERSION_INCOMPATIBLE": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "VOLUME_READONLY": {
+        "decoded_from": [],
+        "filter_values": null
+      }
+    }
+  },
+  "_copy_status._VERIFY_STATUS_CODEC": {
+    "aliases": {},
+    "enum": "VerifyStatus",
+    "fallback": null,
+    "members": {
+      "CANCELED": {
+        "decoded_from": [
+          "VERIFY_CANCEL"
+        ],
+        "filter_values": [
+          "VERIFY_CANCEL"
+        ]
+      },
+      "FAILED": {
+        "decoded_from": [
+          "VERIFY_FAILED"
+        ],
+        "filter_values": [
+          "VERIFY_FAILED"
+        ]
+      },
+      "NOT_ENABLED": {
+        "decoded_from": [
+          "VERIFY_NOT_ENABLED"
+        ],
+        "filter_values": [
+          "VERIFY_NOT_ENABLED"
+        ]
+      },
+      "NOT_SUPPORTED": {
+        "decoded_from": [
+          "VERIFY_NOT_SUPPORTED"
+        ],
+        "filter_values": [
+          "VERIFY_NOT_SUPPORTED"
+        ]
+      },
+      "PARTIAL": {
+        "decoded_from": [
+          "VERIFY_PARTIAL"
+        ],
+        "filter_values": [
+          "VERIFY_PARTIAL"
+        ]
+      },
+      "SUCCESS": {
+        "decoded_from": [
+          "VERIFY_COMPLETED"
+        ],
+        "filter_values": [
+          "VERIFY_COMPLETED"
+        ]
+      },
+      "VERIFYING": {
+        "decoded_from": [
+          "VERIFY_VERIFYING"
+        ],
+        "filter_values": [
+          "VERIFY_VERIFYING"
+        ]
+      },
+      "WAITING": {
+        "decoded_from": [
+          "VERIFY_WAITING"
+        ],
+        "filter_values": [
+          "VERIFY_WAITING"
+        ]
+      }
+    }
+  },
+  "_locations._DESTINATION_TYPE_CODEC": {
+    "aliases": {
+      "AMAZON_S3_CHINA": "AWS_S3",
+      "AZURE_BLOB_CHINA": "AZURE_BLOB"
+    },
+    "enum": "RemoteStorageType",
+    "fallback": null,
+    "members": {
+      "ACTIVE_PROTECT_VAULT": {
+        "decoded_from": [
+          "ACTIVE_BACKUP_ENTERPRISE_VAULT"
+        ],
+        "filter_values": [
+          "ACTIVE_BACKUP_ENTERPRISE_VAULT"
+        ]
+      },
+      "AMAZON_S3": {
+        "decoded_from": [
+          "AWS_S3"
+        ],
+        "filter_values": [
+          "AWS_S3"
+        ]
+      },
+      "AMAZON_S3_CHINA": {
+        "decoded_from": [],
+        "filter_values": [
+          "AWS_S3"
+        ]
+      },
+      "AZURE_BLOB": {
+        "decoded_from": [
+          "AZURE_BLOB"
+        ],
+        "filter_values": [
+          "AZURE_BLOB"
+        ]
+      },
+      "AZURE_BLOB_CHINA": {
+        "decoded_from": [],
+        "filter_values": [
+          "AZURE_BLOB"
+        ]
+      },
+      "C2_OBJECT_STORAGE": {
+        "decoded_from": [
+          "C2_OBJECT_STORAGE"
+        ],
+        "filter_values": [
+          "C2_OBJECT_STORAGE"
+        ]
+      },
+      "S3_COMPATIBLE": {
+        "decoded_from": [
+          "COMPATIBLE_S3"
+        ],
+        "filter_values": [
+          "COMPATIBLE_S3"
+        ]
+      },
+      "UNKNOWN": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "WASABI": {
+        "decoded_from": [
+          "WASABI_S3"
+        ],
+        "filter_values": [
+          "WASABI_S3"
+        ]
+      }
+    }
+  },
+  "_protection_plan_parsers._DB_ACTION_CODEC": {
+    "aliases": {},
+    "enum": "DbActionOnError",
+    "fallback": "CONTINUE",
+    "members": {
+      "CONTINUE": {
+        "decoded_from": [
+          "IGNORE_FAILURES"
+        ],
+        "filter_values": [
+          "IGNORE_FAILURES"
+        ]
+      },
+      "STOP": {
+        "decoded_from": [
+          "REQUIRE_SUCCESS"
+        ],
+        "filter_values": [
+          "REQUIRE_SUCCESS"
+        ]
+      }
+    }
+  },
+  "_protection_plan_parsers._MSSQL_LOG_CODEC": {
+    "aliases": {},
+    "enum": "MssqlLogSetting",
+    "fallback": "DO_NOT_TRUNCATE",
+    "members": {
+      "DO_NOT_TRUNCATE": {
+        "decoded_from": [
+          "DELETE_LOGS_BY_DB_RULE"
+        ],
+        "filter_values": [
+          "DELETE_LOGS_BY_DB_RULE"
+        ]
+      },
+      "TRUNCATE": {
+        "decoded_from": [
+          "TRUNCATE_LOGS"
+        ],
+        "filter_values": [
+          "TRUNCATE_LOGS"
+        ]
+      }
+    }
+  },
+  "_protection_plan_parsers._ORACLE_LOG_CODEC": {
+    "aliases": {},
+    "enum": "OracleLogSetting",
+    "fallback": "DO_NOT_DELETE",
+    "members": {
+      "DELETE": {
+        "decoded_from": [
+          "DELETE_LOGS"
+        ],
+        "filter_values": [
+          "DELETE_LOGS"
+        ]
+      },
+      "DO_NOT_DELETE": {
+        "decoded_from": [
+          "NOT_DELETE_LOGS"
+        ],
+        "filter_values": [
+          "NOT_DELETE_LOGS"
+        ]
+      }
+    }
+  },
+  "_protection_plan_parsers._OS_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "MachineOsType",
+    "fallback": "NONE",
+    "members": {
+      "LINUX": {
+        "decoded_from": [
+          "LINUX"
+        ],
+        "filter_values": [
+          "LINUX"
+        ]
+      },
+      "MAC": {
+        "decoded_from": [
+          "MAC"
+        ],
+        "filter_values": [
+          "MAC"
+        ]
+      },
+      "NONE": {
+        "decoded_from": [
+          "NONE"
+        ],
+        "filter_values": [
+          "NONE"
+        ]
+      },
+      "WINDOWS": {
+        "decoded_from": [
+          "WINDOWS"
+        ],
+        "filter_values": [
+          "WINDOWS"
+        ]
+      }
+    }
+  },
+  "_protection_plan_parsers._SERVICE_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "WorkloadCategory",
+    "fallback": "MACHINE",
+    "members": {
+      "GWS": {
+        "decoded_from": [
+          "GW"
+        ],
+        "filter_values": [
+          "GW"
+        ]
+      },
+      "M365": {
+        "decoded_from": [
+          "M365"
+        ],
+        "filter_values": [
+          "M365"
+        ]
+      },
+      "MACHINE": {
+        "decoded_from": [
+          "DEVICE"
+        ],
+        "filter_values": [
+          "DEVICE"
+        ]
+      }
+    }
+  },
+  "_protection_plan_parsers._SOURCE_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "MachineTaskScope",
+    "fallback": "ENTIRE_MACHINE",
+    "members": {
+      "CUSTOM_VOLUME": {
+        "decoded_from": [
+          "BACKUP_SOURCE_CUSVOL"
+        ],
+        "filter_values": [
+          "BACKUP_SOURCE_CUSVOL"
+        ]
+      },
+      "ENTIRE_MACHINE": {
+        "decoded_from": [
+          "BACKUP_SOURCE_BAREMETAL"
+        ],
+        "filter_values": [
+          "BACKUP_SOURCE_BAREMETAL"
+        ]
+      },
+      "SYSTEM_VOLUME": {
+        "decoded_from": [
+          "BACKUP_SOURCE_SYSVOL"
+        ],
+        "filter_values": [
+          "BACKUP_SOURCE_SYSVOL"
+        ]
+      }
+    }
+  },
+  "_protection_plan_parsers._WEEKDAY_CODEC": {
+    "aliases": {},
+    "enum": "WeekDay",
+    "fallback": null,
+    "members": {
+      "FRIDAY": {
+        "decoded_from": [
+          5
+        ],
+        "filter_values": [
+          5
+        ]
+      },
+      "MONDAY": {
+        "decoded_from": [
+          1
+        ],
+        "filter_values": [
+          1
+        ]
+      },
+      "SATURDAY": {
+        "decoded_from": [
+          6
+        ],
+        "filter_values": [
+          6
+        ]
+      },
+      "SUNDAY": {
+        "decoded_from": [
+          0
+        ],
+        "filter_values": [
+          0
+        ]
+      },
+      "THURSDAY": {
+        "decoded_from": [
+          4
+        ],
+        "filter_values": [
+          4
+        ]
+      },
+      "TUESDAY": {
+        "decoded_from": [
+          2
+        ],
+        "filter_values": [
+          2
+        ]
+      },
+      "WEDNESDAY": {
+        "decoded_from": [
+          3
+        ],
+        "filter_values": [
+          3
+        ]
+      }
+    }
+  },
+  "_versions._VERSION_COPY_STATUS_CODEC": {
+    "aliases": {},
+    "enum": "VersionCopyStatus",
+    "fallback": null,
+    "members": {
+      "COMPLETED": {
+        "decoded_from": [
+          "COPY_STATUS_NONE"
+        ],
+        "filter_values": [
+          "COPY_STATUS_NONE"
+        ]
+      },
+      "FAILED": {
+        "decoded_from": [
+          "COPY_STATUS_FAILED"
+        ],
+        "filter_values": [
+          "COPY_STATUS_FAILED"
+        ]
+      },
+      "IN_PROGRESS": {
+        "decoded_from": [
+          "COPY_STATUS_IN_PROGRESS"
+        ],
+        "filter_values": [
+          "COPY_STATUS_IN_PROGRESS"
+        ]
+      },
+      "NOT_ENABLED": {
+        "decoded_from": [
+          "COPY_STATUS_NOT_ENABLED"
+        ],
+        "filter_values": [
+          "COPY_STATUS_NOT_ENABLED"
+        ]
+      },
+      "RETRY": {
+        "decoded_from": [
+          "COPY_STATUS_RETRY"
+        ],
+        "filter_values": [
+          "COPY_STATUS_RETRY"
+        ]
+      },
+      "SCHEDULED": {
+        "decoded_from": [
+          "COPY_STATUS_SCHEDULED"
+        ],
+        "filter_values": [
+          "COPY_STATUS_SCHEDULED"
+        ]
+      },
+      "SKIPPED": {
+        "decoded_from": [
+          "COPY_STATUS_SKIPPED"
+        ],
+        "filter_values": [
+          "COPY_STATUS_SKIPPED"
+        ]
+      },
+      "WAITING": {
+        "decoded_from": [
+          "COPY_STATUS_WAITING"
+        ],
+        "filter_values": [
+          "COPY_STATUS_WAITING"
+        ]
+      }
+    }
+  },
+  "_versions._VERSION_STATUS_CODEC": {
+    "aliases": {},
+    "enum": "VersionStatus",
+    "fallback": "NO_BACKUPS",
+    "members": {
+      "BACKING_UP": {
+        "decoded_from": [
+          "BACKING_UP"
+        ],
+        "filter_values": [
+          "BACKING_UP"
+        ]
+      },
+      "CANCELED": {
+        "decoded_from": [
+          "CANCELED"
+        ],
+        "filter_values": [
+          "CANCELED"
+        ]
+      },
+      "DELETE_FAILED": {
+        "decoded_from": [
+          "DELETE_FAILED"
+        ],
+        "filter_values": [
+          "DELETE_FAILED"
+        ]
+      },
+      "DELETING": {
+        "decoded_from": [
+          "DELETING"
+        ],
+        "filter_values": [
+          "DELETING"
+        ]
+      },
+      "FAILED": {
+        "decoded_from": [
+          "FAILED"
+        ],
+        "filter_values": [
+          "FAILED"
+        ]
+      },
+      "NO_BACKUPS": {
+        "decoded_from": [
+          "NONE"
+        ],
+        "filter_values": [
+          "NONE"
+        ]
+      },
+      "PARTIAL": {
+        "decoded_from": [
+          "PARTIAL"
+        ],
+        "filter_values": [
+          "PARTIAL"
+        ]
+      },
+      "PAUSED": {
+        "decoded_from": [
+          "PAUSED"
+        ],
+        "filter_values": [
+          "PAUSED"
+        ]
+      },
+      "SUCCESS": {
+        "decoded_from": [
+          "COMPLETED"
+        ],
+        "filter_values": [
+          "COMPLETED"
+        ]
+      }
+    }
+  },
+  "_workload_common._MACHINE_WORKLOAD_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "MachineWorkloadType",
+    "fallback": "PC",
+    "members": {
+      "FS": {
+        "decoded_from": [
+          "FS"
+        ],
+        "filter_values": [
+          "FS"
+        ]
+      },
+      "PC": {
+        "decoded_from": [
+          "PC"
+        ],
+        "filter_values": [
+          "PC"
+        ]
+      },
+      "PS": {
+        "decoded_from": [
+          "PS"
+        ],
+        "filter_values": [
+          "PS"
+        ]
+      },
+      "VM": {
+        "decoded_from": [
+          "VM"
+        ],
+        "filter_values": [
+          "VM"
+        ]
+      }
+    }
+  },
+  "_workload_common._SAAS_BACKUP_STATUS_CODEC": {
+    "aliases": {},
+    "enum": "WorkloadStatus",
+    "fallback": "NO_BACKUPS",
+    "members": {
+      "BACKING_UP": {
+        "decoded_from": [
+          "BACKUPING"
+        ],
+        "filter_values": [
+          "BACKUPING"
+        ]
+      },
+      "CANCELED": {
+        "decoded_from": [
+          "CANCELED"
+        ],
+        "filter_values": [
+          "CANCELED"
+        ]
+      },
+      "DELETING": {
+        "decoded_from": [
+          "DELETING"
+        ],
+        "filter_values": [
+          "DELETING"
+        ]
+      },
+      "FAILED": {
+        "decoded_from": [
+          "ERROR"
+        ],
+        "filter_values": [
+          "ERROR"
+        ]
+      },
+      "NO_BACKUPS": {
+        "decoded_from": [
+          "NOT_BACKED_UP_YET"
+        ],
+        "filter_values": [
+          "NOT_BACKED_UP_YET"
+        ]
+      },
+      "PARTIAL": {
+        "decoded_from": [
+          "WARNING"
+        ],
+        "filter_values": [
+          "WARNING"
+        ]
+      },
+      "QUEUING": {
+        "decoded_from": [
+          "QUEUING"
+        ],
+        "filter_values": [
+          "QUEUING"
+        ]
+      },
+      "RETIRED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "SUCCESS": {
+        "decoded_from": [
+          "SUCCESS"
+        ],
+        "filter_values": [
+          "SUCCESS"
+        ]
+      }
+    }
+  },
+  "backup_servers._ROLE_CODEC": {
+    "aliases": {},
+    "enum": "BackupServerRole",
+    "fallback": null,
+    "members": {
+      "PRIMARY": {
+        "decoded_from": [
+          "LEADER"
+        ],
+        "filter_values": [
+          "LEADER"
+        ]
+      },
+      "SECONDARY": {
+        "decoded_from": [
+          "REPLICA"
+        ],
+        "filter_values": [
+          "REPLICA"
+        ]
+      }
+    }
+  },
+  "backup_servers._SERVER_STATUS_CODEC": {
+    "aliases": {},
+    "enum": "ServerStatus",
+    "fallback": "DISCONNECTED",
+    "members": {
+      "CRITICAL": {
+        "decoded_from": [
+          "DANGER"
+        ],
+        "filter_values": [
+          "DANGER"
+        ]
+      },
+      "DISCONNECTED": {
+        "decoded_from": [
+          "DISCONNECTED",
+          "JOINING_DISCONNECTED",
+          "NOTINITIALIZED",
+          "INCOMPATIBLE"
+        ],
+        "filter_values": [
+          "DISCONNECTED",
+          "JOINING_DISCONNECTED",
+          "NOTINITIALIZED",
+          "INCOMPATIBLE"
+        ]
+      },
+      "HEALTHY": {
+        "decoded_from": [
+          "NORMAL"
+        ],
+        "filter_values": [
+          "NORMAL"
+        ]
+      },
+      "SYNCING": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "WARNING": {
+        "decoded_from": [
+          "ATTENTION"
+        ],
+        "filter_values": [
+          "ATTENTION"
+        ]
+      }
+    }
+  },
+  "backup_servers._SERVER_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "BackupServerType",
+    "fallback": "DP",
+    "members": {
+      "DP": {
+        "decoded_from": [
+          "DP"
+        ],
+        "filter_values": [
+          "DP"
+        ]
+      },
+      "NAS": {
+        "decoded_from": [
+          "NAS"
+        ],
+        "filter_values": [
+          "NAS"
+        ]
+      }
+    }
+  },
+  "backup_servers._SYNC_STATUS_CODEC": {
+    "aliases": {},
+    "enum": "ServerStatus",
+    "fallback": null,
+    "members": {
+      "CRITICAL": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "DISCONNECTED": {
+        "decoded_from": [
+          "DISCONNECTED",
+          "JOINING_DISCONNECTED"
+        ],
+        "filter_values": [
+          "DISCONNECTED",
+          "JOINING_DISCONNECTED"
+        ]
+      },
+      "HEALTHY": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "SYNCING": {
+        "decoded_from": [
+          "JOINING"
+        ],
+        "filter_values": [
+          "JOINING"
+        ]
+      },
+      "WARNING": {
+        "decoded_from": [],
+        "filter_values": null
+      }
+    }
+  },
+  "gws._GWS_WORKLOAD_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "GWSWorkloadType",
+    "fallback": null,
+    "members": {
+      "CALENDAR": {
+        "decoded_from": [
+          "CALENDAR"
+        ],
+        "filter_values": [
+          "CALENDAR"
+        ]
+      },
+      "CONTACT": {
+        "decoded_from": [
+          "CONTACT"
+        ],
+        "filter_values": [
+          "CONTACT"
+        ]
+      },
+      "DRIVE": {
+        "decoded_from": [
+          "DRIVE"
+        ],
+        "filter_values": [
+          "DRIVE"
+        ]
+      },
+      "MAIL": {
+        "decoded_from": [
+          "MAIL"
+        ],
+        "filter_values": [
+          "MAIL"
+        ]
+      },
+      "SHARED_DRIVE": {
+        "decoded_from": [
+          "TEAM_DRIVE"
+        ],
+        "filter_values": [
+          "TEAM_DRIVE"
+        ]
+      }
+    }
+  },
+  "hypervisors._HOST_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "HypervisorType",
+    "fallback": "UNKNOWN",
+    "members": {
+      "AWS": {
+        "decoded_from": [
+          "AWS"
+        ],
+        "filter_values": [
+          "AWS"
+        ]
+      },
+      "AZURE": {
+        "decoded_from": [
+          "Azure"
+        ],
+        "filter_values": [
+          "Azure"
+        ]
+      },
+      "HYPERV_FAILOVER_CLUSTER": {
+        "decoded_from": [
+          "FailoverCluster"
+        ],
+        "filter_values": [
+          "FailoverCluster"
+        ]
+      },
+      "HYPERV_SCVMM": {
+        "decoded_from": [
+          "SCVMM"
+        ],
+        "filter_values": [
+          "SCVMM"
+        ]
+      },
+      "HYPERV_STANDALONE": {
+        "decoded_from": [
+          "HyperV"
+        ],
+        "filter_values": [
+          "HyperV"
+        ]
+      },
+      "NUTANIX_PRISM_CENTRAL": {
+        "decoded_from": [
+          "NutanixPC"
+        ],
+        "filter_values": [
+          "NutanixPC"
+        ]
+      },
+      "NUTANIX_PRISM_ELEMENT": {
+        "decoded_from": [
+          "NutanixPE"
+        ],
+        "filter_values": [
+          "NutanixPE"
+        ]
+      },
+      "PROXMOX_CLUSTER": {
+        "decoded_from": [
+          "ProxmoxCluster"
+        ],
+        "filter_values": [
+          "ProxmoxCluster"
+        ]
+      },
+      "PROXMOX_NODE": {
+        "decoded_from": [
+          "ProxmoxNode"
+        ],
+        "filter_values": [
+          "ProxmoxNode"
+        ]
+      },
+      "UNKNOWN": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "VSPHERE_ESXI": {
+        "decoded_from": [
+          "ESXi"
+        ],
+        "filter_values": [
+          "ESXi"
+        ]
+      },
+      "VSPHERE_VCENTER": {
+        "decoded_from": [
+          "vCenter"
+        ],
+        "filter_values": [
+          "vCenter"
+        ]
+      }
+    }
+  },
+  "logs._ACTIVITY_LOG_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "APMActivityLogType",
+    "fallback": null,
+    "members": {
+      "DATA_ACCESS": {
+        "decoded_from": [
+          "DATA_ACCESS"
+        ],
+        "filter_values": [
+          "DATA_ACCESS"
+        ]
+      },
+      "PROTECTION": {
+        "decoded_from": [
+          "PROTECTION"
+        ],
+        "filter_values": [
+          "PROTECTION"
+        ]
+      },
+      "SYSTEM": {
+        "decoded_from": [
+          "SYSTEM"
+        ],
+        "filter_values": [
+          "SYSTEM"
+        ]
+      }
+    }
+  },
+  "logs._LOG_LEVEL_CODEC": {
+    "aliases": {},
+    "enum": "LogLevel",
+    "fallback": "INFO",
+    "members": {
+      "ERROR": {
+        "decoded_from": [
+          "LEVEL_ERROR"
+        ],
+        "filter_values": [
+          "LEVEL_ERROR"
+        ]
+      },
+      "INFO": {
+        "decoded_from": [
+          "LEVEL_INFORMATION"
+        ],
+        "filter_values": [
+          "LEVEL_INFORMATION"
+        ]
+      },
+      "WARNING": {
+        "decoded_from": [
+          "LEVEL_WARNING"
+        ],
+        "filter_values": [
+          "LEVEL_WARNING"
+        ]
+      }
+    }
+  },
+  "m365._M365_WORKLOAD_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "M365WorkloadType",
+    "fallback": null,
+    "members": {
+      "CHAT": {
+        "decoded_from": [
+          "USER_CHAT"
+        ],
+        "filter_values": [
+          "USER_CHAT"
+        ]
+      },
+      "EXCHANGE": {
+        "decoded_from": [
+          "USER_EXCHANGE"
+        ],
+        "filter_values": [
+          "USER_EXCHANGE"
+        ]
+      },
+      "GROUP": {
+        "decoded_from": [
+          "GROUP_EXCHANGE"
+        ],
+        "filter_values": [
+          "GROUP_EXCHANGE"
+        ]
+      },
+      "ONEDRIVE": {
+        "decoded_from": [
+          "USER_DRIVE"
+        ],
+        "filter_values": [
+          "USER_DRIVE"
+        ]
+      },
+      "SHAREPOINT": {
+        "decoded_from": [
+          "SITE"
+        ],
+        "filter_values": [
+          "SITE"
+        ]
+      },
+      "TEAMS": {
+        "decoded_from": [
+          "TEAMS"
+        ],
+        "filter_values": [
+          "TEAMS"
+        ]
+      }
+    }
+  },
+  "m365_mail_export._EXPORT_STATUS_CODEC": {
+    "aliases": {},
+    "enum": "M365ExportStatus",
+    "fallback": "UNKNOWN",
+    "members": {
+      "CANCELED": {
+        "decoded_from": [
+          "CANCELED"
+        ],
+        "filter_values": [
+          "CANCELED"
+        ]
+      },
+      "DOWNLOADED": {
+        "decoded_from": [
+          "SUCCESS"
+        ],
+        "filter_values": [
+          "SUCCESS"
+        ]
+      },
+      "EXPIRED": {
+        "decoded_from": [
+          "EXPIRED"
+        ],
+        "filter_values": [
+          "EXPIRED"
+        ]
+      },
+      "FAILED": {
+        "decoded_from": [
+          "FAILED"
+        ],
+        "filter_values": [
+          "FAILED"
+        ]
+      },
+      "PREPARING": {
+        "decoded_from": [
+          "PREPARING"
+        ],
+        "filter_values": [
+          "PREPARING"
+        ]
+      },
+      "READY_TO_DOWNLOAD": {
+        "decoded_from": [
+          "READY_TO_DOWNLOAD"
+        ],
+        "filter_values": [
+          "READY_TO_DOWNLOAD"
+        ]
+      },
+      "UNKNOWN": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "WARNING": {
+        "decoded_from": [
+          "WARNING"
+        ],
+        "filter_values": [
+          "WARNING"
+        ]
+      }
+    }
+  },
+  "machine._FILE_SERVER_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "FileServerType",
+    "fallback": "UNKNOWN",
+    "members": {
+      "NETAPP_ONTAP": {
+        "decoded_from": [
+          "netapp"
+        ],
+        "filter_values": [
+          "netapp"
+        ]
+      },
+      "NUTANIX_FILES": {
+        "decoded_from": [
+          "nutanix"
+        ],
+        "filter_values": [
+          "nutanix"
+        ]
+      },
+      "SMB": {
+        "decoded_from": [
+          "smb"
+        ],
+        "filter_values": [
+          "smb"
+        ]
+      },
+      "SYNOLOGY_NAS": {
+        "decoded_from": [
+          "nas"
+        ],
+        "filter_values": [
+          "nas"
+        ]
+      },
+      "UNKNOWN": {
+        "decoded_from": [
+          "unknown"
+        ],
+        "filter_values": [
+          "unknown"
+        ]
+      }
+    }
+  },
+  "machine._JOB_STATUS_CODEC": {
+    "aliases": {},
+    "enum": "WorkloadStatus",
+    "fallback": null,
+    "members": {
+      "BACKING_UP": {
+        "decoded_from": [
+          "RUNNING"
+        ],
+        "filter_values": [
+          "RUNNING"
+        ]
+      },
+      "CANCELED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "DELETING": {
+        "decoded_from": [
+          "DELETING"
+        ],
+        "filter_values": [
+          "DELETING"
+        ]
+      },
+      "FAILED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "NO_BACKUPS": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "PARTIAL": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "QUEUING": {
+        "decoded_from": [
+          "WAITING_TASK"
+        ],
+        "filter_values": [
+          "WAITING_TASK"
+        ]
+      },
+      "RETIRED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "SUCCESS": {
+        "decoded_from": [],
+        "filter_values": null
+      }
+    }
+  },
+  "machine._LATEST_VERSION_RESULT_CODEC": {
+    "aliases": {},
+    "enum": "WorkloadStatus",
+    "fallback": "NO_BACKUPS",
+    "members": {
+      "BACKING_UP": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "CANCELED": {
+        "decoded_from": [
+          "VERSION_RESULT_CANCELED"
+        ],
+        "filter_values": [
+          "VERSION_RESULT_CANCELED"
+        ]
+      },
+      "DELETING": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "FAILED": {
+        "decoded_from": [
+          "VERSION_RESULT_FAILED"
+        ],
+        "filter_values": [
+          "VERSION_RESULT_FAILED"
+        ]
+      },
+      "NO_BACKUPS": {
+        "decoded_from": [
+          "VERSION_RESULT_NONE"
+        ],
+        "filter_values": [
+          "VERSION_RESULT_NONE"
+        ]
+      },
+      "PARTIAL": {
+        "decoded_from": [
+          "VERSION_RESULT_PARTIAL"
+        ],
+        "filter_values": [
+          "VERSION_RESULT_PARTIAL"
+        ]
+      },
+      "QUEUING": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "RETIRED": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "SUCCESS": {
+        "decoded_from": [
+          "VERSION_RESULT_SUCCESS"
+        ],
+        "filter_values": [
+          "VERSION_RESULT_SUCCESS"
+        ]
+      }
+    }
+  },
+  "machine_sandbox._MACHINE_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "SandboxMachineType",
+    "fallback": "Q35",
+    "members": {
+      "PC": {
+        "decoded_from": [
+          "pc"
+        ],
+        "filter_values": [
+          "pc"
+        ]
+      },
+      "Q35": {
+        "decoded_from": [
+          "q35"
+        ],
+        "filter_values": [
+          "q35"
+        ]
+      }
+    }
+  },
+  "machine_sandbox._VDISK_MODE_CODEC": {
+    "aliases": {},
+    "enum": "SandboxDiskController",
+    "fallback": null,
+    "members": {
+      "IDE": {
+        "decoded_from": [
+          2
+        ],
+        "filter_values": [
+          2
+        ]
+      },
+      "SATA": {
+        "decoded_from": [
+          16
+        ],
+        "filter_values": [
+          16
+        ]
+      },
+      "SCSI": {
+        "decoded_from": [
+          1
+        ],
+        "filter_values": [
+          1
+        ]
+      }
+    }
+  },
+  "machine_sandbox._VIDEO_CARD_CODEC": {
+    "aliases": {},
+    "enum": "SandboxVideoCard",
+    "fallback": null,
+    "members": {
+      "CIRRUS": {
+        "decoded_from": [
+          "cirrus"
+        ],
+        "filter_values": [
+          "cirrus"
+        ]
+      },
+      "VGA": {
+        "decoded_from": [
+          "vga"
+        ],
+        "filter_values": [
+          "vga"
+        ]
+      },
+      "VMVGA": {
+        "decoded_from": [
+          "vmvga"
+        ],
+        "filter_values": [
+          "vmvga"
+        ]
+      }
+    }
+  },
+  "machine_sandbox._VNIC_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "SandboxAdapterModel",
+    "fallback": null,
+    "members": {
+      "E1000": {
+        "decoded_from": [
+          2
+        ],
+        "filter_values": [
+          2
+        ]
+      },
+      "RTL8139": {
+        "decoded_from": [
+          4
+        ],
+        "filter_values": [
+          4
+        ]
+      },
+      "VIRTIO": {
+        "decoded_from": [
+          1
+        ],
+        "filter_values": [
+          1
+        ]
+      }
+    }
+  },
+  "remote_storages._REMOTE_STORAGE_STATUS_CODEC": {
+    "aliases": {},
+    "enum": "RemoteStorageStatus",
+    "fallback": "UNKNOWN",
+    "members": {
+      "AUTH_FAILED": {
+        "decoded_from": [
+          "AuthFailed"
+        ],
+        "filter_values": [
+          "AuthFailed"
+        ]
+      },
+      "CONNECTED": {
+        "decoded_from": [
+          "Connection"
+        ],
+        "filter_values": [
+          "Connection"
+        ]
+      },
+      "DATA_CORRUPTED": {
+        "decoded_from": [
+          "DataCorrupted"
+        ],
+        "filter_values": [
+          "DataCorrupted"
+        ]
+      },
+      "DISCONNECTED": {
+        "decoded_from": [
+          "Disconnect"
+        ],
+        "filter_values": [
+          "Disconnect"
+        ]
+      },
+      "UNKNOWN": {
+        "decoded_from": [
+          "Unknown"
+        ],
+        "filter_values": [
+          "Unknown"
+        ]
+      },
+      "UNMANAGED_CATALOG": {
+        "decoded_from": [
+          "SomeUnmanaged"
+        ],
+        "filter_values": [
+          "SomeUnmanaged"
+        ]
+      },
+      "VAULT_NOT_MOUNTED": {
+        "decoded_from": [
+          "VaultNotMounted"
+        ],
+        "filter_values": [
+          "VaultNotMounted"
+        ]
+      }
+    }
+  },
+  "remote_storages._REMOTE_STORAGE_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "RemoteStorageType",
+    "fallback": "UNKNOWN",
+    "members": {
+      "ACTIVE_PROTECT_VAULT": {
+        "decoded_from": [
+          "AEV"
+        ],
+        "filter_values": [
+          "AEV"
+        ]
+      },
+      "AMAZON_S3": {
+        "decoded_from": [
+          "AWS_S3"
+        ],
+        "filter_values": [
+          "AWS_S3"
+        ]
+      },
+      "AMAZON_S3_CHINA": {
+        "decoded_from": [
+          "AWS_S3_CHINA"
+        ],
+        "filter_values": [
+          "AWS_S3_CHINA"
+        ]
+      },
+      "AZURE_BLOB": {
+        "decoded_from": [
+          "AZURE_BLOB"
+        ],
+        "filter_values": [
+          "AZURE_BLOB"
+        ]
+      },
+      "AZURE_BLOB_CHINA": {
+        "decoded_from": [
+          "AZURE_BLOB_CHINA"
+        ],
+        "filter_values": [
+          "AZURE_BLOB_CHINA"
+        ]
+      },
+      "C2_OBJECT_STORAGE": {
+        "decoded_from": [
+          "C2_S3"
+        ],
+        "filter_values": [
+          "C2_S3"
+        ]
+      },
+      "S3_COMPATIBLE": {
+        "decoded_from": [
+          "COMPATIBLE_S3"
+        ],
+        "filter_values": [
+          "COMPATIBLE_S3"
+        ]
+      },
+      "UNKNOWN": {
+        "decoded_from": [],
+        "filter_values": null
+      },
+      "WASABI": {
+        "decoded_from": [
+          "WASABI_S3"
+        ],
+        "filter_values": [
+          "WASABI_S3"
+        ]
+      }
+    }
+  },
+  "system._WORKLOAD_STAT_TYPE_CODEC": {
+    "aliases": {},
+    "enum": "WorkloadStatType",
+    "fallback": null,
+    "members": {
+      "GWS": {
+        "decoded_from": [
+          "APPLICATION_GW"
+        ],
+        "filter_values": [
+          "APPLICATION_GW"
+        ]
+      },
+      "M365": {
+        "decoded_from": [
+          "APPLICATION_M365"
+        ],
+        "filter_values": [
+          "APPLICATION_M365"
+        ]
+      },
+      "MACHINE_FS": {
+        "decoded_from": [
+          "MACHINE_FS"
+        ],
+        "filter_values": [
+          "MACHINE_FS"
+        ]
+      },
+      "MACHINE_PC": {
+        "decoded_from": [
+          "MACHINE_PC"
+        ],
+        "filter_values": [
+          "MACHINE_PC"
+        ]
+      },
+      "MACHINE_PS": {
+        "decoded_from": [
+          "MACHINE_PS"
+        ],
+        "filter_values": [
+          "MACHINE_PS"
+        ]
+      },
+      "MACHINE_VM": {
+        "decoded_from": [
+          "MACHINE_VM"
+        ],
+        "filter_values": [
+          "MACHINE_VM"
+        ]
+      }
+    }
+  }
+}

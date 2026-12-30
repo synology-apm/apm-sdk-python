@@ -1,49 +1,22 @@
 """M365 mail export — Exchange mailbox and Group mailbox PST export operations."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from .._http import WebAPISession
+from .._codec import FallbackEnumCodec
+from .._transport import WebAPISession
 from ..enums import M365ExportStatus
 from ..exceptions import APIError, ResourceNotFoundError, ResourceNotReadyError
-from ..models._shared import auto_to_dict
 from ..models.activity import M365ExportActivity
+from ..models.list_result import ListResult
+from ..models.m365_export import M365ExportStartResult
 from ..models.version import VersionLocation, WorkloadVersion
 from ..models.workload import M365GroupInfo, M365UserInfo, M365Workload
-from ._shared import ListResult, _parse_ts_optional, _tunnel_headers, _wl_params, _wl_ref
-
-
-@dataclass(frozen=True)
-class M365ExportStartResult:
-    """Return value of ExchangeExportCollection.start() and GroupExportCollection.start().
-
-    Attributes:
-        execution_id:      Internal export task execution identifier; used by SDK methods only.
-        ready_to_download: If True, the export is immediately available; call
-                           get_download_url_by_ready_result() directly. If False, poll
-                           get_activity_by_result() until status is READY_TO_DOWNLOAD,
-                           then call get_download_url_by_activity().
-        export_name:       PST filename used for this export.
-        location:          Storage location from which this export was started.
-        workload:          The M365Workload passed to start().
-        version:           The WorkloadVersion passed to start().
-    """
-    execution_id: str
-    ready_to_download: bool
-    export_name: str
-    location: VersionLocation
-    workload: M365Workload
-    version: WorkloadVersion
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(
-            self,
-            exclude=frozenset({"execution_id", "location", "workload", "version"}),
-            extra={"workload_id": self.workload.workload_id, "version_id": self.version.version_id},
-        )
+from ._fields import _parse_ts_optional, _seg, _uid_ref
+from ._pagination import _paginate
+from ._tunnel import _tunnel_get, _tunnel_post
+from ._workload_common import _wl_params, _wl_ref
 
 
 def _resolve_version_location(
@@ -73,7 +46,7 @@ def _resolve_version_location(
     return match
 
 
-_EXPORT_STATUS_MAP: dict[str, M365ExportStatus] = {
+_EXPORT_STATUS_CODEC = FallbackEnumCodec({
     "READY_TO_DOWNLOAD": M365ExportStatus.READY_TO_DOWNLOAD,
     "SUCCESS":           M365ExportStatus.DOWNLOADED,
     "CANCELED":          M365ExportStatus.CANCELED,
@@ -81,7 +54,7 @@ _EXPORT_STATUS_MAP: dict[str, M365ExportStatus] = {
     "EXPIRED":           M365ExportStatus.EXPIRED,
     "FAILED":            M365ExportStatus.FAILED,
     "WARNING":           M365ExportStatus.WARNING,
-}
+}, fallback=M365ExportStatus.UNKNOWN)
 
 
 def _parse_export_activity(raw: dict[str, Any]) -> M365ExportActivity:
@@ -90,8 +63,7 @@ def _parse_export_activity(raw: dict[str, Any]) -> M365ExportActivity:
     status_obj: dict[str, Any] = raw.get("status") or {}
     workload_ref: dict[str, Any] = spec.get("workload") or {}
 
-    status_raw = status_obj.get("exportStatus") or ""
-    status = _EXPORT_STATUS_MAP.get(status_raw, M365ExportStatus.UNKNOWN)
+    status = _EXPORT_STATUS_CODEC.decode(status_obj.get("exportStatus"))
 
     started_at = _parse_ts_optional(status_obj.get("startTime"))
     finished_at = (
@@ -143,10 +115,12 @@ class _BaseM365ExportCollection:
         Returns:
             (list of M365ExportActivity, total count)
         """
+        # Without an end of the time range APM answers with no exports at all. The end lies a day
+        # ahead, so that a client clock running behind APM's does not hide the newest exports.
+        range_end = str(int((datetime.now(tz=UTC) + timedelta(days=1)).timestamp()))
         raw = await self._session.get(
             "/portal/api/v1/portal/activity/export/activities",
-            params=[("offset", offset), ("limit", limit), *_wl_params(workload)],
-            headers=_tunnel_headers(workload.namespace),
+            params=[("offset", offset), ("limit", limit), ("rangeEndTime", range_end), *_wl_params(workload)],
         )
         activities = [_parse_export_activity(a) for a in raw.get("activities") or []]
         return ListResult(activities, raw.get("total"))
@@ -157,16 +131,14 @@ class _BaseM365ExportCollection:
         Args:
             activity: M365ExportActivity obtained from list().
         """
-        await self._session.post(
+        await _tunnel_post(
+            self._session,
+            activity.namespace,
             "/portal/api/v1/portal/microsoft365/cancel/export",
             json={
-                "workload": {
-                    "uid": activity.workload_id,
-                    "namespace": activity.workload_namespace,
-                },
+                "workload": _uid_ref(activity.workload_id, activity.workload_namespace),
                 "executionId": activity.execution_id,
             },
-            headers=_tunnel_headers(activity.namespace),
         )
 
     async def get_download_url_by_activity(
@@ -175,8 +147,8 @@ class _BaseM365ExportCollection:
     ) -> str:
         """Retrieve the time-limited download URL for a completed export.
 
-        Use this when downloading a previously completed export (status READY_TO_DOWNLOAD).
-        For exports started in the current session, prefer get_download_url_by_ready_result().
+        For an export that start() reports as ready_to_download, use
+        get_download_url_by_ready_result() instead.
 
         Args:
             activity: M365ExportActivity obtained from list() with status READY_TO_DOWNLOAD.
@@ -191,13 +163,12 @@ class _BaseM365ExportCollection:
             raise ResourceNotReadyError(
                 "Export is still being prepared; poll list() until status changes from PREPARING."
             )
-        result = await self._session.post(
+        result = await _tunnel_post(
+            self._session,
+            activity.namespace,
             "/portal/api/v1/portal/entries:download",
             json={
-                "workload": {
-                    "uid": activity.workload_id,
-                    "namespace": activity.workload_namespace,
-                },
+                "workload": _uid_ref(activity.workload_id, activity.workload_namespace),
                 "abmParams": {
                     "type": "MAIL",
                     "mailParam": {
@@ -206,7 +177,6 @@ class _BaseM365ExportCollection:
                     },
                 },
             },
-            headers=_tunnel_headers(activity.namespace),
         )
         return str(result.get("url") or "")
 
@@ -247,14 +217,15 @@ class _BaseM365ExportCollection:
         }
         if location.connection_id:
             abm_params["connectionId"] = location.connection_id
-        raw = await self._session.post(
+        raw = await _tunnel_post(
+            self._session,
+            location.namespace,
             "/portal/api/v1/portal/entries:download",
             json={
                 "id": location.location_id,
                 "workload": _wl_ref(result.workload),
                 "abmParams": abm_params,
             },
-            headers=_tunnel_headers(location.namespace),
         )
         return str(raw.get("url") or "")
 
@@ -274,15 +245,13 @@ class _BaseM365ExportCollection:
         Returns:
             The matching M365ExportActivity, or None if not yet available.
         """
-        activities, _ = await self.list(result.workload)
-        return next(
-            (
-                a for a in activities
-                if a.namespace == result.location.namespace
-                and a.execution_id == result.execution_id
-            ),
-            None,
-        )
+        async def fetch(offset: int, limit: int) -> ListResult[M365ExportActivity]:
+            return await self.list(result.workload, limit=limit, offset=offset)
+
+        async for activity in _paginate(fetch, page_size=500):
+            if activity.namespace == result.location.namespace and activity.execution_id == result.execution_id:
+                return activity
+        return None
 
     async def _fetch_root_folder_id(
         self,
@@ -294,16 +263,17 @@ class _BaseM365ExportCollection:
         is_archive: bool,
     ) -> str:
         """Fetch the root mailbox folder ID for the given version."""
-        folders_raw = await self._session.get(
+        folders_raw = await _tunnel_get(
+            self._session,
+            location.namespace,
             f"/portal/api/v1/portal/microsoft365/workloads"
-            f"/{workload.namespace}/{workload.workload_id}"
-            f"/exchange/mail/versions/{version.portal_version_id}/folders",
+            f"/{_seg(workload.namespace)}/{_seg(workload.workload_id)}"
+            f"/exchange/mail/versions/{_seg(version.portal_version_id)}/folders",
             params={
                 "connectionId": location.connection_id or "",
                 "isArchive": "true" if is_archive else "false",
                 "isGroup": "true" if is_group else "false",
             },
-            headers=_tunnel_headers(location.namespace),
         )
         folder_list = folders_raw.get("folderList") or []
         if not folder_list:
@@ -313,6 +283,63 @@ class _BaseM365ExportCollection:
                 resource_id=version.version_id,
             )
         return str(folder_list[0].get("id") or "")
+
+    async def _start_export(
+        self,
+        workload: M365Workload,
+        version: WorkloadVersion,
+        *,
+        owner: str,
+        mailbox_label: str,
+        is_group: bool,
+        is_archive: bool,
+        export_name: str | None,
+        location_id: str | None,
+    ) -> M365ExportStartResult:
+        """Start a PST export of the whole mailbox; owner and mailbox_label form the default filename."""
+        if not version.portal_version_id:
+            raise ResourceNotFoundError(
+                "Version has no portal_version_id; cannot determine export path.",
+                resource_type="WorkloadVersion",
+                resource_id=version.version_id,
+            )
+
+        location = _resolve_version_location(version, location_id)
+        root_folder_id = await self._fetch_root_folder_id(
+            workload, version, location, is_group=is_group, is_archive=is_archive,
+        )
+
+        if export_name is None:
+            export_name = f"{owner}'s {mailbox_label}_{date.today().strftime('%Y%m%d')}.pst"
+
+        body: dict[str, Any] = {
+            "exportName": export_name,
+            "mailFolderList": [{"id": root_folder_id}],
+            "filter": {},
+            "mailFolderIdToPathMap": {},
+            "mailExportOption": "ARCHIVE_USER" if is_archive else "USER",
+            "mailExportType": "PST",
+            "isArchive": is_archive,
+            "isGroup": is_group,
+        }
+        if location.connection_id:
+            body["connectionId"] = location.connection_id
+        raw = await _tunnel_post(
+            self._session,
+            location.namespace,
+            f"/portal/api/v1/portal/microsoft365/workloads"
+            f"/{_seg(workload.namespace)}/{_seg(workload.workload_id)}"
+            f"/exchange/mail/versions/{_seg(version.portal_version_id)}/start_export",
+            json=body,
+        )
+        return M365ExportStartResult(
+            execution_id=str(raw.get("taskExecutionId") or ""),
+            ready_to_download=not bool(raw.get("provideLink", True)),
+            export_name=export_name,
+            location=location,
+            workload=workload,
+            version=version,
+        )
 
 
 class ExchangeExportCollection(_BaseM365ExportCollection):
@@ -353,55 +380,16 @@ class ExchangeExportCollection(_BaseM365ExportCollection):
             ResourceNotFoundError: No mailbox folders found for this version, or location_id not found.
             APIError: Version has no location data, or APM rejected the export request.
         """
-        if not version.portal_version_id:
-            raise ResourceNotFoundError(
-                "Version has no portal_version_id; cannot determine export path.",
-                resource_type="WorkloadVersion",
-                resource_id=version.version_id,
-            )
-
-        location = _resolve_version_location(version, location_id)
-        root_folder_id = await self._fetch_root_folder_id(
-            workload, version, location, is_group=False, is_archive=archive_mailbox,
-        )
-
-        if export_name is None:
-            upn = ""
-            if isinstance(workload.info, M365UserInfo):
-                upn = workload.info.user_principal_name
-            if not upn:
-                upn = workload.name
-            date_str = date.today().strftime("%Y%m%d")
-            mailbox_label = "archive mailbox" if archive_mailbox else "mailbox"
-            export_name = f"{upn}'s {mailbox_label}_{date_str}.pst"
-
-        mail_export_option = "ARCHIVE_USER" if archive_mailbox else "USER"
-        body: dict[str, Any] = {
-            "exportName": export_name,
-            "mailFolderList": [{"id": root_folder_id}],
-            "filter": {},
-            "mailFolderIdToPathMap": {},
-            "mailExportOption": mail_export_option,
-            "mailExportType": "PST",
-            "isArchive": archive_mailbox,
-            "isGroup": False,
-        }
-        if location.connection_id:
-            body["connectionId"] = location.connection_id
-        raw = await self._session.post(
-            f"/portal/api/v1/portal/microsoft365/workloads"
-            f"/{workload.namespace}/{workload.workload_id}"
-            f"/exchange/mail/versions/{version.portal_version_id}/start_export",
-            json=body,
-            headers=_tunnel_headers(location.namespace),
-        )
-        return M365ExportStartResult(
-            execution_id=str(raw.get("taskExecutionId") or ""),
-            ready_to_download=not bool(raw.get("provideLink", True)),
+        owner = workload.info.user_principal_name if isinstance(workload.info, M365UserInfo) else ""
+        return await self._start_export(
+            workload,
+            version,
+            owner=owner or workload.name,
+            mailbox_label="archive mailbox" if archive_mailbox else "mailbox",
+            is_group=False,
+            is_archive=archive_mailbox,
             export_name=export_name,
-            location=location,
-            workload=workload,
-            version=version,
+            location_id=location_id,
         )
 
 
@@ -442,51 +430,14 @@ class GroupExportCollection(_BaseM365ExportCollection):
             ResourceNotFoundError: No mailbox folders found for this version, or location_id not found.
             APIError: Version has no location data, or APM rejected the export request.
         """
-        if not version.portal_version_id:
-            raise ResourceNotFoundError(
-                "Version has no portal_version_id; cannot determine export path.",
-                resource_type="WorkloadVersion",
-                resource_id=version.version_id,
-            )
-
-        location = _resolve_version_location(version, location_id)
-        root_folder_id = await self._fetch_root_folder_id(
-            workload, version, location, is_group=True, is_archive=False,
-        )
-
-        if export_name is None:
-            mail = ""
-            if isinstance(workload.info, M365GroupInfo):
-                mail = workload.info.mail
-            if not mail:
-                mail = workload.name
-            date_str = date.today().strftime("%Y%m%d")
-            export_name = f"{mail}'s group_mailbox_{date_str}.pst"
-
-        body: dict[str, Any] = {
-            "exportName": export_name,
-            "mailFolderList": [{"id": root_folder_id}],
-            "filter": {},
-            "mailFolderIdToPathMap": {},
-            "mailExportOption": "USER",
-            "mailExportType": "PST",
-            "isArchive": False,
-            "isGroup": True,
-        }
-        if location.connection_id:
-            body["connectionId"] = location.connection_id
-        raw = await self._session.post(
-            f"/portal/api/v1/portal/microsoft365/workloads"
-            f"/{workload.namespace}/{workload.workload_id}"
-            f"/exchange/mail/versions/{version.portal_version_id}/start_export",
-            json=body,
-            headers=_tunnel_headers(location.namespace),
-        )
-        return M365ExportStartResult(
-            execution_id=str(raw.get("taskExecutionId") or ""),
-            ready_to_download=not bool(raw.get("provideLink", True)),
+        owner = workload.info.mail if isinstance(workload.info, M365GroupInfo) else ""
+        return await self._start_export(
+            workload,
+            version,
+            owner=owner or workload.name,
+            mailbox_label="group_mailbox",
+            is_group=True,
+            is_archive=False,
             export_name=export_name,
-            location=location,
-            workload=workload,
-            version=version,
+            location_id=location_id,
         )

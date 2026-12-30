@@ -154,7 +154,7 @@ def test_make_client_propagates_keyring_unavailable_error(monkeypatch: pytest.Mo
 
 
 @pytest.mark.parametrize(
-    "n,expected",
+    ("n", "expected"),
     [
         (None, "—"),
         (0, "0.0 B"),
@@ -174,7 +174,7 @@ def test_fmt_bytes(n: int | None, expected: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "seconds,expected",
+    ("seconds", "expected"),
     [
         (None, "—"),
         (0, "00:00:00"),
@@ -190,7 +190,7 @@ def test_fmt_duration(seconds: float | None, expected: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "size_bytes,duration_secs,expected",
+    ("size_bytes", "duration_secs", "expected"),
     [
         (0, 1.0, "0.0 B/s"),
         (1536, 1.0, "1.5 KB/s"),
@@ -256,7 +256,7 @@ def test_fmt_dt_custom_fmt(tz_utc_plus_2: None) -> None:
 
 
 @pytest.mark.parametrize(
-    "s,expected",
+    ("s", "expected"),
     [
         ("a/b:c*d", "a_b_c_d"),
         ("", "unknown"),
@@ -300,7 +300,7 @@ def test_fmt_compact_duration_48h_expressed_as_days() -> None:
 
 @pytest.mark.parametrize("s", ["30x", "h", "", "1.5h"])
 def test_parse_compact_duration_invalid_raises_value_error(s: str) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Invalid duration string"):
         parse_compact_duration(s)
 
 
@@ -312,7 +312,7 @@ def test_parse_compact_duration_strips_surrounding_spaces() -> None:
 
 
 @pytest.mark.parametrize(
-    "workload_type,expected",
+    ("workload_type", "expected"),
     [
         (M365WorkloadType.EXCHANGE, "Exchange"),
         (M365WorkloadType.GROUP, "Group"),
@@ -324,7 +324,7 @@ def test_workload_type_label_m365(workload_type: M365WorkloadType, expected: str
 
 
 @pytest.mark.parametrize(
-    "workload_type,expected",
+    ("workload_type", "expected"),
     [
         (MachineWorkloadType.VM, "VM"),
         (MachineWorkloadType.PC, "PC"),
@@ -337,7 +337,7 @@ def test_workload_type_label_machine(workload_type: MachineWorkloadType, expecte
 
 
 @pytest.mark.parametrize(
-    "workload_type,expected",
+    ("workload_type", "expected"),
     [
         (GWSWorkloadType.MAIL, "Mail"),
         (GWSWorkloadType.SHARED_DRIVE, "Shared Drive"),
@@ -797,9 +797,10 @@ def test_progress_line_show_exporting_false_omits_exporting_part() -> None:
 def test_print_progress_rewrites_line_in_place(capsys: pytest.CaptureFixture[str]) -> None:
     progress = Progress(total=2, noun="item", show_exporting=False)
     progress.print_progress()
-    out = capsys.readouterr().out
-    assert out.startswith("\r\x1b[K")
-    assert "2 items remaining" in out
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err.startswith("\r\x1b[K")
+    assert "2 items remaining" in err
 
 
 def test_clear_progress_after_print_erases_line(capsys: pytest.CaptureFixture[str]) -> None:
@@ -807,7 +808,7 @@ def test_clear_progress_after_print_erases_line(capsys: pytest.CaptureFixture[st
     progress.print_progress()
     capsys.readouterr()  # discard the progress line itself
     progress.clear_progress()
-    assert capsys.readouterr().out == "\r\x1b[K"
+    assert capsys.readouterr() == ("", "\r\x1b[K")
 
 
 def test_clear_progress_without_prior_print_emits_nothing(
@@ -815,7 +816,7 @@ def test_clear_progress_without_prior_print_emits_nothing(
 ) -> None:
     progress = Progress(total=2, noun="item")
     progress.clear_progress()
-    assert capsys.readouterr().out == ""
+    assert capsys.readouterr() == ("", "")
 
 
 # ── interruptible_sleep ────────────────────────────────────────────────────────
@@ -837,7 +838,7 @@ async def test_interruptible_sleep_returns_false_on_timeout() -> None:
 
 
 @pytest.mark.parametrize(
-    "answer,expected",
+    ("answer", "expected"),
     [
         ("y\n", True),
         ("yes\n", True),

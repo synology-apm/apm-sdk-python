@@ -2,14 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 from ..enums import WorkloadCategory
-from ._shared import auto_to_dict
+from ._base import _Model
 
 
 @dataclass(frozen=True)
-class SaasApplication:
+class SaasApplication(_Model):
     """Base class for a SaaS backup connection (Cloud Application) — an M365 tenant or a
     GWS domain.
 
@@ -21,10 +20,6 @@ class SaasApplication:
     name: str
     category: WorkloadCategory
     protected_data_bytes: int
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
 
 
 @dataclass(frozen=True)

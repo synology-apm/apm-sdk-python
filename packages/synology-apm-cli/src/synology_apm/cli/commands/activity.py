@@ -4,31 +4,38 @@ from __future__ import annotations
 import typer
 
 from synology_apm.cli._async import run_async
+from synology_apm.cli._columns import (
+    BACKUP_ACTIVITY_COLUMNS,
+    RESTORE_ACTIVITY_COLUMNS,
+    backup_activity_to_csv_row,
+    restore_activity_to_csv_row,
+)
+from synology_apm.cli._console import esc
+from synology_apm.cli._context import app_context
 from synology_apm.cli._display import (
-    fmt_backup_activity_status,
-    fmt_bytes,
-    fmt_datetime,
-    fmt_duration,
-    fmt_location_info,
-    fmt_restore_activity_status,
-    fmt_restore_type,
-    fmt_verify_status,
     print_activity_detail,
     print_list_footer,
-    render_log_table,
+    print_restore_activity_detail,
 )
 from synology_apm.cli._helpers import apm_session
 from synology_apm.cli._options import (
+    ACTIVITY_ID_OPTION,
+    HISTORY_OPTION,
+    LATEST_BY_WORKLOAD_NAME_ARGUMENT,
     LIMIT_OPTION,
     LIST_OUTPUT_OPTION,
     OFFSET_OPTION,
     OUTPUT_OPTION,
     PAGE_ALL_OPTION,
+    QUIET_OPTION,
     SEARCH_OPTION,
     SINCE_OPTION,
     UNTIL_OPTION,
+    VERBOSE_OPTION,
+    YES_OPTION,
 )
-from synology_apm.cli._serializers import activity_to_dict, backup_activity_to_csv_row, restore_activity_to_csv_row
+from synology_apm.cli._render import build_table
+from synology_apm.cli._serializers import activity_to_dict
 from synology_apm.cli._validate import (
     BACKUP_ACTIVITY_STATUS_ARGS,
     GWS_TYPE_ARGS,
@@ -37,7 +44,7 @@ from synology_apm.cli._validate import (
     RESTORE_ACTIVITY_STATUS_ARGS,
     parse_enum_list,
     parse_time_range,
-    require_or_help,
+    require_input,
     resolve_by_name_or_id,
     validate_name_or_id_args,
 )
@@ -45,14 +52,12 @@ from synology_apm.cli.commands._actions import _cancel_activity
 from synology_apm.cli.output import (
     ListOutputFormat,
     OutputFormat,
-    cell,
     console,
     dispatch_output,
     dispatch_paginated_list,
-    new_table,
 )
 
-app = typer.Typer(help="Query activity records.", no_args_is_help=True)
+app = typer.Typer()
 _backup_app  = typer.Typer(help="Query backup activity records.", no_args_is_help=True)
 _restore_app = typer.Typer(help="Query restore activity records.", no_args_is_help=True)
 app.add_typer(_backup_app,  name="backup")
@@ -93,12 +98,12 @@ async def backup_list(
     ),
     since: str | None = SINCE_OPTION,
     until: str | None = UNTIL_OPTION,
-    history: bool = typer.Option(False, "--history", help="Show completed activities instead of ongoing activities"),
+    history: bool = HISTORY_OPTION,
     limit: int = LIMIT_OPTION,
     offset: int = OFFSET_OPTION,
     page_all: bool = PAGE_ALL_OPTION,
     output: ListOutputFormat = LIST_OUTPUT_OPTION,
-    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose mode"),
+    verbose: bool = VERBOSE_OPTION,
 ) -> None:
     """List backup activity records.
 
@@ -140,36 +145,7 @@ async def backup_list(
         console.print("Use --history to view completed activities.")
         return
 
-    t = new_table()
-    t.add_column("Workload", min_width=20)
-    t.add_column("Status", min_width=20)
-    t.add_column("Verification", min_width=12)
-    t.add_column("Started", min_width=19)
-    t.add_column("Duration", width=10)
-    t.add_column("Activity ID", min_width=36)
-    if verbose:
-        t.add_column("Transferred", width=12)
-        t.add_column("Workload ID", min_width=36)
-        t.add_column("Workload Namespace", min_width=20)
-
-    for act in activities:
-        status_label = fmt_backup_activity_status(act)
-        verify_label = fmt_verify_status(act.verify_status)
-        row = [
-            cell(act.workload_name),
-            cell(status_label, styled=True),
-            cell(verify_label, styled=True),
-            cell(fmt_datetime(act.started_at)),
-            cell(fmt_duration(act.duration_seconds)),
-            cell(act.activity_id),
-        ]
-        if verbose:
-            row.append(cell(fmt_bytes(act.data_transferred_bytes)))
-            row.append(cell(act.workload_id))
-            row.append(cell(act.workload_namespace))
-        t.add_row(*row)
-
-    console.print(t)
+    console.print(build_table(BACKUP_ACTIVITY_COLUMNS, activities, verbose=verbose))
     print_list_footer(console, len(activities), total, offset)
 
 
@@ -177,8 +153,8 @@ async def backup_list(
 @run_async
 async def backup_get(
     ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Workload name (search mode; returns the latest)"),
-    activity_id: str | None = typer.Option(None, "--id", help="Activity ID (direct mode)"),
+    name: str | None = LATEST_BY_WORKLOAD_NAME_ARGUMENT,
+    activity_id: str | None = ACTIVITY_ID_OPTION,
     output: OutputFormat = OUTPUT_OPTION,
 ) -> None:
     """Show backup activity details and logs.
@@ -198,7 +174,7 @@ async def backup_get(
     if dispatch_output(act, output, activity_to_dict):
         return
 
-    console.print(f"[bold]Activity Detail — {act.workload_name}[/bold]")
+    console.print(f"[bold]Activity Detail — {esc(act.workload_name)}[/bold]")
     console.print("─" * 44)
     print_activity_detail(console, act, show_workload=True)
 
@@ -210,8 +186,8 @@ async def backup_cancel(
     activity_id: str | None = typer.Option(
         None, "--id", help="Activity ID (from synology-apm-cli activity backup list)"
     ),
-    yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation prompt"),
-    quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress output; suitable for scripting"),
+    yes: bool = YES_OPTION,
+    quiet: bool = QUIET_OPTION,
 ) -> None:
     """Cancel a running backup activity (requires confirmation).
 
@@ -219,9 +195,11 @@ async def backup_cancel(
     Example:
       synology-apm-cli activity backup cancel --id <activity-id>
     """
-    activity_id = require_or_help(ctx, activity_id)
+    activity_id = require_input(ctx, activity_id, "--id")
     async with apm_session(ctx, abortable=True) as apm:
-        await _cancel_activity(apm.activities.backup, activity_id, "backup", yes=yes, quiet=quiet)
+        await _cancel_activity(
+            app_context(ctx), apm.activities.backup, activity_id, "backup", yes=yes, quiet=quiet,
+        )
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -244,12 +222,12 @@ async def restore_list(
     search: str | None = SEARCH_OPTION,
     since: str | None = SINCE_OPTION,
     until: str | None = UNTIL_OPTION,
-    history: bool = typer.Option(False, "--history", help="Show completed activities instead of ongoing activities"),
+    history: bool = HISTORY_OPTION,
     limit: int = LIMIT_OPTION,
     offset: int = OFFSET_OPTION,
     page_all: bool = PAGE_ALL_OPTION,
     output: ListOutputFormat = LIST_OUTPUT_OPTION,
-    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose mode"),
+    verbose: bool = VERBOSE_OPTION,
 ) -> None:
     """List restore activity records.
 
@@ -284,38 +262,7 @@ async def restore_list(
         console.print("Use --history to view completed activities.")
         return
 
-    t = new_table()
-    t.add_column("Workload", min_width=20)
-    t.add_column("Restore Type", min_width=18)
-    t.add_column("Status", min_width=20)
-    t.add_column("Started", min_width=19)
-    t.add_column("Duration", width=10)
-    t.add_column("Operator", min_width=12)
-    t.add_column("Activity ID", min_width=36)
-    if verbose:
-        t.add_column("Transferred", width=12)
-        t.add_column("Workload ID", min_width=36)
-        t.add_column("Workload Namespace", min_width=20)
-
-    for act in activities:
-        status_label = fmt_restore_activity_status(act)
-        restore_type_label = fmt_restore_type(act.restore_type)
-        row = [
-            cell(act.workload_name),
-            cell(restore_type_label),
-            cell(status_label, styled=True),
-            cell(fmt_datetime(act.started_at)),
-            cell(fmt_duration(act.duration_seconds)),
-            cell(act.operator),
-            cell(act.activity_id),
-        ]
-        if verbose:
-            row.append(cell(fmt_bytes(act.data_transferred_bytes)))
-            row.append(cell(act.workload_id))
-            row.append(cell(act.workload_namespace))
-        t.add_row(*row)
-
-    console.print(t)
+    console.print(build_table(RESTORE_ACTIVITY_COLUMNS, activities, verbose=verbose))
     print_list_footer(console, len(activities), total, offset)
 
 
@@ -323,8 +270,8 @@ async def restore_list(
 @run_async
 async def restore_get(
     ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Workload name (search mode; returns the latest)"),
-    activity_id: str | None = typer.Option(None, "--id", help="Activity ID (direct mode)"),
+    name: str | None = LATEST_BY_WORKLOAD_NAME_ARGUMENT,
+    activity_id: str | None = ACTIVITY_ID_OPTION,
     output: OutputFormat = OUTPUT_OPTION,
 ) -> None:
     """Show restore activity details and logs.
@@ -344,42 +291,9 @@ async def restore_get(
     if dispatch_output(act, output, activity_to_dict):
         return
 
-    status_label = fmt_restore_activity_status(act)
-
-    console.print(f"[bold]Restore Activity Detail — {act.workload_name}[/bold]")
+    console.print(f"[bold]Restore Activity Detail — {esc(act.workload_name)}[/bold]")
     console.print("─" * 44)
-    console.print(f"{'Status:':<24}{status_label}")
-    console.print(f"{'Workload:':<24}{act.workload_name}")
-    if act.restore_type:
-        console.print(f"{'Restore Type:':<24}{fmt_restore_type(act.restore_type)}")
-    if act.version_timestamp:
-        console.print(f"{'Version:':<24}{fmt_datetime(act.version_timestamp)}")
-    if act.restore_from_info:
-        console.print(f"{'Restore from:':<24}{fmt_location_info(act.restore_from_info)}")
-    if act.restore_destination:
-        console.print(f"{'Destination:':<24}{act.restore_destination}")
-    if act.destination_path:
-        console.print(f"{'Destination path:':<24}{act.destination_path}")
-    if act.destination_inventory:
-        hv = act.destination_inventory
-        hv_label = f"{hv.hostname} ({hv.address})" if hv.address else hv.hostname
-        console.print(f"{'Destination hypervisor:':<24}{hv_label}")
-    if act.operator:
-        console.print(f"{'Operator:':<24}{act.operator}")
-    console.print()
-    console.print(f"{'Start:':<24}{fmt_datetime(act.started_at)}")
-    console.print(f"{'End:':<24}{fmt_datetime(act.finished_at)}")
-    console.print(f"{'Duration:':<24}{fmt_duration(act.duration_seconds)}")
-    console.print()
-    xfr_str = fmt_bytes(act.data_transferred_bytes)
-    console.print(f"{'Transferred:':<24}{xfr_str}")
-    if act.processed_success_count is not None:
-        console.print(
-            f"{'Processed items:':<24}{act.processed_success_count} succeeded, "
-            f"{act.processed_warning_count} warning, "
-            f"{act.processed_error_count} error"
-        )
-    render_log_table(console, act.log_entries)
+    print_restore_activity_detail(console, act)
 
 
 @_restore_app.command("cancel")
@@ -389,8 +303,8 @@ async def restore_cancel(
     activity_id: str | None = typer.Option(
         None, "--id", help="Activity ID (from synology-apm-cli activity restore list)"
     ),
-    yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation prompt"),
-    quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress output; suitable for scripting"),
+    yes: bool = YES_OPTION,
+    quiet: bool = QUIET_OPTION,
 ) -> None:
     """Cancel a running restore activity (requires confirmation).
 
@@ -400,7 +314,9 @@ async def restore_cancel(
     Example:
       synology-apm-cli activity restore cancel --id <activity-id>
     """
-    activity_id = require_or_help(ctx, activity_id)
+    activity_id = require_input(ctx, activity_id, "--id")
 
     async with apm_session(ctx, abortable=True) as apm:
-        await _cancel_activity(apm.activities.restore, activity_id, "restore", yes=yes, quiet=quiet)
+        await _cancel_activity(
+            app_context(ctx), apm.activities.restore, activity_id, "restore", yes=yes, quiet=quiet,
+        )

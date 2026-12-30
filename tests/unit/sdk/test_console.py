@@ -169,7 +169,8 @@ async def test_rejected_twice_raises() -> None:
             async with env.console.connect():
                 pass
 
-        assert type(exc_info.value) is APIError and exc_info.value.error_code == 400
+        assert type(exc_info.value) is APIError
+        assert exc_info.value.error_code == 400
         assert env.mint.count == 2
 
 
@@ -251,13 +252,14 @@ async def test_retries_are_bounded() -> None:
 
 @pytest.mark.parametrize("bridge", [False, True], ids=["rfb", "raw"])
 async def test_stalled_handshake_times_out(bridge: bool) -> None:
+    async def bridge_to(console: SandboxConsole) -> None:
+        async with console.connect():
+            pass
+
+    use = bridge_to if bridge else _screenshot
     async with _env(stall=True, timeout_s=SHORT_TIMEOUT_S) as env:
         with pytest.raises(ConnectionTimeoutError, match="did not answer in time"):
-            if bridge:
-                async with env.console.connect():
-                    pass
-            else:
-                await _screenshot(env.console)
+            await use(env.console)
 
 
 async def test_silent_screen_times_out_after_the_keys_wait() -> None:
@@ -288,7 +290,8 @@ async def test_debug_output_hides_the_link(capsys: pytest.CaptureFixture[str]) -
 
     err = capsys.readouterr().err
     assert err.count(f"GET {ORIGIN}/sharing/***") == 4  # two links, a request and a response line each
-    assert "link-1" not in err and "link-2" not in err
+    assert "link-1" not in err
+    assert "link-2" not in err
 
 
 # ── serve_vnc() ──────────────────────────────────────────────────────────────

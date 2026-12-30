@@ -245,6 +245,38 @@ async def test_get_by_name_does_not_match_storage_id() -> None:
     assert_resource_error(exc_info, resource_type="RemoteStorage", resource_id=STORAGE_ID)
 
 
+async def test_get_by_name_matches_endpoint() -> None:
+    async with connected_session() as (session, m):
+        m.get(LIST_URL, payload={"storages": [SAMPLE_STORAGE_RAW]})
+        s = await RemoteStorageCollection(session).get_by_name("192.0.2.20:8444")
+        await session.disconnect()
+
+    assert s.storage_id == STORAGE_ID
+
+
+async def test_get_by_name_empty_name_does_not_match_a_missing_endpoint() -> None:
+    """get_by_name("") does not match a remote storage that has a display name but no endpoint."""
+    async with connected_session() as (session, m):
+        m.get(LIST_URL, payload={"storages": [{**SAMPLE_STORAGE_RAW, "endpoint": ""}]})
+        with pytest.raises(ResourceNotFoundError) as exc_info:
+            await RemoteStorageCollection(session).get_by_name("")
+        await session.disconnect()
+
+    assert_resource_error(exc_info, resource_type="RemoteStorage", resource_id="")
+
+
+async def test_get_by_name_empty_name_matches_an_empty_display_name() -> None:
+    """get_by_name("") returns the remote storage whose display name is itself empty."""
+    unnamed = {**SAMPLE_STORAGE_RAW, "id": "storage-2", "displayName": ""}
+    async with connected_session() as (session, m):
+        m.get(LIST_URL, payload={"storages": [{**SAMPLE_STORAGE_RAW, "endpoint": ""}, unnamed]})
+        s = await RemoteStorageCollection(session).get_by_name("")
+        await session.disconnect()
+
+    assert s.storage_id == "storage-2"
+    assert s.name == ""
+
+
 # ── parser: space fields ───────────────────────────────────────────────────
 
 
@@ -279,7 +311,7 @@ async def test_parser_empty_string_becomes_none() -> None:
 # ── status mapping ─────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("api_val,expected", [
+@pytest.mark.parametrize(("api_val", "expected"), [
     ("Connection",      RemoteStorageStatus.CONNECTED),
     ("AuthFailed",      RemoteStorageStatus.AUTH_FAILED),
     ("Disconnect",      RemoteStorageStatus.DISCONNECTED),
@@ -303,7 +335,7 @@ async def test_status_mapping(api_val: str, expected: RemoteStorageStatus) -> No
 # ── storage type mapping ────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("api_val,expected", [
+@pytest.mark.parametrize(("api_val", "expected"), [
     ("AEV",              RemoteStorageType.ACTIVE_PROTECT_VAULT),
     ("C2_S3",            RemoteStorageType.C2_OBJECT_STORAGE),
     ("AWS_S3",           RemoteStorageType.AMAZON_S3),
@@ -338,7 +370,6 @@ async def test_parser_encryption_enabled_true() -> None:
 
 
 async def test_parser_encryption_enabled_false_when_absent() -> None:
-    """encryption_enabled should default to False when isEncryption is absent."""
     async with connected_session() as (session, m):
         # SAMPLE_STORAGE_RAW has no isEncryption key
         m.get(LIST_URL, payload={"storages": [SAMPLE_STORAGE_RAW]})
@@ -438,7 +469,7 @@ async def test_add_s3_posts_correct_body_fields() -> None:
     assert "certificate" not in add_body
 
 
-@pytest.mark.parametrize("trust_self_signed,cert_from_api,expected_certificate", [
+@pytest.mark.parametrize(("trust_self_signed", "cert_from_api", "expected_certificate"), [
     (True, "PEMDATA", "PEMDATA"),   # self-signed cert returned by API → included in add body
     (True, "", None),               # CA-signed endpoint (empty cert) → cert omitted
     (False, "PEMDATA", None),       # trust_self_signed=False → cert omitted even if API returns one
@@ -515,7 +546,7 @@ async def test_add_s3_relink_key_sent_in_body() -> None:
     assert add_body["storageEncryptionKey"] == "old-key"
 
 
-@pytest.mark.parametrize("raw_key,expected_key", [
+@pytest.mark.parametrize(("raw_key", "expected_key"), [
     ("abc", "abc"),   # non-empty encryptionKey in response → returned as-is
     ("", None),       # empty encryptionKey in response → mapped to None
     (None, None),     # encryptionKey JSON null (key present, value null) → mapped to None
@@ -607,8 +638,8 @@ async def test_add_s3_encryption_mismatch_raises() -> None:
 
 
 async def test_add_s3_authentication_error_raises() -> None:
-    """error_code 3000 is a generic provider-credential-rejection signal — observed identically
-    for S3-compatible (SignatureDoesNotMatch), APV, and Azure Blob Storage against a real APM.
+    """error_code 3000 is a generic provider-credential-rejection signal, the same for
+    S3-compatible (SignatureDoesNotMatch), APV, and Azure Blob Storage.
     This covers the failure surfacing at the final create call."""
     session = make_session()
 
@@ -642,9 +673,8 @@ async def test_add_s3_authentication_error_raises() -> None:
 
 async def test_add_s3_authentication_error_at_catalog_check_raises() -> None:
     """Credential verification can also fail at the catalog pre-flight call
-    (storage_connection/remote) — confirmed live for Azure/Amazon-S3-family types, which have no
-    earlier pre-flight of their own. Must still be caught and remapped, not just the final create
-    call — this is the actual gap found and fixed after the generic add() handling was added."""
+    (storage_connection/remote), for the Azure and Amazon S3 family types, which have no earlier
+    pre-flight of their own. It is remapped like a failure of the final create call."""
     session = make_session()
 
     async def fake_post(path: str, json: Any = None, **kw: Any) -> dict[str, Any]:
@@ -856,7 +886,6 @@ async def test_add_s3_survives_null_id_in_batch_relink_storage_uuid() -> None:
 
 
 async def test_add_s3_batch_relink_failure_sets_relink_warning() -> None:
-    """When batch_relink raises, add() returns success with relink_warning set."""
     session = make_session()
 
     async def fake_post(path: str, json: Any = None, **kw: Any) -> dict[str, Any]:
@@ -1127,7 +1156,7 @@ async def test_update_apv_no_trust_self_signed_skips_cert_fetch() -> None:
     assert "certificate" not in update_body
 
 
-@pytest.mark.parametrize("storage_type,api_storage_type", [
+@pytest.mark.parametrize(("storage_type", "api_storage_type"), [
     (RemoteStorageType.AMAZON_S3, "AMAZON_S3"),
     (RemoteStorageType.AMAZON_S3_CHINA, "AMAZON_S3_CHINA"),
     (RemoteStorageType.C2_OBJECT_STORAGE, "C2_OBJECT_STORAGE"),

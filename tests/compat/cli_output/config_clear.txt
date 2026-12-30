@@ -1,0 +1,220 @@
+=== default, answered yes
+$ synology-apm-cli config clear
+input: "y\n"
+exit code: 0
+--- stdout
+Confirm clear profile 'default'? [y/N]: y
+✓ Profile cleared: default
+
+=== default, answered no
+$ synology-apm-cli config clear
+input: "n\n"
+exit code: 4
+--- stdout
+Confirm clear profile 'default'? [y/N]: n
+--- stderr
+
+Cancelled.
+
+=== default, no input
+$ synology-apm-cli --no-input config clear
+exit code: 1
+--- stderr
+✗ Confirmation is required: pass --yes when using --no-input.
+
+=== default, yes
+$ synology-apm-cli config clear --yes
+exit code: 0
+--- stdout
+✓ Profile cleared: default
+
+=== default, quiet, answered yes
+$ synology-apm-cli config clear --quiet
+input: "y\n"
+exit code: 0
+--- stdout
+Confirm clear profile 'default'? [y/N]: y
+
+=== default, yes quiet
+$ synology-apm-cli config clear --yes --quiet
+exit code: 0
+
+=== keyring, answered yes
+$ synology-apm-cli config clear --profile lab
+input: "y\n"
+exit code: 0
+--- stdout
+Confirm clear profile 'lab'? [y/N]: y
+✓ Profile cleared: lab
+
+=== keyring, answered no
+$ synology-apm-cli config clear --profile lab
+input: "n\n"
+exit code: 4
+--- stdout
+Confirm clear profile 'lab'? [y/N]: n
+--- stderr
+
+Cancelled.
+
+=== keyring, no input
+$ synology-apm-cli --no-input config clear --profile lab
+exit code: 1
+--- stderr
+✗ Confirmation is required: pass --yes when using --no-input.
+
+=== keyring, yes
+$ synology-apm-cli config clear --profile lab --yes
+exit code: 0
+--- stdout
+✓ Profile cleared: lab
+
+=== keyring, quiet, answered yes
+$ synology-apm-cli config clear --profile lab --quiet
+input: "y\n"
+exit code: 0
+--- stdout
+Confirm clear profile 'lab'? [y/N]: y
+
+=== keyring, yes quiet
+$ synology-apm-cli config clear --profile lab --yes --quiet
+exit code: 0
+
+=== all, answered yes
+$ synology-apm-cli config clear --all
+input: "y\n"
+exit code: 0
+--- stdout
+Confirm clear all settings? [y/N]: y
+✓ All settings cleared.
+
+=== all, answered no
+$ synology-apm-cli config clear --all
+input: "n\n"
+exit code: 4
+--- stdout
+Confirm clear all settings? [y/N]: n
+--- stderr
+
+Cancelled.
+
+=== all, no input
+$ synology-apm-cli --no-input config clear --all
+exit code: 1
+--- stderr
+✗ Confirmation is required: pass --yes when using --no-input.
+
+=== all, yes
+$ synology-apm-cli config clear --all --yes
+exit code: 0
+--- stdout
+✓ All settings cleared.
+
+=== all, quiet, answered yes
+$ synology-apm-cli config clear --all --quiet
+input: "y\n"
+exit code: 0
+--- stdout
+Confirm clear all settings? [y/N]: y
+
+=== all, yes quiet
+$ synology-apm-cli config clear --all --yes --quiet
+exit code: 0
+
+=== unknown, answered yes
+$ synology-apm-cli config clear --profile unknown
+input: "y\n"
+exit code: 0
+--- stdout
+Confirm clear profile 'unknown'? [y/N]: y
+⚠ Profile 'unknown' does not exist.
+
+=== unknown, answered no
+$ synology-apm-cli config clear --profile unknown
+input: "n\n"
+exit code: 4
+--- stdout
+Confirm clear profile 'unknown'? [y/N]: n
+--- stderr
+
+Cancelled.
+
+=== unknown, no input
+$ synology-apm-cli --no-input config clear --profile unknown
+exit code: 1
+--- stderr
+✗ Confirmation is required: pass --yes when using --no-input.
+
+=== unknown, yes
+$ synology-apm-cli config clear --profile unknown --yes
+exit code: 0
+--- stdout
+⚠ Profile 'unknown' does not exist.
+
+=== unknown, quiet, answered yes
+$ synology-apm-cli config clear --profile unknown --quiet
+input: "y\n"
+exit code: 0
+--- stdout
+Confirm clear profile 'unknown'? [y/N]: y
+⚠ Profile 'unknown' does not exist.
+
+=== unknown, yes quiet
+$ synology-apm-cli config clear --profile unknown --yes --quiet
+exit code: 0
+--- stdout
+⚠ Profile 'unknown' does not exist.
+
+=== global profile
+$ synology-apm-cli --profile dr config clear --yes
+exit code: 0
+--- stdout
+✓ Profile cleared: dr
+
+=== keyring unavailable
+$ synology-apm-cli config clear --profile lab --yes
+exit code: 0
+--- stdout
+✓ Profile cleared: lab
+--- stderr
+⚠ Could not remove the password for profile 'lab' from the OS keyring; the stored credential may remain.
+
+=== all, keyring unavailable
+$ synology-apm-cli config clear --all --yes --quiet
+exit code: 0
+--- stderr
+⚠ Could not remove the password for profile 'lab' from the OS keyring; the stored credential may remain.
+
+=== forget device
+$ synology-apm-cli config clear --forget-device
+exit code: 0
+--- stdout
+✓ Trusted-device registration cleared for profile 'default'.
+
+=== forget device quiet
+$ synology-apm-cli config clear --forget-device --quiet
+exit code: 0
+
+=== forget device, never registered
+$ synology-apm-cli config clear --forget-device --profile dr
+exit code: 0
+--- stdout
+✓ Trusted-device registration cleared for profile 'dr'.
+
+=== forget device, unknown
+$ synology-apm-cli config clear --forget-device --profile unknown
+exit code: 0
+--- stdout
+⚠ Profile 'unknown' does not exist.
+
+=== forget device, unknown quiet
+$ synology-apm-cli config clear --forget-device --profile unknown --quiet
+exit code: 0
+--- stdout
+⚠ Profile 'unknown' does not exist.
+
+=== forget device, all
+$ synology-apm-cli config clear --forget-device --all
+exit code: 2
+--- stderr
+✗ --forget-device cannot be combined with --all.

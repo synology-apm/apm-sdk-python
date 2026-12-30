@@ -1,0 +1,165 @@
+=== table
+$ synology-apm-cli plan retirement list
+exit code: 0
+--- stdout
+                      ┃                  ┃                          ┃                     ┃ Included   
+ Name                 ┃ Description      ┃ Version Retention (Days) ┃ Keep Latest Version ┃ Workloads  
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━
+ Compliance Retention │ Kept for audits  │ 365                      │ Yes                 │ 2          
+ Keep Forever         │ -                │ -                        │ No                  │ 0          
+Showing 2 of 2
+
+=== json
+$ synology-apm-cli plan retirement list -o json
+exit code: 0
+--- stdout
+[
+  {
+    "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+    "name": "Compliance Retention",
+    "description": "Kept for audits",
+    "retention": {
+      "days": 365,
+      "keep_latest_version": true
+    },
+    "workload_count": 2,
+    "run_schedule_by_controller_time": true
+  },
+  {
+    "plan_id": "123e4567-e89b-12d3-a456-426614174016",
+    "name": "Keep Forever",
+    "description": "",
+    "retention": {
+      "days": null,
+      "keep_latest_version": false
+    },
+    "workload_count": 0,
+    "run_schedule_by_controller_time": false
+  }
+]
+
+=== yaml
+$ synology-apm-cli plan retirement list -o yaml
+exit code: 0
+--- stdout
+- plan_id: 123e4567-e89b-12d3-a456-426614174015
+  name: Compliance Retention
+  description: Kept for audits
+  retention:
+    days: 365
+    keep_latest_version: true
+  workload_count: 2
+  run_schedule_by_controller_time: true
+- plan_id: 123e4567-e89b-12d3-a456-426614174016
+  name: Keep Forever
+  description: ''
+  retention:
+    days: null
+    keep_latest_version: false
+  workload_count: 0
+  run_schedule_by_controller_time: false
+
+
+=== csv
+$ synology-apm-cli plan retirement list -o csv
+exit code: 0
+--- stdout
+plan_id,name,description,retention_days,retention_keep_latest,workload_count
+123e4567-e89b-12d3-a456-426614174015,Compliance Retention,Kept for audits,365,True,2
+123e4567-e89b-12d3-a456-426614174016,Keep Forever,,,False,0
+
+=== verbose
+$ synology-apm-cli plan retirement list --verbose
+exit code: 0
+--- stdout
+                      ┃                  ┃                          ┃                     ┃ Included   ┃                                      
+ Name                 ┃ Description      ┃ Version Retention (Days) ┃ Keep Latest Version ┃ Workloads  ┃ Plan ID                              
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ Compliance Retention │ Kept for audits  │ 365                      │ Yes                 │ 2          │ 123e4567-e89b-12d3-a456-426614174015 
+ Keep Forever         │ -                │ -                        │ No                  │ 0          │ 123e4567-e89b-12d3-a456-426614174016 
+Showing 2 of 2
+
+=== page-all table
+$ synology-apm-cli plan retirement list --limit 1 --page-all -o table
+exit code: 0
+--- stdout
+                      ┃                  ┃                          ┃                     ┃ Included   
+ Name                 ┃ Description      ┃ Version Retention (Days) ┃ Keep Latest Version ┃ Workloads  
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━
+ Compliance Retention │ Kept for audits  │ 365                      │ Yes                 │ 2          
+ Keep Forever         │ -                │ -                        │ No                  │ 0          
+Showing 2 of 2
+
+=== page-all json
+$ synology-apm-cli plan retirement list --limit 1 --page-all -o json
+exit code: 0
+--- stdout
+{"plan_id":"123e4567-e89b-12d3-a456-426614174015","name":"Compliance Retention","description":"Kept for audits","retention":{"days":365,"keep_latest_version":true},"workload_count":2,"run_schedule_by_controller_time":true}
+{"plan_id":"123e4567-e89b-12d3-a456-426614174016","name":"Keep Forever","description":"","retention":{"days":null,"keep_latest_version":false},"workload_count":0,"run_schedule_by_controller_time":false}
+
+=== page-all yaml
+$ synology-apm-cli plan retirement list --limit 1 --page-all -o yaml
+exit code: 0
+--- stdout
+---
+- plan_id: 123e4567-e89b-12d3-a456-426614174015
+  name: Compliance Retention
+  description: Kept for audits
+  retention:
+    days: 365
+    keep_latest_version: true
+  workload_count: 2
+  run_schedule_by_controller_time: true
+
+---
+- plan_id: 123e4567-e89b-12d3-a456-426614174016
+  name: Keep Forever
+  description: ''
+  retention:
+    days: null
+    keep_latest_version: false
+  workload_count: 0
+  run_schedule_by_controller_time: false
+
+
+=== page-all csv
+$ synology-apm-cli plan retirement list --limit 1 --page-all -o csv
+exit code: 0
+--- stdout
+plan_id,name,description,retention_days,retention_keep_latest,workload_count
+123e4567-e89b-12d3-a456-426614174015,Compliance Retention,Kept for audits,365,True,2
+123e4567-e89b-12d3-a456-426614174016,Keep Forever,,,False,0
+
+=== second page
+$ synology-apm-cli plan retirement list --limit 1 --offset 1
+exit code: 0
+--- stdout
+                      ┃                  ┃                          ┃                     ┃ Included   
+ Name                 ┃ Description      ┃ Version Retention (Days) ┃ Keep Latest Version ┃ Workloads  
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━
+ Keep Forever         │ -                │ -                        │ No                  │ 0          
+Showing 2–2 of 2
+
+=== no items
+$ synology-apm-cli plan retirement list
+exit code: 0
+--- stdout
+                      ┃                  ┃                          ┃                     ┃ Included   
+ Name                 ┃ Description      ┃ Version Retention (Days) ┃ Keep Latest Version ┃ Workloads  
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━
+Showing 0 of 0
+
+=== every label
+$ synology-apm-cli plan retirement list --limit 100
+exit code: 0
+--- stdout
+                      ┃                  ┃                          ┃                     ┃ Included   
+ Name                 ┃ Description      ┃ Version Retention (Days) ┃ Keep Latest Version ┃ Workloads  
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━
+ Compliance Retention │ Kept for audits  │ -                        │ No                  │ 2          
+ Compliance Retention │ Kept for audits  │ -                        │ Yes                 │ 2          
+ Compliance Retention │ Kept for audits  │ 1                        │ No                  │ 2          
+ Compliance Retention │ Kept for audits  │ 1                        │ Yes                 │ 2          
+ Compliance Retention │ Kept for audits  │ 90                       │ No                  │ 2          
+ Compliance Retention │ Kept for audits  │ 90                       │ Yes                 │ 2          
+Showing 6 of 6

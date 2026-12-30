@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
-from synology_apm.sdk._http import WebAPISession
+from synology_apm.sdk._transport import WebAPISession
 from synology_apm.sdk.exceptions import APIError
 
 VERSION = b"RFB 003.008\n"
@@ -75,7 +75,8 @@ def decode_png(png: bytes) -> tuple[int, int, bytes]:
     raw = zlib.decompress(chunks[b"IDAT"])
     stride = width * 3 + 1
     rows = [raw[i:i + stride] for i in range(0, len(raw), stride)]
-    assert all(row[0] == 0 for row in rows) and len(rows) == height
+    assert all(row[0] == 0 for row in rows)
+    assert len(rows) == height
     return width, height, b"".join(row[1:] for row in rows)
 
 

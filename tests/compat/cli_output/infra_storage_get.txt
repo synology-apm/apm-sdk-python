@@ -1,0 +1,122 @@
+=== table
+$ synology-apm-cli infra storage get my-container
+exit code: 0
+--- stdout
+Remote Storage: my-container
+──────────────────────────────────────
+ID:                       123e4567-e89b-12d3-a456-426614174030
+Type:                     Azure Blob Storage
+Endpoint:                 azurestorage01.blob.example.com:443
+Client-Side Encryption:   ✓ Enabled
+Status:                   ● Connected
+
+Storage Usage:
+  Used:      953.7 MB
+  Remaining: 8.4 GB
+
+=== json
+$ synology-apm-cli infra storage get my-container -o json
+exit code: 0
+--- stdout
+{
+  "storage_id": "123e4567-e89b-12d3-a456-426614174030",
+  "name": "my-container",
+  "storage_type": "azure_blob",
+  "device_model": "",
+  "endpoint": "azurestorage01.blob.example.com:443",
+  "status": "connected",
+  "used_bytes": 1000000000,
+  "remaining_bytes": 9000000000,
+  "encryption_enabled": true,
+  "vault_name": "my-container",
+  "account_name": "azurestorage01",
+  "client_id": "123e4567-e89b-12d3-a456-426614174031"
+}
+
+=== yaml
+$ synology-apm-cli infra storage get my-container -o yaml
+exit code: 0
+--- stdout
+storage_id: 123e4567-e89b-12d3-a456-426614174030
+name: my-container
+storage_type: azure_blob
+device_model: ''
+endpoint: azurestorage01.blob.example.com:443
+status: connected
+used_bytes: 1000000000
+remaining_bytes: 9000000000
+encryption_enabled: true
+vault_name: my-container
+account_name: azurestorage01
+client_id: 123e4567-e89b-12d3-a456-426614174031
+
+
+=== table: vault without usage
+$ synology-apm-cli infra storage get --id 'vault without usage'
+exit code: 0
+--- stdout
+Remote Storage: APV Vault
+──────────────────────────────────────
+ID:                       123e4567-e89b-12d3-a456-426614174032
+Type:                     ActiveProtect Vault (DP320)
+Endpoint:                 apv.example.com
+Client-Side Encryption:   ✗ Disabled
+Status:                   ✗ Authentication Failed
+
+Storage Usage:
+  Used:      -
+  Remaining: -
+
+=== json: vault without usage
+$ synology-apm-cli infra storage get --id 'vault without usage' -o json
+exit code: 0
+--- stdout
+{
+  "storage_id": "123e4567-e89b-12d3-a456-426614174032",
+  "name": "APV Vault",
+  "storage_type": "active_protect_vault",
+  "device_model": "DP320",
+  "endpoint": "apv.example.com",
+  "status": "auth_failed",
+  "used_bytes": null,
+  "remaining_bytes": null,
+  "encryption_enabled": false,
+  "vault_name": "my-bucket",
+  "account_name": "",
+  "client_id": ""
+}
+
+=== table: unknown remaining space
+$ synology-apm-cli infra storage get --id 'unknown remaining space'
+exit code: 0
+--- stdout
+Remote Storage: DSM-Storage
+──────────────────────────────────────
+ID:                       123e4567-e89b-12d3-a456-426614174033
+Type:                     S3 Compatible
+Endpoint:                 192.0.2.20:8444
+Client-Side Encryption:   ✗ Disabled
+Status:                   ● Connected
+
+Storage Usage:
+  Used:      953.7 MB
+  Remaining: -
+
+=== json: unknown remaining space
+$ synology-apm-cli infra storage get --id 'unknown remaining space' -o json
+exit code: 0
+--- stdout
+{
+  "storage_id": "123e4567-e89b-12d3-a456-426614174033",
+  "name": "DSM-Storage",
+  "storage_type": "s3_compatible",
+  "device_model": "DS720+",
+  "endpoint": "192.0.2.20:8444",
+  "status": "connected",
+  "used_bytes": 1000000000,
+  "remaining_bytes": null,
+  "encryption_enabled": false,
+  "vault_name": "MyVault",
+  "account_name": "",
+  "client_id": ""
+}

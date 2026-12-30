@@ -1,0 +1,62 @@
+=== $ apm_import_export.py import config.yaml --yes --on-conflict skip
+exit code 0
+=== stdout
+=== stderr
+Using auto-detected FS credentials: config.fs-credentials.csv
+Using auto-detected storage credentials: config.storage-credentials.csv
+  Warning: remote storage 'unknown-remote' (type='unknown', endpoint='https://s3.example.com:443', vault='my-bucket') has no matching row in storage-credentials file — skipping.
+Fetching index...
+Checking for existing plans...
+Checking existing M365 auto-backup rules...
+Checking existing GWS auto-backup rules...
+
+Name                                           Type                         Action
+---------------------------------------------  ---------------------------  ------
+Daily Backup                                   machine                      skip  
+On Demand                                      machine                      skip  
+M365 Daily Backup                              m365                         skip  
+GWS Hourly Backup                              gws                          skip  
+Compliance Retention                           retirement-plan              skip  
+Keep Forever                                   retirement-plan              skip  
+Tier Old Versions                              tiering-plan                 skip  
+10.0.0.10                                      file_server                  skip  
+APV Vault                                      remote_storage               skip  
+c2_object_storage-remote                       remote_storage               skip  
+amazon_s3-remote                               remote_storage               skip  
+amazon_s3_china-remote                         remote_storage               skip  
+wasabi-remote                                  remote_storage               skip  
+azure-remote                                   remote_storage               skip  
+azure-china-remote                             remote_storage               skip  
+tiering-remote                                 remote_storage               skip  
+123e4567-e89b-12d3-a456-426614174060:server-1  m365_user_rule               skip  
+123e4567-e89b-12d3-a456-426614174060           m365_collab_services         skip  
+gwsdemo.example.com:server-2                   gws_user_rule                skip  
+gwsdemo.example.com                            gws_shared_drive             skip  
+gwsdemo.example.com                            gws_protected_account_types  skip  
+
+0 to create, 0 to overwrite, 21 to skip, 0 errors.
+Nothing to do.
+=== reads
+backup_servers.list(limit=500, offset=0)
+gws.auto_backup_rules.list(domain='gwsdemo.example.com')
+gws.plans.list(limit=500, offset=0)
+m365.auto_backup_rules.list(tenant_id='123e4567-e89b-12d3-a456-426614174060')
+m365.plans.list(limit=500, offset=0)
+machine.plans.list(limit=500, offset=0)
+machine.workloads.list(workload_types=[MachineWorkloadType.FS], limit=500, offset=0)
+remote_storages.list()
+retirement_plans.get_by_name(name='Compliance Retention')
+retirement_plans.get_by_name(name='Keep Forever')
+tiering_plans.get_by_name(name='Tier Old Versions')
+=== writes
+=== config.storage-credentials.csv
+storage_type,endpoint,vault_name,access_key,secret_key,relink_encryption_key,tenant_id,client_id,secret
+active_protect_vault,apv.example.com:8444,my-vault,AK1,SK1,,,,
+amazon_s3,,my-bucket,AK2,SK2,,,,
+amazon_s3_china,,my-bucket,AK3,SK3,,,,
+azure_blob,,my-container,,,,123e4567-e89b-12d3-a456-426614174060,123e4567-e89b-12d3-a456-426614174062,azure-secret-01
+azure_blob_china,,my-container,,,,123e4567-e89b-12d3-a456-426614174060,123e4567-e89b-12d3-a456-426614174062,azure-secret-01
+c2_object_storage,,my-bucket,AK4,SK4,,,,
+s3_compatible,https://s3.example.com:443,my-bucket,AK5,SK5,OLDKEY,,,
+wasabi,,my-bucket,AK6,SK6,,,,
+=== backups

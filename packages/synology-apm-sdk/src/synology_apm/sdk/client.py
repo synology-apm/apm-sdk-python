@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from types import TracebackType
 
-from ._http import WebAPISession
+from ._transport import WebAPISession
 from .collections.activities import ActivityCollection
 from .collections.backup_servers import BackupServerCollection
 from .collections.gws import GWSCollection
@@ -109,6 +109,10 @@ class APMClient:
         Called automatically when using `async with`; no need to call manually.
         After login, verifies the host is the primary management server.
 
+        An expired session is re-authenticated automatically. Once the account's credentials are
+        refused during that, later calls that need to re-authenticate raise the same error
+        without another login attempt, until connect() is called again and succeeds.
+
         Raises:
             NotManagementServerError: Host is not an APM server, or is not the primary
                 management server.
@@ -119,7 +123,7 @@ class APMClient:
         """
         await self._session.connect()
         try:
-            my_server = await self._backup_servers._get_me()
+            my_server = await self._backup_servers._get_me()  # noqa: SLF001 -- internal to the SDK, on a public class
         except ResourceNotFoundError as exc:
             await self._session.disconnect()
             raise NotManagementServerError(
@@ -252,10 +256,10 @@ class APMClient:
 
     @property
     def plans(self) -> ProtectionPlanCollection:
-        """Access ProtectionPlanCollection for cross-category plan queries.
+        """Access ProtectionPlanCollection for the protection plans of every category.
 
-        For category-specific CRUD (create / update / delete / apply), use
-        APMClient.machine.plans or APMClient.m365.plans instead.
+        To work with one category only, or to update a plan, use APMClient.machine.plans,
+        APMClient.m365.plans or APMClient.gws.plans.
 
         apm.plans.list()             → list all plans
         apm.plans.list(category=...) → filter by WorkloadCategory
@@ -291,10 +295,6 @@ class APMClient:
 
     async def get_site_info(self) -> SiteInfo:
         """Fetch complete APM site information.
-
-        Makes concurrent calls to retrieve license info, cluster info, storage statistics,
-        and workload statistics; also scans all backup servers to locate the Primary and
-        Secondary Management Servers.
 
         Returns:
             SiteInfo object containing site_uuid, external_address, port,

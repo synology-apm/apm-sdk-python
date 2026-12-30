@@ -102,7 +102,7 @@ async def test_list_parses_backup_server_from_top_level() -> None:
 
     with patch.object(session, "get", new_callable=AsyncMock) as mock_get:
         mock_get.return_value = {"workloads": [SAMPLE_WORKLOAD], "total": 1}
-        workloads, total = await collection.list()
+        workloads, _total = await collection.list()
 
     loc = workloads[0].backup_server
     assert loc is not None
@@ -114,7 +114,6 @@ async def test_list_parses_backup_server_from_top_level() -> None:
 
 
 async def test_list_backup_server_none_when_missing() -> None:
-    """When backupServerInfo is absent, backup_server should be None."""
     from unittest.mock import AsyncMock, patch
 
     raw = {k: v for k, v in SAMPLE_WORKLOAD.items() if k != "backupServerInfo"}
@@ -123,7 +122,7 @@ async def test_list_backup_server_none_when_missing() -> None:
 
     with patch.object(session, "get", new_callable=AsyncMock) as mock_get:
         mock_get.return_value = {"workloads": [raw], "total": 1}
-        workloads, total = await collection.list()
+        workloads, _total = await collection.list()
 
     assert workloads[0].backup_server is None
 
@@ -137,7 +136,7 @@ async def test_list_backup_copy_destination_none_when_empty() -> None:
 
     with patch.object(session, "get", new_callable=AsyncMock) as mock_get:
         mock_get.return_value = {"workloads": [SAMPLE_WORKLOAD], "total": 1}
-        workloads, total = await collection.list()
+        workloads, _total = await collection.list()
 
     assert workloads[0].backup_copy_destination is None
 
@@ -162,7 +161,7 @@ async def test_list_backup_copy_destination_parsed_with_vault() -> None:
 
     with patch.object(session, "get", new_callable=AsyncMock) as mock_get:
         mock_get.return_value = {"workloads": [raw], "total": 1}
-        workloads, total = await collection.list()
+        workloads, _total = await collection.list()
 
     loc = workloads[0].backup_copy_destination
     assert loc is not None
@@ -173,7 +172,6 @@ async def test_list_backup_copy_destination_parsed_with_vault() -> None:
 
 
 async def test_list_backup_copy_destination_namespace_shared_falls_back_to_uid() -> None:
-    """When backupCopyServerInfo.namespace == 'shared', fall back to uid as namespace."""
     from unittest.mock import AsyncMock, patch
 
     raw = {
@@ -192,7 +190,7 @@ async def test_list_backup_copy_destination_namespace_shared_falls_back_to_uid()
 
     with patch.object(session, "get", new_callable=AsyncMock) as mock_get:
         mock_get.return_value = {"workloads": [raw], "total": 1}
-        workloads, total = await collection.list()
+        workloads, _total = await collection.list()
 
     loc = workloads[0].backup_copy_destination
     assert loc is not None
@@ -200,7 +198,6 @@ async def test_list_backup_copy_destination_namespace_shared_falls_back_to_uid()
 
 
 async def test_list_parses_backup_copy_data_bytes() -> None:
-    """copyDataUsage from the response should be parsed into backup_copy_data_bytes."""
     from unittest.mock import AsyncMock, patch
 
     raw = {**SAMPLE_WORKLOAD, "copyDataUsage": "209715200"}
@@ -259,7 +256,7 @@ async def test_vm_workload_agent_version_and_ip_are_none() -> None:
 
         m.get(LIST_ALL_URL, payload={"workloads": [SAMPLE_VM_WORKLOAD], "total": 1})
         collection = MachineWorkloadCollection(session)
-        result, total = await collection.list()
+        result, _total = await collection.list()
         await session.disconnect()
 
     from synology_apm.sdk.models.workload import MachineWorkload
@@ -333,7 +330,7 @@ async def test_vm_workload_parses_device_uuid_from_spec_and_inventory() -> None:
 
         m.get(LIST_ALL_URL, payload={"workloads": [SAMPLE_VM_WORKLOAD], "total": 1})
         collection = MachineWorkloadCollection(session)
-        result, total = await collection.list()
+        result, _total = await collection.list()
         await session.disconnect()
 
     from synology_apm.sdk.models.workload import MachineWorkload
@@ -345,7 +342,6 @@ async def test_vm_workload_parses_device_uuid_from_spec_and_inventory() -> None:
 
 
 async def test_fs_workload_has_no_device_uuid_agent_version_ip() -> None:
-    """FS workloads have device_uuid=None, agent_version=None, ip_address=None."""
     from unittest.mock import AsyncMock, patch
     fs_wl = {
         "id": "fs-id-001",
@@ -369,7 +365,6 @@ async def test_fs_workload_has_no_device_uuid_agent_version_ip() -> None:
 
 
 async def test_retired_workload_has_retired_status() -> None:
-    """Retired workload status should be WorkloadStatus.RETIRED."""
     from unittest.mock import AsyncMock, patch
 
     from synology_apm.sdk import WorkloadStatus
@@ -407,7 +402,7 @@ async def test_pc_running_reads_backup_progress_from_cache() -> None:
         await session.connect()
         m.get(LIST_URL, payload={"workloads": [running_workload], "total": 1})
         collection = MachineWorkloadCollection(session)
-        workloads, total = await collection.list()
+        workloads, _total = await collection.list()
         await session.disconnect()
 
     from synology_apm.sdk.enums import WorkloadStatus
@@ -436,7 +431,7 @@ async def test_fs_running_reads_items_backed_up_from_cache() -> None:
         await session.connect()
         m.get(LIST_URL, payload={"workloads": [running_fs], "total": 1})
         collection = MachineWorkloadCollection(session)
-        workloads, total = await collection.list()
+        workloads, _total = await collection.list()
         await session.disconnect()
 
     from synology_apm.sdk.enums import WorkloadStatus
@@ -464,7 +459,7 @@ async def test_fs_running_zero_count_preserved_as_zero() -> None:
         await session.connect()
         m.get(LIST_URL, payload={"workloads": [running_fs], "total": 1})
         collection = MachineWorkloadCollection(session)
-        workloads, total = await collection.list()
+        workloads, _total = await collection.list()
         await session.disconnect()
 
     from synology_apm.sdk.enums import WorkloadStatus
@@ -517,7 +512,7 @@ async def test_pc_running_with_no_cache_field_defaults_to_zero_progress() -> Non
         await session.connect()
         m.get(LIST_URL, payload={"workloads": [running_no_cache], "total": 1})
         collection = MachineWorkloadCollection(session)
-        workloads, total = await collection.list()
+        workloads, _total = await collection.list()
         await session.disconnect()
 
     from synology_apm.sdk.enums import WorkloadStatus
@@ -728,7 +723,6 @@ async def test_get_verification_video_url_sends_correct_body_and_header() -> Non
 
 
 async def test_get_verification_video_url_returns_url_from_response() -> None:
-    """get_verification_video_url() returns the url field from the API response."""
     from datetime import datetime
     from unittest.mock import AsyncMock, patch
 
@@ -780,7 +774,6 @@ async def test_add_file_server_selectors_with_exclusions_build_session_list() ->
 
 
 async def test_add_file_server_multiple_selectors_build_session_list() -> None:
-    """add_file_server() with multiple selectors builds multiple session entries."""
     session = make_session()
     req = FileServerAddRequest(
         namespace=NAMESPACE,
@@ -817,14 +810,12 @@ def _machine_collection(session: Any) -> MachineCollection:
 
 
 def test_machine_collection_workloads_returns_workload_collection() -> None:
-    """MachineCollection.workloads should return a MachineWorkloadCollection."""
     session = make_session()
     collection = _machine_collection(session)
     assert isinstance(collection.workloads, MachineWorkloadCollection)
 
 
 def test_machine_collection_plans_returns_plan_collection() -> None:
-    """MachineCollection.plans should return a MachinePlanCollection."""
     from synology_apm.sdk.collections.protection_plans import MachinePlanCollection
     session = make_session()
     collection = _machine_collection(session)

@@ -194,10 +194,37 @@ async def test_get_by_name_does_not_match_hypervisor_id() -> None:
     assert_resource_error(exc_info, resource_type="Hypervisor", resource_id=HV_ID)
 
 
+def _cloud_inventory(uid: str, hostname: str) -> dict[str, Any]:
+    spec = {**SAMPLE_HYPERVISOR_RAW["spec"], "hostType": "AWS", "hostName": hostname, "hostAddr": ""}
+    return {**SAMPLE_HYPERVISOR_RAW, "id": uid, "spec": spec}
+
+
+async def test_get_by_name_empty_name_does_not_match_a_missing_address() -> None:
+    """get_by_name("") does not match a cloud inventory, which has a hostname but no address."""
+    async with connected_session() as (session, m):
+        m.get(LIST_URL, payload={"inventories": [_cloud_inventory("hv-1", "aws-account-01")]})
+        with pytest.raises(ResourceNotFoundError) as exc_info:
+            await HypervisorCollection(session).get_by_name("")
+        await session.disconnect()
+
+    assert_resource_error(exc_info, resource_type="Hypervisor", resource_id="")
+
+
+async def test_get_by_name_empty_name_matches_an_empty_hostname() -> None:
+    inventories = [_cloud_inventory("hv-1", "aws-account-01"), _cloud_inventory("hv-2", "")]
+    async with connected_session() as (session, m):
+        m.get(LIST_URL, payload={"inventories": inventories})
+        h = await HypervisorCollection(session).get_by_name("")
+        await session.disconnect()
+
+    assert h.hypervisor_id == "hv-2"
+    assert h.hostname == ""
+
+
 # ── host_type mapping ──────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("api_val,expected", [
+@pytest.mark.parametrize(("api_val", "expected"), [
     ("ESXi",            HypervisorType.VSPHERE_ESXI),
     ("vCenter",         HypervisorType.VSPHERE_VCENTER),
     ("HyperV",          HypervisorType.HYPERV_STANDALONE),

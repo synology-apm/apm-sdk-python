@@ -1,173 +1,159 @@
-"""M365 workload tools: shared workload tools + exports + auto-backup rules + tenants."""
+"""M365 tools: SaaS application and tenant lookup, mailbox exports, auto-backup rules, collaboration settings."""
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Annotated, Any, cast
+import asyncio
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Annotated, Any
 
 from fastmcp import Context
+from pydantic import Field
 
-from synology_apm.mcp._enums import M365WorkloadTypeLiteral
-from synology_apm.mcp._errors import run_tool
+from synology_apm.mcp._errors import InvalidArgumentError
 from synology_apm.mcp._helpers import (
-    JSON_LIST_VALIDATOR,
     LIST_RESULT_SUFFIX,
+    LimitParam,
+    OffsetParam,
     ToolResult,
-    auto_backup_rule_delete_desc,
-    auto_backup_rule_update_desc,
-    get_tool,
+    get_result,
     list_result,
-    list_tool,
     resolve_export_activity,
+    unknown_owner_named,
+)
+from synology_apm.mcp._models import (
+    M365AutoBackupRuleChanges,
+    M365AutoBackupRuleInput,
+    M365CollabSettingsChanges,
+    M365CollabSettingsInput,
+    M365WorkloadKey,
 )
 from synology_apm.mcp._registrar import ToolRegistrar
-from synology_apm.mcp._security import destructive_tool, run_audited_tool
-from synology_apm.mcp.tools._workload import register_workload_tools
-from synology_apm.mcp.tools._workload_logic import WorkloadCategory, resolve_workload
-from synology_apm.sdk import APMClient, M365AutoBackupRule, M365CollabServiceSetting, M365Workload, M365WorkloadType
-
-_M365_CATEGORY = WorkloadCategory(
-    needs_saas_scope=True, name_prefix="m365", collection_fn=lambda apm: apm.m365.workloads,
-    serializer=lambda wl: wl.to_dict(), workload_type_enum=M365WorkloadType,
+from synology_apm.mcp._requests import (
+    check_fixed,
+    check_self_id,
+    given_fields,
+    m365_collab_settings,
+    rule_arguments,
+    rule_changes,
+    updated_input,
+)
+from synology_apm.mcp._security import DESTRUCTIVE_PREVIEW_SUFFIX, audit_params, destructive_tool, run_audited_tool
+from synology_apm.mcp._workloads import fetch_m365_workload
+from synology_apm.sdk import (
+    APMClient,
+    ExchangeExportCollection,
+    GroupExportCollection,
+    InvalidOperationError,
+    M365AutoBackupRule,
+    M365ExportActivity,
+    M365ExportStartResult,
+    M365ExportStatus,
+    ResourceNotFoundError,
 )
 
+_EXPORT_STATUSES = ", ".join(status.value for status in M365ExportStatus)
+_RuleUid = Annotated[str, Field(description="The uid of a rule in list_m365_auto_backup_rules.")]
 
-async def _get_m365_workload(
-    apm: APMClient, *, workload_id: str, namespace: str, tenant_id: str, workload_type: M365WorkloadTypeLiteral,
-) -> M365Workload:
-    """Resolve an M365 workload for export tools, reusing the same lookup logic
-    register_workload_tools() uses for the shared workload tools."""
-    workload = await resolve_workload(_M365_CATEGORY, apm, workload_id=workload_id, namespace=namespace, saas_id=tenant_id, workload_type=workload_type)
-    return cast(M365Workload, workload)
+
+def _export_collection(apm: APMClient, key: M365WorkloadKey) -> ExchangeExportCollection | GroupExportCollection:
+    """The export operations of the workload's mailbox, or raise InvalidArgumentError if it has none."""
+    if key.workload_type == "exchange":
+        return apm.m365.exchange_export
+    if key.workload_type == "group":
+        return apm.m365.group_export
+    raise InvalidArgumentError(
+        "workload.workload_type",
+        f"Mailbox export applies to exchange and group workloads, not {key.workload_type}.",
+    )
+
+
+_FINISHED = {
+    M365ExportStatus.READY_TO_DOWNLOAD, M365ExportStatus.DOWNLOADED, M365ExportStatus.CANCELED,
+    M365ExportStatus.EXPIRED, M365ExportStatus.FAILED, M365ExportStatus.WARNING,
+}
+
+
+def _require_ongoing(activity: M365ExportActivity) -> None:
+    """Raise InvalidOperationError if the export has finished, so there is nothing to cancel."""
+    if activity.status in _FINISHED:
+        raise InvalidOperationError(
+            f"The export has already finished with status {activity.status.value}, so it cannot be canceled.",
+            resource_type="M365ExportActivity",
+            resource_id=activity.activity_id,
+        )
+
+
+_WITHOUT_FILE = {M365ExportStatus.CANCELED, M365ExportStatus.FAILED, M365ExportStatus.EXPIRED}
+
+
+def _require_file(activity: M365ExportActivity) -> None:
+    """Raise InvalidOperationError if the export has ended without a file, or its file is gone."""
+    if activity.status in _WITHOUT_FILE:
+        raise InvalidOperationError(
+            f"The export ended with status {activity.status.value}, so it has no file to download.",
+            resource_type="M365ExportActivity",
+            resource_id=activity.activity_id,
+        )
+
+
+_LOOKUP_INTERVAL_SECONDS = 3
+_LOOKUP_WINDOW_SECONDS = 45
+
+_sleep = asyncio.sleep
+"""The wait between two lookups of a started export; tests replace it."""
+
+
+async def _started_activity_id(
+    exports: ExchangeExportCollection | GroupExportCollection, started: M365ExportStartResult
+) -> str | None:
+    """The id of the activity a start created, or None if it cannot be found.
+
+    An export that is still being prepared is listed with a delay, so it is looked up until it is
+    listed or the window has passed.
+    """
+    waits = 0 if started.ready_to_download else _LOOKUP_WINDOW_SECONDS // _LOOKUP_INTERVAL_SECONDS
+    try:
+        async with asyncio.timeout(_LOOKUP_WINDOW_SECONDS):
+            activity = await exports.get_activity_by_result(started)
+            while activity is None and waits:
+                waits -= 1
+                await _sleep(_LOOKUP_INTERVAL_SECONDS)
+                activity = await exports.get_activity_by_result(started)
+    except Exception:  # noqa: BLE001 -- the export runs: a failed lookup must not report its start as failed
+        return None
+    return activity.activity_id if activity is not None else None
+
+
+@contextmanager
+def _empty_mailbox_refused(version_id: str, archive_mailbox: bool) -> Iterator[None]:
+    """Report a version without mailbox folders as one that cannot be exported, not as something missing."""
+    try:
+        yield
+    except ResourceNotFoundError as exc:
+        if exc.resource_type != "MailboxFolder":
+            raise
+        raise InvalidOperationError(
+            f"The backup version {version_id!r} holds no archive mailbox folders: the mailbox has no archive, or the "
+            "archive is empty."
+            if archive_mailbox else
+            f"The backup version {version_id!r} holds no mailbox folders, so there is nothing to export.",
+            resource_type="WorkloadVersion",
+            resource_id=version_id,
+        ) from exc
 
 
 async def _find_rule(apm: APMClient, tenant_id: str, rule_uid: str) -> M365AutoBackupRule:
-    """Resolve an M365 auto-backup rule by uid within a tenant, or raise ValueError."""
+    """Resolve an M365 auto-backup rule by uid within a tenant, or raise ResourceNotFoundError."""
     result = await apm.m365.auto_backup_rules.list(tenant_id)
     rule = next((r for r in result.rules if r.uid == rule_uid), None)
     if rule is None:
-        raise ValueError(f"Auto-backup rule {rule_uid!r} not found for tenant.")
+        raise ResourceNotFoundError(
+            f"Auto-backup rule {rule_uid!r} not found.", resource_type="M365AutoBackupRule", resource_id=rule_uid,
+        )
     return rule
 
 
-def _collab_setting(plan_id: str | None, namespace: str | None) -> M365CollabServiceSetting | None:
-    """Build a collaboration-service setting, or None to leave it disabled.
-
-    Both plan_id and namespace must be given together (a service is fully
-    configured or fully unset); passing only one is a validation error.
-    """
-    if plan_id and namespace:
-        return M365CollabServiceSetting(plan_id=plan_id, namespace=namespace)
-    if plan_id or namespace:
-        raise ValueError(
-            "Both plan_id and namespace must be provided together to set a "
-            "collaboration service (or leave both unset to disable it)."
-        )
-    return None
-
-
-def _register_export_tools(
-    registrar: ToolRegistrar,
-    *,
-    name_prefix: str,
-    collection_fn: Callable[[APMClient], Any],
-    default_workload_type: M365WorkloadTypeLiteral,
-    label: str,
-    required_mode: str = "operator",
-) -> None:
-    """Register list/cancel/get_download_url export tools, shared by Exchange and
-    Group exports since those three are fully parameter-identical apart from
-    which SDK collection is used and the default workload_type.
-
-    start_{name_prefix}_export is deliberately NOT included here: start_exchange_export
-    takes an extra archive_mailbox parameter that start_group_export does not, so
-    the two stay as their own distinct tool bodies in register() below rather
-    than being forced into this factory.
-    """
-
-    async def _list(
-        ctx: Context,
-        *,
-        workload_id: str,
-        namespace: str,
-        tenant_id: str,
-        workload_type: M365WorkloadTypeLiteral = default_workload_type,
-        limit: int = 100,
-        offset: int = 0,
-    ) -> ToolResult:
-        apm: APMClient = ctx.lifespan_context["apm"]
-
-        async def _do() -> dict[str, Any]:
-            workload = await _get_m365_workload(apm, workload_id=workload_id, namespace=namespace, tenant_id=tenant_id, workload_type=workload_type)
-            return await list_result(
-                collection_fn(apm).list(workload, limit=limit, offset=offset),
-                lambda x: x.to_dict(),
-                offset=offset,
-            )
-
-        return await run_tool(_do())
-
-    registrar.tool(
-        required_mode, name=f"list_{name_prefix}_exports",
-        description=f"List {label} export activities for an M365 workload. {LIST_RESULT_SUFFIX}",
-    )(_list)
-
-    async def _cancel(
-        ctx: Context,
-        activity_id: str,
-        *,
-        workload_id: str,
-        namespace: str,
-        tenant_id: str,
-        workload_type: M365WorkloadTypeLiteral = default_workload_type,
-    ) -> ToolResult:
-        apm: APMClient = ctx.lifespan_context["apm"]
-
-        async def _do() -> dict[str, Any]:
-            workload = await _get_m365_workload(apm, workload_id=workload_id, namespace=namespace, tenant_id=tenant_id, workload_type=workload_type)
-            activity = await resolve_export_activity(collection_fn(apm), workload, activity_id)
-            await collection_fn(apm).cancel(activity)
-            return {"ok": True, "activity_id": activity_id}
-
-        return await run_audited_tool(
-            _do(),
-            action=f"cancel_{name_prefix}_export",
-            params={"activity_id": activity_id, "workload_id": workload_id},
-        )
-
-    registrar.tool(
-        required_mode, name=f"cancel_{name_prefix}_export",
-        description=f"Cancel an in-progress {label} export.",
-    )(_cancel)
-
-    async def _get_url(
-        ctx: Context,
-        activity_id: str,
-        *,
-        workload_id: str,
-        namespace: str,
-        tenant_id: str,
-        workload_type: M365WorkloadTypeLiteral = default_workload_type,
-    ) -> ToolResult:
-        apm: APMClient = ctx.lifespan_context["apm"]
-
-        async def _do() -> dict[str, Any]:
-            workload = await _get_m365_workload(apm, workload_id=workload_id, namespace=namespace, tenant_id=tenant_id, workload_type=workload_type)
-            activity = await resolve_export_activity(collection_fn(apm), workload, activity_id)
-            url = await collection_fn(apm).get_download_url_by_activity(activity)
-            return {"url": url, "activity_id": activity_id}
-
-        return await run_tool(_do())
-
-    registrar.tool(
-        required_mode, name=f"get_{name_prefix}_export_download_url",
-        description=(
-            f"Get the time-limited download URL for a completed {label} export. Raises if the export is still "
-            f"being prepared; check list_{name_prefix}_exports for status first."
-        ),
-    )(_get_url)
-
-
-def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
+def register(registrar: ToolRegistrar) -> None:
     # ── SaaS application lookup tools ─────────────────────────────────────────
 
     @registrar.tool(description=(
@@ -175,27 +161,17 @@ def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
         f"listed first. Filter by keyword (name, partial match). {LIST_RESULT_SUFFIX}"
     ))
     async def list_saas_applications(
-        ctx: Context, keyword: str | None = None, limit: int = 100, offset: int = 0
+        ctx: Context, keyword: str | None = None, limit: LimitParam = 100, offset: OffsetParam = 0
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
-        return await list_tool(
+        return await list_result(
             apm.saas.list(keyword=keyword, limit=limit, offset=offset), lambda x: x.to_dict(), offset=offset
         )
 
     @registrar.tool(description="Get M365 tenant details by tenant_id (see list_saas_applications for valid IDs). protected_data_bytes in the response is always 0; use list_saas_applications for actual usage.")
     async def get_m365_tenant(ctx: Context, tenant_id: str) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
-        return await get_tool(apm.saas.get_m365_tenant(tenant_id), lambda x: x.to_dict())
-
-    # ── Shared workload tools (list, get, backup, cancel, versions, lock, retire, delete) ─
-
-    register_workload_tools(
-        registrar,
-        name_prefix="m365",
-        variant="m365",
-        collection_fn=lambda apm: apm.m365.workloads,
-        serializer=lambda wl: wl.to_dict(),
-    )
+        return await get_result(apm.saas.get_m365_tenant(tenant_id), lambda x: x.to_dict())
 
     # ── Auto backup rules ─────────────────────────────────────────────────────
 
@@ -206,29 +182,40 @@ def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
         tenant_id: str,
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
-        return await get_tool(apm.m365.auto_backup_rules.list(tenant_id), lambda x: x.to_dict())
+        return await get_result(apm.m365.auto_backup_rules.list(tenant_id), lambda x: x.to_dict())
 
-    # ── Export tools ──────────────────────────────────────────────────────────
+    # ── Mailbox export ────────────────────────────────────────────────────────
 
-    _register_export_tools(
-        registrar, name_prefix="exchange", collection_fn=lambda apm: apm.m365.exchange_export,
-        default_workload_type="exchange", label="Exchange mailbox",
-    )
+    @registrar.tool(description=(
+        "List the mailbox export activities of an exchange or group workload. status is one of "
+        f"{_EXPORT_STATUSES}; downloaded means that the export finished and its file can be fetched until it "
+        f"expires, not that someone fetched it. {LIST_RESULT_SUFFIX}"
+    ))
+    async def list_m365_exports(
+        ctx: Context, workload: M365WorkloadKey, limit: LimitParam = 100, offset: OffsetParam = 0,
+    ) -> ToolResult:
+        apm: APMClient = ctx.lifespan_context["apm"]
+        exports = _export_collection(apm, workload)
+        current = await fetch_m365_workload(apm, workload)
+        return await list_result(
+            exports.list(current, limit=limit, offset=offset), lambda x: x.to_dict(), offset=offset,
+        )
 
     @registrar.tool("operator", description=(
-        "Start an Exchange mailbox export for a specific backup version; archive_mailbox=True exports "
-        "the archive mailbox instead of the primary one. location_id selects a backup destination when "
-        "the workload has more than one. If not immediately ready to download, poll list_exchange_exports "
-        "until the export completes, then call get_exchange_export_download_url."
+        "Start a mailbox export of an exchange or group workload for a specific backup version; "
+        "archive_mailbox=true exports the archive mailbox instead of the primary one (exchange only). "
+        "location_id selects a backup destination when the workload has more than one. Returns activity_id, "
+        "which addresses the export in get_m365_export_download_url and cancel_m365_export. If "
+        "ready_to_download is false, poll list_m365_exports until the status of that activity is no longer "
+        "preparing before getting the URL. activity_id is null if the activity was not found: do not "
+        "start the export again. In list_m365_exports its activity is the one whose started_at is "
+        "not earlier than this call and whose is_archive_mail and version_timestamp match; if none is listed "
+        "yet, list again after some seconds."
     ))
-    async def start_exchange_export(
+    async def start_m365_export(
         ctx: Context,
+        workload: M365WorkloadKey,
         version_id: str,
-        *,
-        workload_id: str,
-        namespace: str,
-        tenant_id: str,
-        workload_type: M365WorkloadTypeLiteral = "exchange",
         archive_mailbox: bool = False,
         export_name: str | None = None,
         location_id: str | None = None,
@@ -236,165 +223,161 @@ def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
         apm: APMClient = ctx.lifespan_context["apm"]
 
         async def _start() -> dict[str, Any]:
-            workload = await _get_m365_workload(apm, workload_id=workload_id, namespace=namespace, tenant_id=tenant_id, workload_type=workload_type)
-            version = await apm.m365.workloads.get_version(workload, version_id)
-            result = await apm.m365.exchange_export.start(
-                workload, version,
-                archive_mailbox=archive_mailbox,
-                export_name=export_name,
-                location_id=location_id,
-            )
-            return result.to_dict()
+            exports = _export_collection(apm, workload)
+            is_group = workload.workload_type == "group"
+            if archive_mailbox and is_group:
+                raise InvalidArgumentError(
+                    "archive_mailbox",
+                    "archive_mailbox applies to exchange workloads only: a group mailbox has no archive.",
+                )
+            current = await fetch_m365_workload(apm, workload)
+            version = await apm.m365.workloads.get_version(current, version_id)
+            with _empty_mailbox_refused(version_id, archive_mailbox):
+                if is_group:
+                    result = await apm.m365.group_export.start(
+                        current, version, export_name=export_name, location_id=location_id,
+                    )
+                else:
+                    result = await apm.m365.exchange_export.start(
+                        current, version,
+                        archive_mailbox=archive_mailbox, export_name=export_name, location_id=location_id,
+                    )
+            return {**result.to_dict(), "activity_id": await _started_activity_id(exports, result)}
 
         return await run_audited_tool(
             _start(),
-            action="start_exchange_export",
-            params={"workload_id": workload_id, "version_id": version_id},
+            action="start_m365_export",
+            params=audit_params(
+                workload=workload, version_id=version_id, location_id=location_id, export_name=export_name,
+            ),
         )
 
-    _register_export_tools(
-        registrar, name_prefix="group", collection_fn=lambda apm: apm.m365.group_export,
-        default_workload_type="group", label="group/team mailbox",
-    )
+    @registrar.tool("operator", description=(
+        "Cancel a mailbox export of an exchange or group workload by activity_id. Fails if it has already "
+        "finished: only an export with status preparing can be canceled."
+    ))
+    async def cancel_m365_export(ctx: Context, workload: M365WorkloadKey, activity_id: str) -> ToolResult:
+        apm: APMClient = ctx.lifespan_context["apm"]
+
+        async def _cancel() -> dict[str, Any]:
+            exports = _export_collection(apm, workload)
+            current = await fetch_m365_workload(apm, workload)
+            activity = await resolve_export_activity(exports, current, activity_id)
+            _require_ongoing(activity)
+            await exports.cancel(activity)
+            return {"ok": True, "activity_id": activity_id}
+
+        return await run_audited_tool(
+            _cancel(),
+            action="cancel_m365_export",
+            params=audit_params(workload=workload, activity_id=activity_id),
+        )
 
     @registrar.tool("operator", description=(
-        "Start a group/team mailbox export for a specific backup version. location_id selects a backup "
-        "destination when the workload has more than one. If not immediately ready to download, poll "
-        "list_group_exports until the export completes, then call get_group_export_download_url."
+        "Get the time-limited download URL for a completed mailbox export of an exchange or group "
+        "workload. Fails if its status in list_m365_exports is preparing, canceled, failed or expired."
     ))
-    async def start_group_export(
-        ctx: Context,
-        version_id: str,
-        *,
-        workload_id: str,
-        namespace: str,
-        tenant_id: str,
-        workload_type: M365WorkloadTypeLiteral = "group",
-        export_name: str | None = None,
-        location_id: str | None = None,
+    async def get_m365_export_download_url(
+        ctx: Context, workload: M365WorkloadKey, activity_id: str,
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
 
-        async def _start() -> dict[str, Any]:
-            workload = await _get_m365_workload(apm, workload_id=workload_id, namespace=namespace, tenant_id=tenant_id, workload_type=workload_type)
-            version = await apm.m365.workloads.get_version(workload, version_id)
-            result = await apm.m365.group_export.start(workload, version, export_name=export_name, location_id=location_id)
-            return result.to_dict()
+        async def _get() -> dict[str, Any]:
+            exports = _export_collection(apm, workload)
+            current = await fetch_m365_workload(apm, workload)
+            activity = await resolve_export_activity(exports, current, activity_id)
+            _require_file(activity)
+            return {"url": await exports.get_download_url_by_activity(activity), "activity_id": activity_id}
 
         return await run_audited_tool(
-            _start(),
-            action="start_group_export",
-            params={"workload_id": workload_id, "version_id": version_id},
+            _get(),
+            action="get_m365_export_download_url",
+            params=audit_params(workload=workload, activity_id=activity_id),
         )
 
     # ── Admin M365 tools ──────────────────────────────────────────────────────
 
-    @registrar.tool("admin", description="Create a new M365 User Services auto-backup rule for a tenant. Optionally specify group IDs for Exchange, OneDrive, and Teams Chat auto-backup.")
-    async def create_m365_auto_backup_rule(
-        ctx: Context,
-        namespace: str,
-        plan_id: str,
-        *,
-        tenant_id: str,
-        exchange_group_ids: Annotated[list[str], JSON_LIST_VALIDATOR] | None = None,
-        onedrive_group_ids: Annotated[list[str], JSON_LIST_VALIDATOR] | None = None,
-        chat_group_ids: Annotated[list[str], JSON_LIST_VALIDATOR] | None = None,
-    ) -> ToolResult:
+    @registrar.tool("admin", description=(
+        "Create an M365 auto-backup rule for a tenant. rule has the shape of a rule in "
+        "list_m365_auto_backup_rules; namespace and plan_id are required. The call returns no rule id: find the "
+        "new rule's uid with list_m365_auto_backup_rules."
+    ))
+    async def create_m365_auto_backup_rule(ctx: Context, tenant_id: str, rule: M365AutoBackupRuleInput) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
 
         async def _create() -> dict[str, Any]:
-            await apm.m365.auto_backup_rules.create(
-                tenant_id=tenant_id,
-                namespace=namespace,
-                plan_id=plan_id,
-                exchange_group_ids=exchange_group_ids,
-                onedrive_group_ids=onedrive_group_ids,
-                chat_group_ids=chat_group_ids,
-            )
-            return {"ok": True, "tenant_id": tenant_id, "plan_id": plan_id}
+            check_self_id("rule", rule.model_dump(), "tenant_id", tenant_id)
+            await apm.m365.auto_backup_rules.create(tenant_id, **rule_arguments(rule))
+            return {"ok": True, "tenant_id": tenant_id, "plan_id": rule.plan_id}
 
         return await run_audited_tool(
-            _create(),
-            action="create_m365_auto_backup_rule",
-            params={"tenant_id": tenant_id, "plan_id": plan_id},
+            _create(), "create_m365_auto_backup_rule", audit_params(tenant_id=tenant_id, rule=rule),
         )
 
-    @registrar.tool("admin", description=auto_backup_rule_update_desc("m365"))
+    @registrar.tool("admin", idempotent=True, description=(
+        "Update an M365 auto-backup rule; find its uid with list_m365_auto_backup_rules. rule holds only what "
+        "changes: an omitted field keeps its current value, a given group-id list replaces the current one "
+        "([] clears it)."
+    ))
     async def update_m365_auto_backup_rule(
-        ctx: Context,
-        rule_uid: str,
-        plan_id: str | None = None,
-        exchange_group_ids: Annotated[list[str], JSON_LIST_VALIDATOR] | None = None,
-        onedrive_group_ids: Annotated[list[str], JSON_LIST_VALIDATOR] | None = None,
-        chat_group_ids: Annotated[list[str], JSON_LIST_VALIDATOR] | None = None,
-        *,
-        tenant_id: str,
+        ctx: Context, tenant_id: str, rule_uid: _RuleUid, rule: M365AutoBackupRuleChanges
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
 
         async def _update() -> dict[str, Any]:
-            rule = await _find_rule(apm, tenant_id, rule_uid)
-            await apm.m365.auto_backup_rules.update(
-                rule,
-                plan_id=plan_id,
-                exchange_group_ids=exchange_group_ids,
-                onedrive_group_ids=onedrive_group_ids,
-                chat_group_ids=chat_group_ids,
-            )
+            given = given_fields("rule", rule)
+            current = await _find_rule(apm, tenant_id, rule_uid)
+            check_self_id("rule", given, "uid", rule_uid)
+            check_self_id("rule", given, "tenant_id", tenant_id)
+            check_fixed("rule", "rule", M365AutoBackupRuleInput, given, current.to_dict())
+            await apm.m365.auto_backup_rules.update(current, **rule_changes(M365AutoBackupRuleInput, given))
             return {"ok": True, "uid": rule_uid}
 
         return await run_audited_tool(
-            _update(),
-            action="update_m365_auto_backup_rule",
-            params={"rule_uid": rule_uid},
+            _update(), "update_m365_auto_backup_rule", audit_params(tenant_id=tenant_id, rule_uid=rule_uid, rule=rule),
         )
 
-    @registrar.tool("admin", description=(
-        "Replace all four M365 collaboration service settings (Microsoft 365 Groups, SharePoint "
-        "Personal Sites, SharePoint Sites, Teams) for a tenant. Omitted services are disabled, not "
-        "preserved — pass current values from list_m365_auto_backup_rules to keep them unchanged. "
-        "Each service requires both its plan_id and namespace together, or neither."
+    @registrar.tool("admin", idempotent=True, description=(
+        "Update the collaboration service settings of a tenant. collab_settings has the shape "
+        "list_m365_auto_backup_rules returns and holds only what changes: an omitted service, and an omitted "
+        "field of a given service, keeps its current value. A service is on when it has plan_id and namespace; "
+        'plan_id "" turns it off.'
     ))
     async def update_m365_collab_settings(
-        ctx: Context,
-        *,
-        tenant_id: str,
-        group_exchange_plan_id: str | None = None,
-        group_exchange_namespace: str | None = None,
-        mysite_plan_id: str | None = None,
-        mysite_namespace: str | None = None,
-        sharepoint_plan_id: str | None = None,
-        sharepoint_namespace: str | None = None,
-        teams_plan_id: str | None = None,
-        teams_namespace: str | None = None,
+        ctx: Context, tenant_id: str, collab_settings: M365CollabSettingsChanges
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
 
         async def _update() -> dict[str, Any]:
-            await apm.m365.auto_backup_rules.update_collab_settings(
-                tenant_id=tenant_id,
-                group_exchange=_collab_setting(group_exchange_plan_id, group_exchange_namespace),
-                mysite=_collab_setting(mysite_plan_id, mysite_namespace),
-                sharepoint=_collab_setting(sharepoint_plan_id, sharepoint_namespace),
-                teams=_collab_setting(teams_plan_id, teams_namespace),
-            )
+            given = given_fields("collab_settings", collab_settings)
+            async with unknown_owner_named(lambda: apm.saas.get_m365_tenant(tenant_id)):
+                current = (await apm.m365.auto_backup_rules.list(tenant_id)).to_dict()["collab_settings"]
+                updated = updated_input("collab_settings", current, given, M365CollabSettingsInput)
+                settings = m365_collab_settings(updated, given, current)
+                await apm.m365.auto_backup_rules.update_collab_settings(tenant_id, **settings)
             return {"ok": True, "tenant_id": tenant_id}
 
         return await run_audited_tool(
-            _update(),
-            action="update_m365_collab_settings",
-            params={"tenant_id": tenant_id},
+            _update(), "update_m365_collab_settings",
+            audit_params(tenant_id=tenant_id, collab_settings=collab_settings),
         )
 
-    @registrar.tool("admin", description=auto_backup_rule_delete_desc("an", "m365"))
+    @registrar.tool("admin", destructive=True, description=(
+        "Delete an M365 auto-backup rule; find its uid via list_m365_auto_backup_rules. "
+        f"{DESTRUCTIVE_PREVIEW_SUFFIX}"
+    ))
     async def delete_m365_auto_backup_rule(
         ctx: Context,
-        rule_uid: str,
+        rule_uid: _RuleUid,
         *,
         tenant_id: str,
         confirm: bool = False,
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
+
+        async def _delete(rule: M365AutoBackupRule) -> dict[str, Any]:
+            await apm.m365.auto_backup_rules.delete(rule)
+            return {"ok": True, "tenant_id": tenant_id, "rule_uid": rule_uid}
 
         return await destructive_tool(
             confirm=confirm,
@@ -402,6 +385,6 @@ def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
             warning="This permanently removes the auto-backup rule. Pass confirm=true to proceed.",
             resolve_coro=_find_rule(apm, tenant_id, rule_uid),
             preview_target_fn=lambda r: {"uid": r.uid, "tenant_id": r.tenant_id, "plan_id": r.plan_id},
-            execute_fn=lambda r: apm.m365.auto_backup_rules.delete(r),
-            params={"rule_uid": rule_uid, "confirm": confirm},
+            execute_fn=_delete,
+            params=audit_params(tenant_id=tenant_id, rule_uid=rule_uid, confirm=confirm),
         )

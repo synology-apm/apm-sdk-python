@@ -3,9 +3,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from .._http import WebAPISession
+from .._codec import EnumCodec
+from .._transport import WebAPISession
 from ..enums import M365WorkloadType, WorkloadCategory, WorkloadStatus
-from ..exceptions import ResourceNotFoundError
+from ..models.list_result import ListResult
 from ..models.protection_plan import ProtectionPlan
 from ..models.retirement_plan import RetirementPlan
 from ..models.workload import (
@@ -15,66 +16,37 @@ from ..models.workload import (
     M365UserInfo,
     M365Workload,
 )
-from ._shared import (
-    _SAAS_STATUS_TO_API_BACKUP_STATUS,
-    ListResult,
-    _build_location_info,
-    _build_workload_plan_ref,
-    _check_active_for_write,
-    _check_change_plan_preconditions,
-    _check_not_retired,
-    _not_found_as,
-    _paginate,
-    _parse_ts_optional,
-    _plan_type_filter,
-    _raise_first_batch_error,
-    _resolve_namespaces_to_server_ids,
-    _resolve_saas_workload_status,
-    _VersionMixin,
+from ._locations import _build_location_info
+from ._saas_workloads import (
+    _parse_saas_spec,
+    _parse_saas_workload_fields,
+    _SaasCategory,
+    _SaasWorkloads,
 )
+from ._versions import _VersionMixin
 from .m365_auto_backup_rule import M365AutoBackupRuleCollection
 from .m365_mail_export import ExchangeExportCollection, GroupExportCollection
 from .protection_plans import M365PlanCollection
 
-_TYPE_TO_API_TYPE: dict[M365WorkloadType, str] = {
-    M365WorkloadType.EXCHANGE:   "USER_EXCHANGE",
-    M365WorkloadType.ONEDRIVE:   "USER_DRIVE",
-    M365WorkloadType.CHAT:       "USER_CHAT",
-    M365WorkloadType.SHAREPOINT: "SITE",
-    M365WorkloadType.TEAMS:      "TEAMS",
-    M365WorkloadType.GROUP:      "GROUP_EXCHANGE",
-}
-_API_TYPE_TO_TYPE: dict[str, M365WorkloadType] = {v: k for k, v in _TYPE_TO_API_TYPE.items()}
+_M365_WORKLOAD_TYPE_CODEC = EnumCodec({
+    "USER_EXCHANGE":  M365WorkloadType.EXCHANGE,
+    "USER_DRIVE":     M365WorkloadType.ONEDRIVE,
+    "USER_CHAT":      M365WorkloadType.CHAT,
+    "SITE":           M365WorkloadType.SHAREPOINT,
+    "TEAMS":          M365WorkloadType.TEAMS,
+    "GROUP_EXCHANGE": M365WorkloadType.GROUP,
+})
 
 
 def _parse_m365_workload(raw: dict[str, Any]) -> M365Workload | None:
     """Convert a single object from POST /api/v1/workload/m365_workload to the SDK model."""
-    api_type: str = raw.get("workloadType") or ""
-    workload_type = _API_TYPE_TO_TYPE.get(api_type)
+    workload_type = _M365_WORKLOAD_TYPE_CODEC.decode(raw.get("workloadType"))
     if workload_type is None:
         return None
 
-    entity_meta: dict[str, Any] = raw.get("entityMeta") or {}
-    spec: dict[str, Any] = entity_meta.get("spec") or {}
-
-    workload_id: str = raw.get("uid") or ""
-    namespace: str = raw.get("namespace") or ""
+    spec = _parse_saas_spec(raw)
     tenant_id: str = spec.get("tenantId") or ""
-    plan_id: str = raw.get("planId") or ""
-    plan_name: str = raw.get("planName") or ""
-    plan_type: str = raw.get("planType") or ""
-    is_retired: bool = plan_type == "ARCHIVE"
-    plan = _build_workload_plan_ref(
-        plan_id, plan_name, is_archive=is_retired, category=WorkloadCategory.M365
-    )
-
-    last_backup_at = _parse_ts_optional(raw.get("lastBackupTime"))
-
-    protected_data_bytes = int(raw.get("backupUsage") or 0)
-    backup_copy_data_bytes = int(raw.get("copyUsage") or 0)
-
-    backup_progress: int | None = None
-    workload_status, items_backed_up = _resolve_saas_workload_status(raw, is_retired=is_retired)
+    fields = _parse_saas_workload_fields(raw, WorkloadCategory.M365)
 
     info: M365UserInfo | M365SiteInfo | M365TeamInfo | M365GroupInfo
     if workload_type in (M365WorkloadType.EXCHANGE, M365WorkloadType.ONEDRIVE, M365WorkloadType.CHAT):
@@ -105,44 +77,43 @@ def _parse_m365_workload(raw: dict[str, Any]) -> M365Workload | None:
         )
         name = group_info.get("displayName") or ""
 
-    server_info: dict[str, Any] = raw.get("backupServerInfo") or {}
-    copy_info: dict[str, Any] = raw.get("backupCopyServerInfo") or {}
-    backup_server = _build_location_info(server_info)
-    backup_copy_destination = _build_location_info(copy_info)
-
     return M365Workload(
-        workload_id=workload_id,
+        **fields,
         name=name,
-        category=WorkloadCategory.M365,
-        namespace=namespace,
-        last_backup_at=last_backup_at,
-        is_retired=is_retired,
-        protected_data_bytes=protected_data_bytes,
-        status=workload_status,
-        plan=plan,
-        backup_progress=backup_progress,
-        items_backed_up=items_backed_up,
-        backup_server=backup_server,
-        backup_copy_destination=backup_copy_destination,
-        backup_copy_data_bytes=backup_copy_data_bytes,
+        backup_server=_build_location_info(raw.get("backupServerInfo") or {}),
+        backup_copy_destination=_build_location_info(raw.get("backupCopyServerInfo") or {}),
         workload_type=workload_type,
         tenant_id=tenant_id,
         info=info,
     )
 
 
-def _label_matches(wl: M365Workload, query: str) -> bool:
-    """Return True if the workload's display name or resource identifier exactly matches the query
-    (case-insensitive)."""
-    q = query.lower()
-    if wl.name.lower() == q:
-        return True
-    info = wl.info
+def _identifier_of(workload: M365Workload) -> str | None:
+    """The UPN of a user's workload or the email of a group; None for a site or a team."""
+    info = workload.info
     if isinstance(info, M365UserInfo):
-        return info.user_principal_name.lower() == q
+        return info.user_principal_name
     if isinstance(info, M365GroupInfo):
-        return bool(info.mail) and info.mail.lower() == q
-    return False  # pragma: no cover
+        return info.mail
+    return None
+
+
+_CATEGORY = _SaasCategory(
+    resource_type="M365Workload",
+    list_path="/api/v1/workload/m365_workload",
+    batch_path="/api/v1/workload/m365_workload/batch",
+    items_key="m365Workloads",
+    type_filter_keys=("m365WorkloadFilter", "m365WorkloadType"),
+    type_codec=_M365_WORKLOAD_TYPE_CODEC,
+    scope_of=lambda workload: workload.tenant_id,
+    backup_scope_keys=("tenantId",),
+    change_plan_scope_keys=("tenantId",),
+    # APM's tenant identifier field name differs by server version; both are sent
+    # so the request works against either.
+    delete_scope_keys=("tenantId", "primKey"),
+    parse=_parse_m365_workload,
+    identifier_of=_identifier_of,
+)
 
 
 class M365WorkloadCollection(_VersionMixin):
@@ -153,6 +124,7 @@ class M365WorkloadCollection(_VersionMixin):
 
     def __init__(self, session: WebAPISession) -> None:
         self._session = session
+        self._shared = _SaasWorkloads(session, _CATEGORY)
 
     async def list(
         self,
@@ -172,9 +144,8 @@ class M365WorkloadCollection(_VersionMixin):
             tenant_id:     Azure AD tenant ID (required).
             workload_type: Service sub-type to list (EXCHANGE / ONEDRIVE / etc.).
             namespace:     Return only workloads on one or more backup servers (OR logic; =
-                           workload.namespace). The SDK resolves each namespace to an internal
-                           backup server reference automatically; a namespace with no matching
-                           backup server contributes no matches rather than raising.
+                           workload.namespace). A namespace with no matching backup server
+                           contributes no matches rather than raising.
             plan:          Restrict results to workloads assigned to one of the given plans (OR logic).
             keyword:       Name keyword (partial match).
             is_retired:    True = retired only; False = protected workloads only (default).
@@ -189,49 +160,17 @@ class M365WorkloadCollection(_VersionMixin):
         Raises:
             ValueError: WorkloadStatus.RETIRED was passed in `status`.
         """
-        if status and WorkloadStatus.RETIRED in status:
-            raise ValueError(
-                "WorkloadStatus.RETIRED cannot be used as a status filter; use is_retired=True instead."
-            )
-
-        # Resolve namespace(s) → backup_server_ids; a namespace filter that matches no
-        # backup server at all short-circuits to an empty result instead of falling
-        # through to an unfiltered lookup.
-        backup_server_ids: list[str] = []
-        if namespace:
-            backup_server_ids = await _resolve_namespaces_to_server_ids(self._session, namespace)
-            if not backup_server_ids:
-                return ListResult([], 0)
-
-        plan_type = _plan_type_filter(is_retired)
-
-        filter_body: dict[str, Any] = {
-            "primKey": tenant_id,
-            "m365WorkloadFilter": {"m365WorkloadType": _TYPE_TO_API_TYPE[workload_type]},
-            "limit": limit,
-            "offset": offset,
-        }
-        if keyword:
-            filter_body["keyword"] = keyword
-        filter_body["planType"] = plan_type
-        if backup_server_ids:
-            filter_body["backupServerUids"] = backup_server_ids
-        if plan:
-            filter_body["planUids"] = [p.plan_id for p in plan]
-        if status:
-            filter_body["backupStatus"] = [_SAAS_STATUS_TO_API_BACKUP_STATUS[s] for s in status]
-        raw = await self._session.post(
-            "/api/v1/workload/m365_workload",
-            json={"filter": filter_body},
+        return await self._shared.list(
+            tenant_id,
+            workload_type,
+            namespace=namespace,
+            plan=plan,
+            keyword=keyword,
+            is_retired=is_retired,
+            status=status,
+            limit=limit,
+            offset=offset,
         )
-
-        workloads: list[M365Workload] = []
-        for w in raw.get("m365Workloads") or []:
-            parsed = _parse_m365_workload(w)
-            if parsed is not None:
-                workloads.append(parsed)
-
-        return ListResult(workloads, raw.get("total"))
 
     async def get(
         self,
@@ -251,24 +190,7 @@ class M365WorkloadCollection(_VersionMixin):
         Raises:
             ResourceNotFoundError: No workload matches the given workload_id + namespace.
         """
-        filter_body: dict[str, Any] = {
-            "primKey": tenant_id,
-            "nsUidPair": {"namespace": namespace, "uid": workload_id},
-            "m365WorkloadFilter": {"m365WorkloadType": _TYPE_TO_API_TYPE[workload_type]},
-            "limit": 1,
-            "offset": 0,
-        }
-        msg = f"M365Workload not found (namespace={namespace!r}, uid={workload_id!r})."
-        with _not_found_as("M365Workload", workload_id, message=msg):
-            raw = await self._session.post(
-                "/api/v1/workload/m365_workload",
-                json={"filter": filter_body},
-            )
-            for w in raw.get("m365Workloads") or []:
-                parsed = _parse_m365_workload(w)
-                if parsed is not None:
-                    return parsed
-            raise ResourceNotFoundError("no matching workload", resource_type="unknown", resource_id="")
+        return await self._shared.get(workload_id, namespace, tenant_id, workload_type)
 
     async def get_by_name(
         self,
@@ -291,34 +213,7 @@ class M365WorkloadCollection(_VersionMixin):
         Raises:
             ResourceNotFoundError: No workload with an exact match was found.
         """
-        plan_type = _plan_type_filter(is_retired)
-
-        async def fetch(offset: int, limit: int) -> tuple[list[dict[str, Any]], int | None]:
-            filter_body: dict[str, Any] = {
-                "primKey": tenant_id,
-                "keyword": name,
-                "m365WorkloadFilter": {"m365WorkloadType": _TYPE_TO_API_TYPE[workload_type]},
-                "limit": limit,
-                "offset": offset,
-            }
-            filter_body["planType"] = plan_type
-            raw = await self._session.post(
-                "/api/v1/workload/m365_workload",
-                json={"filter": filter_body},
-            )
-            return raw.get("m365Workloads") or [], raw.get("total")
-
-        async for w in _paginate(fetch):
-            parsed = _parse_m365_workload(w)
-            if parsed is None:
-                continue
-            if _label_matches(parsed, name):
-                return parsed
-        raise ResourceNotFoundError(
-            f"M365Workload '{name}' not found.",
-            resource_type="M365Workload",
-            resource_id=name,
-        )
+        return await self._shared.get_by_name(name, tenant_id, workload_type, is_retired=is_retired)
 
     async def backup_now(self, workload: M365Workload) -> None:
         """Trigger an on-demand backup for an M365 Workload.
@@ -330,14 +225,7 @@ class M365WorkloadCollection(_VersionMixin):
             InvalidOperationError: The workload is already retired.
             APIError: APM rejected the backup request.
         """
-        _check_active_for_write(workload, "cannot be backed up")
-        await self._session.post(
-            "/api/v1/workload/m365_workload/batch/backup",
-            json={
-                "tenantId": workload.tenant_id,
-                "nsUidPairs": [{"namespace": workload.namespace, "uid": workload.workload_id}],
-            },
-        )
+        await self._shared.backup_now(workload)
 
     async def cancel_backup(self, workload: M365Workload) -> None:
         """Cancel the running backup for an M365 Workload.
@@ -349,11 +237,7 @@ class M365WorkloadCollection(_VersionMixin):
             InvalidOperationError: The workload is already retired.
             APIError: No backup in progress, or APM rejected the cancel request.
         """
-        _check_active_for_write(workload, "has no active backup to cancel")
-        await self._session.post(
-            "/api/v1/workload/m365_workload/batch/cancel",
-            json={"nsUidPairs": [{"namespace": workload.namespace, "uid": workload.workload_id}]},
-        )
+        await self._shared.cancel_backup(workload)
 
     async def retire(
         self,
@@ -371,8 +255,7 @@ class M365WorkloadCollection(_VersionMixin):
                 retirement because the workload is in a state that does not allow it
                 (e.g., still initializing).
         """
-        _check_not_retired(workload)
-        await self._put_plan_change(workload, plan.plan_id, "ARCHIVE")
+        await self._shared.retire(workload, plan)
 
     async def change_plan(self, workload: M365Workload, plan: ProtectionPlan | RetirementPlan) -> None:
         """Change the Protection Plan or Retirement Plan assigned to an M365 Workload.
@@ -388,9 +271,7 @@ class M365WorkloadCollection(_VersionMixin):
                 the change because the workload is in a state that does not allow it
                 (e.g., still initializing).
         """
-        _check_change_plan_preconditions(workload, plan)
-        plan_type = "ARCHIVE" if isinstance(plan, RetirementPlan) else "BACKUP"
-        await self._put_plan_change(workload, plan.plan_id, plan_type)
+        await self._shared.change_plan(workload, plan)
 
     async def delete(self, workload: M365Workload) -> None:
         """Delete an M365 Workload from APM.
@@ -402,41 +283,7 @@ class M365WorkloadCollection(_VersionMixin):
         Raises:
             InvalidOperationError: APM rejected the delete request.
         """
-        resp = await self._session.delete(
-            "/api/v1/workload/m365_workload/batch",
-            json={
-                # APM's tenant identifier field name differs by server version; both are sent
-                # so the request works against either.
-                "tenantId": workload.tenant_id,
-                "primKey": workload.tenant_id,
-                "isFromUnmanagedWorkload": False,
-                "nsUidPairs": [{"namespace": workload.namespace, "uid": workload.workload_id}],
-            },
-        )
-        _raise_first_batch_error(
-            (resp or {}).get("errors") or [],
-            workload,
-            default_message="Workload delete failed",
-            response_body=resp,
-        )
-
-    async def _put_plan_change(self, workload: M365Workload, plan_id: str, plan_type: str) -> None:
-        resp = await self._session.put(
-            "/api/v1/workload/m365_workload/batch/change_plan",
-            json={
-                "tenantId": workload.tenant_id,
-                "planId": plan_id,
-                "planType": plan_type,
-                "nsUidPairs": [{"namespace": workload.namespace, "uid": workload.workload_id}],
-                "isFromUnmanagedWorkload": False,
-            },
-        )
-        _raise_first_batch_error(
-            (resp or {}).get("errors") or [],
-            workload,
-            default_message="Workload plan change failed",
-            response_body=resp,
-        )
+        await self._shared.delete(workload)
 
 
 class M365Collection:

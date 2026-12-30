@@ -15,7 +15,8 @@ from synology_apm.sdk.enums import APMActivityLogType, BackupServerType, LogLeve
 from synology_apm.sdk.exceptions import ResourceNotFoundError
 from synology_apm.sdk.models.backup_server import BackupServer
 from synology_apm.sdk.models.log import APMActivityLog, ConnectionLog, DriveLog, SystemLog
-from tests.unit.cli.conftest import runner
+from tests.unit.cli.conftest import assert_usage_error, runner
+from tests.unit.client_double import make_mock_client
 
 SERVER_ID = "9053e422-4154-4abc-b03a-6e3d8e17b2d5"
 
@@ -97,26 +98,18 @@ async def _fake_client(
     server: BackupServer | None = None,
     server_not_found: bool = False,
 ) -> AsyncIterator[AsyncMock]:
-    mock_apm = AsyncMock()
+    mock_apm = make_mock_client()
     _err = ResourceNotFoundError("not found", resource_type="BackupServer", resource_id="x")
     if server_not_found:
-        mock_apm.backup_servers.get_by_name = AsyncMock(side_effect=_err)
-        mock_apm.backup_servers.get = AsyncMock(side_effect=_err)
+        mock_apm.backup_servers.get_by_name.side_effect = _err
+        mock_apm.backup_servers.get.side_effect = _err
     else:
-        mock_apm.backup_servers.get_by_name = AsyncMock(return_value=server or SAMPLE_SERVER)
-        mock_apm.backup_servers.get = AsyncMock(return_value=server or SAMPLE_SERVER)
-    mock_apm.logs.list_activity = AsyncMock(
-        return_value=(activity_logs or [], 0)
-    )
-    mock_apm.logs.list_drive = AsyncMock(
-        return_value=(drive_logs or [], len(drive_logs or []))
-    )
-    mock_apm.logs.list_connection = AsyncMock(
-        return_value=(connection_logs or [], 0)
-    )
-    mock_apm.logs.list_system = AsyncMock(
-        return_value=(system_logs or [], 0)
-    )
+        mock_apm.backup_servers.get_by_name.return_value = server or SAMPLE_SERVER
+        mock_apm.backup_servers.get.return_value = server or SAMPLE_SERVER
+    mock_apm.logs.list_activity.return_value = (activity_logs or [], 0)
+    mock_apm.logs.list_drive.return_value = (drive_logs or [], len(drive_logs or []))
+    mock_apm.logs.list_connection.return_value = (connection_logs or [], 0)
+    mock_apm.logs.list_system.return_value = (system_logs or [], 0)
     yield mock_apm
 
 
@@ -124,10 +117,9 @@ async def _fake_client(
 # apm log activity list
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def test_activity_list_no_args_shows_help() -> None:
+def test_activity_list_no_args_is_usage_error() -> None:
     result = runner.invoke(app, ["log", "activity", "list"])
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing NAME or --id.")
 
 
 def test_activity_list_name_and_id_conflict() -> None:
@@ -136,7 +128,7 @@ def test_activity_list_name_and_id_conflict() -> None:
         result = runner.invoke(app, [
             "log", "activity", "list", "apm-server-01", "--id", SERVER_ID
         ])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "cannot be used with" in result.output
 
 
@@ -167,9 +159,9 @@ def test_activity_list_search_resolves_server() -> None:
 
         @asynccontextmanager
         async def _ctx(*_a: object, **_kw: object) -> AsyncIterator[AsyncMock]:
-            mock_apm = AsyncMock()
-            mock_apm.backup_servers.get_by_name = AsyncMock(return_value=SAMPLE_SERVER)
-            mock_apm.logs.list_activity = AsyncMock(return_value=([], 0))
+            mock_apm = make_mock_client()
+            mock_apm.backup_servers.get_by_name.return_value = SAMPLE_SERVER
+            mock_apm.logs.list_activity.return_value = ([], 0)
             ctx_holder["apm"] = mock_apm
             yield mock_apm
 
@@ -245,7 +237,7 @@ def test_activity_list_empty() -> None:
     assert "Showing 0" in result.output
 
 
-@pytest.mark.parametrize("extra_args,kwarg_key,expected_value", [
+@pytest.mark.parametrize(("extra_args", "kwarg_key", "expected_value"), [
     (
         ["--level", "warning", "--level", "error"],
         "levels",
@@ -267,29 +259,28 @@ def test_activity_list_passes_filter(
 
         @asynccontextmanager
         async def _ctx(*_a: object, **_kw: object) -> AsyncIterator[AsyncMock]:
-            mock_apm = AsyncMock()
-            mock_apm.backup_servers.get = AsyncMock(return_value=SAMPLE_SERVER)
-            mock_apm.logs.list_activity = AsyncMock(return_value=([], 0))
+            mock_apm = make_mock_client()
+            mock_apm.backup_servers.get.return_value = SAMPLE_SERVER
+            mock_apm.logs.list_activity.return_value = ([], 0)
             ctx_holder["apm"] = mock_apm
             yield mock_apm
 
         mock_gc.return_value = _ctx()
-        runner.invoke(app, ["log", "activity", "list", "--id", SERVER_ID] + extra_args)
+        runner.invoke(app, ["log", "activity", "list", "--id", SERVER_ID, *extra_args])
 
     call_kwargs = ctx_holder["apm"].logs.list_activity.call_args.kwargs
     assert call_kwargs[kwarg_key] == expected_value
 
 
-@pytest.mark.parametrize("option_flag,invalid_value", [
+@pytest.mark.parametrize(("option_flag", "invalid_value"), [
     ("--level", "critical"),
     ("--type", "bogus"),
 ], ids=["level", "type"])
-def test_activity_list_invalid_filter_value_exits_1(option_flag: str, invalid_value: str) -> None:
-    """log activity list with an invalid --level/--type value should exit 1 with a
-    styled error, not Click's native UsageError (exit 2) — regression test for the
-    native-Enum-binding -> parse_enum_list()/parse_enum_scalar() migration."""
+def test_activity_list_invalid_filter_value_exits_2(option_flag: str, invalid_value: str) -> None:
+    """log activity list with an invalid --level/--type value should exit 2 with a
+    styled error, not Click's native UsageError."""
     result = runner.invoke(app, ["log", "activity", "list", "--id", SERVER_ID, option_flag, invalid_value])
-    assert result.exit_code == 1, result.output
+    assert result.exit_code == 2, result.output
     assert "Unsupported" in result.output
 
 
@@ -312,9 +303,9 @@ def test_activity_list_passes_search_and_offset() -> None:
 
         @asynccontextmanager
         async def _ctx(*_a: object, **_kw: object) -> AsyncIterator[AsyncMock]:
-            mock_apm = AsyncMock()
-            mock_apm.backup_servers.get = AsyncMock(return_value=SAMPLE_SERVER)
-            mock_apm.logs.list_activity = AsyncMock(return_value=([], 0))
+            mock_apm = make_mock_client()
+            mock_apm.backup_servers.get.return_value = SAMPLE_SERVER
+            mock_apm.logs.list_activity.return_value = ([], 0)
             ctx_holder["apm"] = mock_apm
             yield mock_apm
 
@@ -334,10 +325,9 @@ def test_activity_list_passes_search_and_offset() -> None:
 # apm log drive list
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def test_drive_list_no_args_shows_help() -> None:
+def test_drive_list_no_args_is_usage_error() -> None:
     result = runner.invoke(app, ["log", "drive", "list"])
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing NAME or --id.")
 
 
 def test_drive_list_table() -> None:
@@ -356,7 +346,7 @@ def test_drive_list_table() -> None:
 
 
 @pytest.mark.parametrize(
-    "list_args,mock_attr,sample,mocked_total,expect_offset_range",
+    ("list_args", "mock_attr", "sample", "mocked_total", "expect_offset_range"),
     [
         (["log", "drive", "list"], "list_drive", SAMPLE_DRIVE, 100, True),
         (["log", "activity", "list"], "list_activity", SAMPLE_ACTIVITY, None, False),
@@ -370,21 +360,17 @@ def test_log_list_footer_offset_display(
     mocked_total: int | None,
     expect_offset_range: bool,
 ) -> None:
-    """Regression test for the shared _run_log_list(): the footer must reflect the real
-    --offset (log.py previously omitted the offset argument to print_list_footer, so it
-    always showed as 0). The two cases contrast the shared function's actual behavior
-    fork rather than repeating the same one across drive/connection/system, which all
-    share this exact code path: activity logs always report total=None, so the offset
-    range must never appear there regardless of --offset — that's print_list_footer's
-    own contract (see test_helpers.py), not a second bug."""
+    """The footer reflects the real --offset, except for activity logs: they always report
+    total=None, and print_list_footer shows no range without a total. drive, connection and
+    system share one code path, so one of them stands for all."""
     with patch("synology_apm.cli._helpers.get_client") as mock_gc:
         ctx_holder: dict[str, AsyncMock] = {}
 
         @asynccontextmanager
         async def _ctx(*_a: object, **_kw: object) -> AsyncIterator[AsyncMock]:
-            mock_apm = AsyncMock()
-            mock_apm.backup_servers.get = AsyncMock(return_value=SAMPLE_SERVER)
-            setattr(mock_apm.logs, mock_attr, AsyncMock(return_value=([sample], mocked_total)))
+            mock_apm = make_mock_client()
+            mock_apm.backup_servers.get.return_value = SAMPLE_SERVER
+            getattr(mock_apm.logs, mock_attr).return_value = ([sample], mocked_total)
             ctx_holder["apm"] = mock_apm
             yield mock_apm
 
@@ -424,10 +410,9 @@ def test_drive_list_json() -> None:
 # apm log connection list
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def test_connection_list_no_args_shows_help() -> None:
+def test_connection_list_no_args_is_usage_error() -> None:
     result = runner.invoke(app, ["log", "connection", "list"])
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing NAME or --id.")
 
 
 def test_connection_list_table() -> None:
@@ -464,10 +449,9 @@ def test_connection_list_json() -> None:
 # apm log system list
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def test_system_list_no_args_shows_help() -> None:
+def test_system_list_no_args_is_usage_error() -> None:
     result = runner.invoke(app, ["log", "system", "list"])
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing NAME or --id.")
 
 
 def test_system_list_table() -> None:
@@ -577,11 +561,11 @@ def test_activity_list_page_all_combines_pages(mock_apm: AsyncMock, monkeypatch:
     monkeypatch.setattr("synology_apm.cli.output._PAGE_FETCH_DELAY_SECONDS", 0)
     activity_2 = dataclasses.replace(SAMPLE_ACTIVITY, description="Second event.")
 
-    mock_apm.backup_servers.get_by_name = AsyncMock(return_value=SAMPLE_SERVER)
-    mock_apm.logs.list_activity = AsyncMock(side_effect=[
+    mock_apm.backup_servers.get_by_name.return_value = SAMPLE_SERVER
+    mock_apm.logs.list_activity.side_effect = [
         ([SAMPLE_ACTIVITY], 2),
         ([activity_2], 2),
-    ])
+    ]
 
     @asynccontextmanager
     async def fake_client() -> AsyncIterator[AsyncMock]:
@@ -608,11 +592,11 @@ def test_activity_list_page_all_continues_past_full_page_with_total_none(mock_ap
     activity_1b = dataclasses.replace(SAMPLE_ACTIVITY, description="First page, second event.")
     activity_2 = dataclasses.replace(SAMPLE_ACTIVITY, description="Second page event.")
 
-    mock_apm.backup_servers.get_by_name = AsyncMock(return_value=SAMPLE_SERVER)
-    mock_apm.logs.list_activity = AsyncMock(side_effect=[
+    mock_apm.backup_servers.get_by_name.return_value = SAMPLE_SERVER
+    mock_apm.logs.list_activity.side_effect = [
         ([SAMPLE_ACTIVITY, activity_1b], None),  # full page (n == limit), total=None sentinel
         ([activity_2], None),                    # short page (n < limit) -> stop
-    ])
+    ]
 
     @asynccontextmanager
     async def fake_client() -> AsyncIterator[AsyncMock]:
@@ -642,15 +626,15 @@ _LOG_LIST_CASES = [
 ]
 
 
-@pytest.mark.parametrize("kind,cmd_path,list_attr", _LOG_LIST_CASES, ids=[c[0] for c in _LOG_LIST_CASES])
+@pytest.mark.parametrize(("kind", "cmd_path", "list_attr"), _LOG_LIST_CASES, ids=[c[0] for c in _LOG_LIST_CASES])
 def test_log_list_passes_since_until_to_sdk(kind: str, cmd_path: list[str], list_attr: str) -> None:
     with patch("synology_apm.cli._helpers.get_client") as mock_gc:
         ctx_holder: dict[str, AsyncMock] = {}
 
         @asynccontextmanager
         async def _ctx(*_a: object, **_kw: object) -> AsyncIterator[AsyncMock]:
-            mock_apm = AsyncMock()
-            mock_apm.backup_servers.get = AsyncMock(return_value=SAMPLE_SERVER)
+            mock_apm = make_mock_client()
+            mock_apm.backup_servers.get.return_value = SAMPLE_SERVER
             getattr(mock_apm.logs, list_attr).return_value = ([], 0)
             ctx_holder["apm"] = mock_apm
             yield mock_apm
@@ -672,9 +656,9 @@ def test_drive_list_passes_location_filter() -> None:
 
         @asynccontextmanager
         async def _ctx(*_a: object, **_kw: object) -> AsyncIterator[AsyncMock]:
-            mock_apm = AsyncMock()
-            mock_apm.backup_servers.get = AsyncMock(return_value=SAMPLE_SERVER)
-            mock_apm.logs.list_drive = AsyncMock(return_value=([], 0))
+            mock_apm = make_mock_client()
+            mock_apm.backup_servers.get.return_value = SAMPLE_SERVER
+            mock_apm.logs.list_drive.return_value = ([], 0)
             ctx_holder["apm"] = mock_apm
             yield mock_apm
 
@@ -686,9 +670,7 @@ def test_drive_list_passes_location_filter() -> None:
 
 
 # ── NAS server rejection (drive / connection / system) ───────────────────────
-# activity's rejection is covered by test_activity_list_rejects_nas_server above;
-# drive/connection/system share the same _resolve_server helper but had no test of
-# their own, so a regression isolated to one subcommand's wiring would slip through.
+# activity's rejection is covered by test_activity_list_rejects_nas_server above.
 
 @pytest.mark.parametrize("cmd_path", [
     ["log", "drive", "list"],
@@ -704,19 +686,15 @@ def test_log_list_rejects_nas_server(cmd_path: list[str]) -> None:
 
 
 # ── invalid --level rejection (drive / connection / system) ──────────────────
-# activity's rejection is covered by test_activity_list_invalid_filter_value_exits_1
-# above; drive/connection/system share the same _parse_level() call but had no test of
-# their own, so a regression isolated to one subcommand's wiring would slip through.
+# activity's rejection is covered by test_activity_list_invalid_filter_value_exits_2 above.
 
 @pytest.mark.parametrize("cmd_path", [
     ["log", "drive", "list"],
     ["log", "connection", "list"],
     ["log", "system", "list"],
 ], ids=["drive", "connection", "system"])
-def test_log_list_invalid_level_exits_1(cmd_path: list[str]) -> None:
-    """Invalid --level should exit 1 with a styled error, not Click's native UsageError
-    (exit 2) — regression test for the native-Enum-binding -> parse_enum_list() migration,
-    matching test_activity_list_invalid_filter_value_exits_1 for the activity kind."""
+def test_log_list_invalid_level_exits_2(cmd_path: list[str]) -> None:
+    """Invalid --level exits 2 with a styled error, not Click's native UsageError."""
     result = runner.invoke(app, [*cmd_path, "--id", SERVER_ID, "--level", "critical"])
-    assert result.exit_code == 1, result.output
+    assert result.exit_code == 2, result.output
     assert "Unsupported" in result.output

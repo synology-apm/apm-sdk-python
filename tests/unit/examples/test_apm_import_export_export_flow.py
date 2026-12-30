@@ -1,6 +1,6 @@
 """Unit tests for the export pipeline in examples/apm_import_export.py.
 
-Covers _fetch_protection_details and the run_export orchestrator: overwrite
+Covers fetch_plan_details and the run_export orchestrator: overwrite
 confirmation, ref-key assignment, YAML file assembly, and the credentials
 template CSVs.
 """
@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-import apm_import_export as ie
 import pytest
 import yaml
+from _apm_import_export import export_flow, protection_plans
 
 from synology_apm.sdk import (
     APMError,
@@ -80,7 +80,7 @@ def _empty_gws_rules_result() -> GWSAutoBackupRuleListResult:
     )
 
 
-# ── _fetch_protection_details ─────────────────────────────────────────────────
+# ── fetch_plan_details ─────────────────────────────────────────────────
 
 
 async def test_fetch_protection_details_machine_dispatch() -> None:
@@ -90,8 +90,8 @@ async def test_fetch_protection_details_machine_dispatch() -> None:
     apm.machine.plans.get = AsyncMock(return_value=detailed)
     stub = make_protection_plan(plan_id=_PLAN_A, name="Daily Backup")
 
-    result = await ie._fetch_protection_details(
-        apm, [stub], asyncio.Semaphore(2), apm.machine.plans.get
+    result = await protection_plans.fetch_plan_details(
+        [stub], asyncio.Semaphore(2), apm.machine.plans.get
     )
 
     assert result == [detailed]
@@ -105,8 +105,8 @@ async def test_fetch_protection_details_m365_dispatch() -> None:
     apm.m365.plans.get = AsyncMock(return_value=detailed)
     stub = make_protection_plan(plan_id=_PLAN_A)
 
-    result = await ie._fetch_protection_details(
-        apm, [stub], asyncio.Semaphore(2), apm.m365.plans.get
+    result = await protection_plans.fetch_plan_details(
+        [stub], asyncio.Semaphore(2), apm.m365.plans.get
     )
 
     assert result == [detailed]
@@ -125,8 +125,8 @@ async def test_fetch_protection_details_drops_failed_plan_and_warns(
         make_protection_plan(plan_id=_PLAN_B, name="Weekly Backup"),
     ]
 
-    result = await ie._fetch_protection_details(
-        apm, stubs, asyncio.Semaphore(2), apm.machine.plans.get
+    result = await protection_plans.fetch_plan_details(
+        stubs, asyncio.Semaphore(2), apm.machine.plans.get
     )
 
     assert result == [ok_plan]
@@ -202,10 +202,10 @@ async def test_run_export_writes_yaml_with_ref_keys(
 ) -> None:
     """The exported YAML carries server-N/storage-N/plan-N/tenant-N ref keys."""
     apm = _wire_export_apm(fs_workloads=[_make_fs_workload()])
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, export_flow, apm)
     out = tmp_path / "export.yaml"
 
-    ret = await ie.run_export(str(out), concurrency=2)
+    ret = await export_flow.run_export(str(out), concurrency=2)
 
     assert ret == 0
     data = yaml.safe_load(out.read_text(encoding="utf-8"))
@@ -236,10 +236,10 @@ async def test_run_export_writes_gws_domains_and_auto_backup_rules(
         include_archived_accounts=False,
     )
     apm = _wire_export_apm(include_gws_domain=True, gws_rules_result=gws_result)
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, export_flow, apm)
     out = tmp_path / "export.yaml"
 
-    ret = await ie.run_export(str(out), concurrency=2)
+    ret = await export_flow.run_export(str(out), concurrency=2)
 
     assert ret == 0
     data = yaml.safe_load(out.read_text(encoding="utf-8"))
@@ -261,10 +261,10 @@ async def test_run_export_assigns_unique_plan_refs_for_duplicate_names(
         _make_detailed_plan(plan_id=_PLAN_B, name="Daily Backup"),
     ]
     apm = _wire_export_apm(machine_plans=plans)
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, export_flow, apm)
     out = tmp_path / "export.yaml"
 
-    ret = await ie.run_export(str(out), concurrency=2)
+    ret = await export_flow.run_export(str(out), concurrency=2)
 
     assert ret == 0
     data = yaml.safe_load(out.read_text(encoding="utf-8"))
@@ -278,10 +278,10 @@ async def test_run_export_rules_fetch_error_warns_and_continues(
 ) -> None:
     """An auto-backup-rules fetch failure is warned per tenant, not fatal."""
     apm = _wire_export_apm(rules_error=APMError("tenant offline"))
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, export_flow, apm)
     out = tmp_path / "export.yaml"
 
-    ret = await ie.run_export(str(out), concurrency=2)
+    ret = await export_flow.run_export(str(out), concurrency=2)
 
     assert ret == 0
     err = capsys.readouterr().err
@@ -301,10 +301,10 @@ async def test_run_export_gws_rules_fetch_error_warns_and_continues(
     """A GWS auto-backup-rules fetch failure is warned per domain, not fatal (mirrors the
     M365 case above -- the GWS export path has its own try/except)."""
     apm = _wire_export_apm(include_gws_domain=True, gws_rules_error=APMError("domain offline"))
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, export_flow, apm)
     out = tmp_path / "export.yaml"
 
-    ret = await ie.run_export(str(out), concurrency=2)
+    ret = await export_flow.run_export(str(out), concurrency=2)
 
     assert ret == 0
     err = capsys.readouterr().err
@@ -328,10 +328,10 @@ async def test_run_export_serializes_enabled_collab_rules(
         teams=M365CollabServiceSetting(plan_id="", namespace=""),
     )
     apm = _wire_export_apm(rules_result=rules)
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, export_flow, apm)
     out = tmp_path / "export.yaml"
 
-    ret = await ie.run_export(str(out), concurrency=2)
+    ret = await export_flow.run_export(str(out), concurrency=2)
 
     assert ret == 0
     data = yaml.safe_load(out.read_text(encoding="utf-8"))
@@ -348,10 +348,10 @@ async def test_run_export_summary_line_names_output_file(
 ) -> None:
     """The final stderr summary reports the counts and the output path."""
     apm = _wire_export_apm(fs_workloads=[_make_fs_workload()])
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, export_flow, apm)
     out = tmp_path / "export.yaml"
 
-    await ie.run_export(str(out), concurrency=2)
+    await export_flow.run_export(str(out), concurrency=2)
 
     err = capsys.readouterr().err
     summary = next(ln for ln in err.splitlines() if ln.startswith("Exported "))
@@ -370,10 +370,10 @@ async def test_run_export_writes_credential_templates(
     apm = _wire_export_apm(
         fs_workloads=[_make_fs_workload(), _make_fs_workload(is_retired=True)]
     )
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, export_flow, apm)
     out = tmp_path / "export.yaml"
 
-    ret = await ie.run_export(str(out), concurrency=2)
+    ret = await export_flow.run_export(str(out), concurrency=2)
 
     assert ret == 0
     fs_csv = tmp_path / "export.fs-credentials.csv"
@@ -405,10 +405,10 @@ async def test_run_export_skips_credential_templates_when_disabled(
 ) -> None:
     """write_credentials_template=False writes only the YAML."""
     apm = _wire_export_apm(fs_workloads=[_make_fs_workload()])
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, export_flow, apm)
     out = tmp_path / "export.yaml"
 
-    ret = await ie.run_export(str(out), concurrency=2, write_credentials_template=False)
+    ret = await export_flow.run_export(str(out), concurrency=2, write_credentials_template=False)
 
     assert ret == 0
     assert out.exists()
@@ -426,12 +426,12 @@ async def test_run_export_declined_overwrite_aborts(
 ) -> None:
     """Declining the overwrite prompt aborts with exit code 1 before any fetch."""
     apm = _wire_export_apm()
-    patch_make_client(monkeypatch, ie, apm)
-    monkeypatch.setattr(ie, "prompt_yes_no", AsyncMock(return_value=False))
+    patch_make_client(monkeypatch, export_flow, apm)
+    monkeypatch.setattr(export_flow, "prompt_yes_no", AsyncMock(return_value=False))
     out = tmp_path / "export.yaml"
     out.write_text("old content\n", encoding="utf-8")
 
-    ret = await ie.run_export(str(out), concurrency=2)
+    ret = await export_flow.run_export(str(out), concurrency=2)
 
     assert ret == 1
     err = capsys.readouterr().err
@@ -446,14 +446,14 @@ async def test_run_export_yes_skips_overwrite_prompt(
 ) -> None:
     """yes=True overwrites an existing file without prompting."""
     apm = _wire_export_apm()
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, export_flow, apm)
     monkeypatch.setattr(
-        ie, "prompt_yes_no", AsyncMock(side_effect=AssertionError("must not prompt"))
+        export_flow, "prompt_yes_no", AsyncMock(side_effect=AssertionError("must not prompt"))
     )
     out = tmp_path / "export.yaml"
     out.write_text("old content\n", encoding="utf-8")
 
-    ret = await ie.run_export(str(out), concurrency=2, yes=True)
+    ret = await export_flow.run_export(str(out), concurrency=2, yes=True)
 
     assert ret == 0
     assert yaml.safe_load(out.read_text(encoding="utf-8"))["version"] == 1

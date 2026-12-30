@@ -249,7 +249,7 @@ async def paginate(
 
     Returns (all_items, server_total) where server_total is the total reported on
     the first page (None if the endpoint does not report a reliable count, in
-    which case pagination stops once a page shorter than *page* is returned).
+    which case pagination stops at the first empty page).
     """
     items: list[T] = []
     offset = 0
@@ -527,12 +527,12 @@ class Progress:
         return "  " + ", ".join(parts)
 
     def print_progress(self) -> None:
-        print(f"\r\033[K{self.line()}", end="", flush=True)
+        print(f"\r\033[K{self.line()}", end="", file=sys.stderr, flush=True)
         self.on_line = True
 
     def clear_progress(self) -> None:
         if self.on_line:
-            print("\r\033[K", end="", flush=True)
+            print("\r\033[K", end="", file=sys.stderr, flush=True)
             self.on_line = False
 
 
@@ -581,7 +581,7 @@ async def prompt_yes_no(message: str) -> bool:
             return
         try:
             fut.set_result(sys.stdin.readline())
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 -- handed to the coroutine that awaits the answer
             fut.set_exception(exc)
 
     try:

@@ -142,7 +142,7 @@ async def test_list_requires_domain() -> None:
         m.post(WORKLOAD_LIST_URL, payload={"gwWorkloads": [SAMPLE_GWS_WORKLOAD]})
 
         collection = GWSWorkloadCollection(session)
-        workloads, total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL)
+        workloads, _total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL)
         await session.disconnect()
 
     assert len(workloads) == 1
@@ -169,7 +169,7 @@ async def test_list_queries_single_scope_when_scope_given() -> None:
 
 
 @pytest.mark.parametrize(
-    "workload_type,api_type",
+    ("workload_type", "api_type"),
     [
         (GWSWorkloadType.DRIVE, "DRIVE"),
         (GWSWorkloadType.MAIL, "MAIL"),
@@ -212,7 +212,7 @@ async def test_list_namespace_resolves_backup_server_id_and_filters_server_side(
         mock_post.return_value = {"gwWorkloads": [SAMPLE_GWS_WORKLOAD]}
 
         collection = GWSWorkloadCollection(session)
-        workloads, total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL, namespace=[BS_NAMESPACE])
+        workloads, _total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL, namespace=[BS_NAMESPACE])
 
     posted_filter = mock_post.call_args[1]["json"]["filter"]
     assert posted_filter.get("backupServerUids") == [BS_ID]
@@ -299,7 +299,7 @@ async def test_list_parses_workload_fields() -> None:
         m.post(WORKLOAD_LIST_URL, payload={"gwWorkloads": [SAMPLE_GWS_WORKLOAD]})
 
         collection = GWSWorkloadCollection(session)
-        workloads, total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL)
+        workloads, _total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL)
         await session.disconnect()
 
     wl = workloads[0]
@@ -327,7 +327,7 @@ async def test_list_parses_shared_drive_workload() -> None:
         m.post(WORKLOAD_LIST_URL, payload={"gwWorkloads": [SAMPLE_SHARED_DRIVE_WORKLOAD]})
 
         collection = GWSWorkloadCollection(session)
-        workloads, total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.SHARED_DRIVE)
+        workloads, _total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.SHARED_DRIVE)
         await session.disconnect()
 
     wl = workloads[0]
@@ -353,7 +353,7 @@ async def test_list_parses_archive_plan_type_as_retirement_plan() -> None:
         m.post(WORKLOAD_LIST_URL, payload={"gwWorkloads": [archived_workload]})
 
         collection = GWSWorkloadCollection(session)
-        workloads, total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL, is_retired=True)
+        workloads, _total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL, is_retired=True)
         await session.disconnect()
 
     wl = workloads[0]
@@ -368,7 +368,7 @@ async def test_list_parses_backup_server() -> None:
         m.post(WORKLOAD_LIST_URL, payload={"gwWorkloads": [SAMPLE_GWS_WORKLOAD]})
 
         collection = GWSWorkloadCollection(session)
-        workloads, total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL)
+        workloads, _total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL)
         await session.disconnect()
 
     loc = workloads[0].backup_server
@@ -384,7 +384,7 @@ async def test_list_backup_copy_destination_none_when_empty() -> None:
         m.post(WORKLOAD_LIST_URL, payload={"gwWorkloads": [SAMPLE_GWS_WORKLOAD]})
 
         collection = GWSWorkloadCollection(session)
-        workloads, total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL)
+        workloads, _total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL)
         await session.disconnect()
 
     assert workloads[0].backup_copy_destination is None
@@ -411,7 +411,7 @@ async def test_list_skips_unknown_workload_type() -> None:
         m.post(WORKLOAD_LIST_URL, payload={"gwWorkloads": [SAMPLE_GWS_WORKLOAD, unknown]})
 
         collection = GWSWorkloadCollection(session)
-        workloads, total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL)
+        workloads, _total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL)
         await session.disconnect()
 
     assert len(workloads) == 1
@@ -500,7 +500,6 @@ async def test_get_by_name_matches_email(name: str) -> None:
 
 
 async def test_get_by_name_matches_shared_drive_name() -> None:
-    """get_by_name() matches a Shared Drive workload by its drive name."""
     async with connected_session() as (session, m):
 
         m.post(WORKLOAD_LIST_URL, payload={"gwWorkloads": [SAMPLE_SHARED_DRIVE_WORKLOAD]})
@@ -527,6 +526,18 @@ async def test_get_by_name_skips_unparseable_entry_before_match() -> None:
     assert wl.workload_id == WORKLOAD_UID
 
 
+async def test_get_by_name_empty_name_does_not_match_a_missing_email() -> None:
+    """get_by_name("") does not match a user that has a display name but no email."""
+    workload = {**SAMPLE_GWS_WORKLOAD, "entityMeta": {"spec": {"userInfo": {"name": "Alice"}}}}
+    async with connected_session() as (session, m):
+        m.post(WORKLOAD_LIST_URL, payload={"gwWorkloads": [workload]})
+        with pytest.raises(ResourceNotFoundError) as exc_info:
+            await GWSWorkloadCollection(session).get_by_name("", DOMAIN_ID, workload_type=GWSWorkloadType.MAIL)
+        await session.disconnect()
+
+    assert_resource_error(exc_info, resource_type="GWSWorkload", resource_id="")
+
+
 async def test_get_by_name_raises_not_found_when_keyword_returns_empty() -> None:
     async with connected_session() as (session, m):
 
@@ -543,7 +554,7 @@ async def test_get_by_name_raises_not_found_when_keyword_returns_empty() -> None
 # ── GWSWorkloadCollection.list(): filter body construction ────────────────
 
 
-@pytest.mark.parametrize("is_retired,expected_plan_type", [
+@pytest.mark.parametrize(("is_retired", "expected_plan_type"), [
     (False, "BACKUP"),
     (True, "ARCHIVE"),
 ])
@@ -775,7 +786,7 @@ async def test_list_survives_null_gws_workloads_key() -> None:
         m.post(WORKLOAD_LIST_URL, payload={"gwWorkloads": None})
 
         collection = GWSWorkloadCollection(session)
-        workloads, total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL)
+        workloads, _total = await collection.list(DOMAIN_ID, workload_type=GWSWorkloadType.MAIL)
         await session.disconnect()
 
     assert workloads == []

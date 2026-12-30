@@ -1,6 +1,6 @@
 """Parse `synology-apm-cli --debug` stderr output into structured API call records.
 
-See ``_http.py``'s ``_debug_print_request``/``_debug_print_response`` for the exact
+See ``Trace.request()``/``Trace.response()`` in ``_transport/trace.py`` for the exact
 (ANSI-colored) format this module parses. Request and response blocks carry a shared
 ``[#N]`` sequence id, so records are paired by id — concurrent requests interleave
 their blocks in the stream and cannot be paired positionally.

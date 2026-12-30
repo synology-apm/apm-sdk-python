@@ -1,0 +1,85 @@
+=== table
+$ synology-apm-cli config show
+exit code: 0
+--- stdout
+Profile:  default
+Host:     apm.corp.com
+User:     admin
+Password: (saved, plaintext)
+SSL:      verify
+2FA device: registered
+
+All profiles: default, lab, dr
+
+=== profile lab
+$ synology-apm-cli config show --profile lab
+exit code: 0
+--- stdout
+Profile:  lab
+Host:     192.0.2.10:10443
+User:     admin
+Password: (stored in OS keyring)
+SSL:      skip verify
+2FA device: (not registered)
+
+=== profile dr
+$ synology-apm-cli config show --profile dr
+exit code: 0
+--- stdout
+Profile:  dr
+Host:     apm2.corp.com
+User:     admin
+Password: (not saved)
+SSL:      verify
+2FA device: (not registered)
+
+=== profile unknown
+$ synology-apm-cli config show --profile unknown
+exit code: 1
+--- stderr
+✗ Connection settings not configured for profile 'unknown'
+
+  Configured profiles found: default, dr, lab
+  Select one with --profile <name> or APM_PROFILE=<name>, or configure this one:
+
+  Run first (interactive wizard):
+    synology-apm-cli config set --profile unknown
+
+  Or set environment variables:
+    export APM_HOST=apm.corp.com
+    export APM_USERNAME=admin
+    export APM_PASSWORD=...
+    export APM_NO_VERIFY_SSL=true   # only needed for self-signed certificates
+
+=== global profile
+$ synology-apm-cli --profile lab config show
+exit code: 0
+--- stdout
+Profile:  lab
+Host:     192.0.2.10:10443
+User:     admin
+Password: (stored in OS keyring)
+SSL:      skip verify
+2FA device: (not registered)
+
+=== one profile
+$ synology-apm-cli config show
+exit code: 0
+--- stdout
+Profile:  default
+Host:     apm.corp.com
+User:     admin
+Password: (not saved)
+SSL:      verify
+2FA device: (not registered)
+
+=== not configured
+$ synology-apm-cli config show
+exit code: 0
+--- stdout
+Profile:  default
+Host:     (not set)
+User:     (not set)
+Password: (not saved)
+SSL:      verify
+2FA device: (not registered)

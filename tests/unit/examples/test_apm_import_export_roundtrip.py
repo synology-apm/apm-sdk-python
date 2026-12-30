@@ -5,9 +5,9 @@ import io
 from datetime import time, timedelta
 from typing import Any
 
-import apm_import_export as ie
 import pytest
 import yaml
+from _apm_import_export import document, file_servers, protection_plans, retirement_plans, tiering_plans
 
 from synology_apm.sdk import (
     BackupCopyPolicy,
@@ -15,15 +15,8 @@ from synology_apm.sdk import (
     EventTriggerConfig,
     FileServerPathSelector,
     FileServerUpdateRequest,
-    GenericS3StorageAddRequest,
     GFSRetention,
-    GWSAutoBackupRule,
-    GWSAutoBackupRuleListResult,
     GWSPlanCreateRequest,
-    GWSSharedDriveSetting,
-    M365AutoBackupRule,
-    M365AutoBackupRuleListResult,
-    M365CollabServiceSetting,
     M365PlanCreateRequest,
     MachineBackupWindow,
     MachineDbConfig,
@@ -41,7 +34,6 @@ from synology_apm.sdk import (
     ProtectionPlanPolicy,
     ProtectionRetentionPolicy,
     ProtectionSchedule,
-    RemoteStorageType,
     RetentionType,
     RetirementPlan,
     RetirementRetentionPolicy,
@@ -56,9 +48,7 @@ from synology_apm.sdk.models.tiering_plan import TieringPlanCreateRequest
 from tests.unit.examples._fixtures import (
     make_backup_server,
     make_file_server_config,
-    make_gws_domain_info,
     make_location_info,
-    make_m365_tenant_info,
     make_machine_workload,
     make_protection_plan,
     make_remote_storage,
@@ -104,11 +94,11 @@ def _roundtrip(
     remote_storages_by_ref: dict[str, Any],
 ) -> MachinePlanCreateRequest | M365PlanCreateRequest | GWSPlanCreateRequest:
     """Serialize a plan to YAML and parse it back; returns the parsed request."""
-    d = ie._ser_protection_plan(plan, bs_ref_keys, rs_ref_keys, ref_key)
+    d = protection_plans.serialize_protection_plan(plan, bs_ref_keys, rs_ref_keys, ref_key)
     buf = io.StringIO()
-    ie._write_commented_section(buf, "protection_plans", [d])
+    document.write_commented_entries(buf, "protection_plans", [d])
     entry = yaml.safe_load(buf.getvalue())["protection_plans"][0]
-    return ie._parse_protection_request(entry, backup_servers_by_ref, remote_storages_by_ref)
+    return protection_plans.parse_protection_request(entry, backup_servers_by_ref, remote_storages_by_ref)
 
 
 # ── Machine plan with GFS retention and backup copy to RemoteStorage ──────────
@@ -219,7 +209,7 @@ def test_machine_plan_roundtrip_backup_window_allowed_hours() -> None:
 
 
 def test_machine_plan_roundtrip_tasks_through_parse_protection_request() -> None:
-    """The tasks list round-trips through the real _parse_protection_request tasks branch."""
+    """The tasks list round-trips through the real parse_protection_request tasks branch."""
     pc_task = MachineTaskConfig(
         workload_type=MachineWorkloadType.PC,
         os_type=MachineOsType.WINDOWS,
@@ -303,7 +293,7 @@ def test_gws_plan_roundtrip_retention_and_schedule() -> None:
     assert req.schedule == schedule
 
 
-# ── _parse_retention ∘ _ser_retention == identity for all 4 types ─────────────
+# ── parse_retention ∘ serialize_retention == identity for all 4 types ─────────────
 
 
 @pytest.mark.parametrize(
@@ -327,9 +317,9 @@ def test_gws_plan_roundtrip_retention_and_schedule() -> None:
     ids=["keep_all", "keep_days", "keep_versions", "gfs"],
 )
 def test_ser_parse_retention_identity(retention: ProtectionRetentionPolicy) -> None:
-    """_parse_retention(_ser_retention(r)) == r for all retention types."""
-    serialized = ie._ser_retention(retention)
-    restored = ie._parse_retention(serialized)
+    """parse_retention(serialize_retention(r)) == r for all retention types."""
+    serialized = protection_plans.serialize_retention(retention)
+    restored = protection_plans.parse_retention(serialized)
     assert restored == retention
 
 
@@ -353,9 +343,9 @@ def test_ser_parse_retention_identity(retention: ProtectionRetentionPolicy) -> N
     ids=["weekly", "manual"],
 )
 def test_schedule_roundtrip(schedule: ProtectionSchedule) -> None:
-    """_parse_schedule(_ser_schedule(s)) == s for weekly and manual schedules."""
-    serialized = ie._ser_schedule(schedule)
-    restored = ie._parse_schedule(serialized)
+    """parse_schedule(serialize_schedule(s)) == s for weekly and manual schedules."""
+    serialized = protection_plans.serialize_schedule(schedule)
+    restored = protection_plans.parse_schedule(serialized)
     assert restored == schedule
 
 
@@ -433,7 +423,7 @@ def test_yaml_schema_pin_machine_plan() -> None:
         ],
     }
 
-    req = ie._parse_protection_request(hand_crafted, {}, {})
+    req = protection_plans.parse_protection_request(hand_crafted, {}, {})
 
     assert isinstance(req, MachinePlanCreateRequest)
     assert req.name == "Daily Backup"
@@ -508,7 +498,7 @@ def test_yaml_schema_pin_m365_plan_weekly() -> None:
         "backup_copy": None,
     }
 
-    req = ie._parse_protection_request(hand_crafted, {}, {})
+    req = protection_plans.parse_protection_request(hand_crafted, {}, {})
 
     assert isinstance(req, M365PlanCreateRequest)
     assert req.name == "M365 Daily Backup"
@@ -526,10 +516,10 @@ def test_yaml_schema_pin_m365_plan_weekly() -> None:
 
 
 def test_ser_protection_plan_output_has_required_keys_machine() -> None:
-    """_ser_protection_plan returns a dict with all expected top-level keys for a machine plan."""
+    """serialize_protection_plan returns a dict with all expected top-level keys for a machine plan."""
     plan = make_protection_plan(plan_id="123e4567-e89b-12d3-a456-426614174003")
 
-    result = ie._ser_protection_plan(plan, {}, {}, "plan-1")
+    result = protection_plans.serialize_protection_plan(plan, {}, {}, "plan-1")
 
     for key in (
         "ref_key", "name_or_id", "type", "retention", "schedule",
@@ -543,14 +533,14 @@ def test_ser_protection_plan_output_has_required_keys_machine() -> None:
 
 
 def test_ser_protection_plan_output_has_required_keys_m365() -> None:
-    """_ser_protection_plan returns a dict without machine-only keys for an M365 plan."""
+    """serialize_protection_plan returns a dict without machine-only keys for an M365 plan."""
     plan = make_protection_plan(
         plan_id="123e4567-e89b-12d3-a456-426614174004",
         name="M365 Daily Backup",
         category=WorkloadCategory.M365,
     )
 
-    result = ie._ser_protection_plan(plan, {}, {}, "plan-2")
+    result = protection_plans.serialize_protection_plan(plan, {}, {}, "plan-2")
 
     for key in ("ref_key", "name_or_id", "type", "retention", "schedule"):
         assert key in result, f"Expected key {key!r} not found in serialized M365 plan"
@@ -594,11 +584,11 @@ def test_machine_plan_roundtrip_backup_copy_to_appliance() -> None:
     assert req.backup_copy.retention.days == 14
 
 
-# ── Tasks: _ser_task / _parse_task_schedule_dict round-trip ──────────────────
+# ── Tasks: serialize_task / parse_task_schedule round-trip ──────────────────
 
 
 def test_task_schedule_time_and_event_trigger_roundtrip() -> None:
-    """_ser_task_schedule followed by _parse_task_schedule_dict preserves both components."""
+    """_ser_task_schedule followed by parse_task_schedule preserves both components."""
     task_sched = MachineTaskSchedule(
         time_schedule=ProtectionSchedule(
             frequency=ScheduleFrequency.DAILY,
@@ -621,12 +611,12 @@ def test_task_schedule_time_and_event_trigger_roundtrip() -> None:
         schedule=task_sched,
     )
 
-    serialized = ie._ser_task(task)
+    serialized = protection_plans.serialize_task(task)
     assert serialized["workload_type"] == "pc"
     assert serialized["os_type"] == "windows"
     assert serialized["use_main_schedule"] is False
 
-    restored_sched = ie._parse_task_schedule_dict(serialized["schedule"])
+    restored_sched = protection_plans.parse_task_schedule(serialized["schedule"])
 
     assert restored_sched == task_sched
 
@@ -651,8 +641,8 @@ def test_task_schedule_event_only_no_time_schedule_roundtrip() -> None:
         schedule=task_sched,
     )
 
-    serialized = ie._ser_task(task)
-    restored_sched = ie._parse_task_schedule_dict(serialized["schedule"])
+    serialized = protection_plans.serialize_task(task)
+    restored_sched = protection_plans.parse_task_schedule(serialized["schedule"])
 
     assert restored_sched == task_sched
 
@@ -670,8 +660,8 @@ def test_retirement_plan_roundtrip_with_retention() -> None:
         run_schedule_by_controller_time=False,
     )
 
-    d = ie._ser_retirement_plan(plan)
-    req = ie._parse_retirement_request(d)
+    d = retirement_plans.serialize_retirement_plan(plan)
+    req = retirement_plans.parse_retirement_request(d)
 
     assert isinstance(req, RetirementPlanCreateRequest)
     assert req.name == "Compliance Retention"
@@ -689,8 +679,8 @@ def test_retirement_plan_roundtrip_retention_none_uses_defaults() -> None:
         retention=None,
     )
 
-    d = ie._ser_retirement_plan(plan)
-    req = ie._parse_retirement_request(d)
+    d = retirement_plans.serialize_retirement_plan(plan)
+    req = retirement_plans.parse_retirement_request(d)
 
     assert req.retention_days is None
     assert req.keep_latest_version is True
@@ -722,8 +712,8 @@ def test_tiering_plan_roundtrip_with_destination() -> None:
     rs_ref_keys: dict[str, str] = {fake_rs.name: "ref-rs-t"}
     remote_storages_by_ref: dict[str, Any] = {"ref-rs-t": fake_rs}
 
-    d = ie._ser_tiering_plan(plan, rs_ref_keys)
-    req = ie._parse_tiering_request(d, remote_storages_by_ref)
+    d = tiering_plans.serialize_tiering_plan(plan, rs_ref_keys)
+    req = tiering_plans.parse_tiering_request(d, remote_storages_by_ref)
 
     assert isinstance(req, TieringPlanCreateRequest)
     assert req.name == "My Tiering Plan"
@@ -738,7 +728,7 @@ def test_tiering_plan_roundtrip_with_destination() -> None:
 
 
 def test_file_server_roundtrip_selectors_and_password() -> None:
-    """_ser_file_server → _build_fs_add_request preserves selectors and passes through password."""
+    """serialize_file_server → build_add_request preserves selectors and passes through password."""
     selector = FileServerPathSelector(path="/share", excluded_paths=("/share/tmp",))
     fs_cfg = make_file_server_config(
         host_ip="10.0.0.10",
@@ -761,9 +751,9 @@ def test_file_server_roundtrip_selectors_and_password() -> None:
     bs_ref_keys: dict[str, str] = {"apm-server-01": "ref-bs-01"}
     plan_ref_by_id: dict[str, str] = {"123e4567-e89b-12d3-a456-426614174050": "ref-plan-01"}
 
-    raw = ie._ser_file_server(wl, bs_ref_keys, plan_ref_by_id)
+    raw = file_servers.serialize_file_server(wl, bs_ref_keys, plan_ref_by_id)
 
-    req = ie._build_fs_add_request(
+    req = file_servers.build_add_request(
         raw,
         plan_id="123e4567-e89b-12d3-a456-426614174050",
         namespace="ns-apm-server-01",
@@ -781,7 +771,7 @@ def test_file_server_roundtrip_selectors_and_password() -> None:
 
 
 def test_file_server_roundtrip_update_request() -> None:
-    """_ser_file_server → _build_fs_update_request builds a full update request; a None
+    """serialize_file_server → build_update_request builds a full update request; a None
     password keeps the existing stored credential."""
     selector = FileServerPathSelector(path="/share", excluded_paths=("/share/tmp",))
     fs_cfg = make_file_server_config(
@@ -800,8 +790,8 @@ def test_file_server_roundtrip_update_request() -> None:
         backup_server=make_location_info(),
     )
 
-    raw = ie._ser_file_server(wl, {}, {})
-    req = ie._build_fs_update_request(raw, password=None, login_user="svc_backup")
+    raw = file_servers.serialize_file_server(wl, {}, {})
+    req = file_servers.build_update_request(raw, password=None, login_user="svc_backup")
 
     assert req == FileServerUpdateRequest(
         host_ip="10.0.0.10",
@@ -812,170 +802,3 @@ def test_file_server_roundtrip_update_request() -> None:
         connection_timeout_seconds=120,
         selectors=(selector,),
     )
-
-
-# ── Remote storage round-trip ─────────────────────────────────────────────────
-
-
-def test_remote_storage_roundtrip_s3_compatible_to_add_request() -> None:
-    """_ser_remote_storage → _parse_rs_entries → _build_rs_add_request preserves the
-    endpoint, vault name, and trust flag for an S3-compatible storage."""
-    rs = make_remote_storage(storage_type=RemoteStorageType.S3_COMPATIBLE)
-    d = ie._ser_remote_storage(rs, "storage-1")
-    buf = io.StringIO()
-    ie._write_commented_section(buf, "remote_storages", [d])
-    data = yaml.safe_load(buf.getvalue())
-    creds = {
-        ("s3_compatible", rs.endpoint, rs.vault_name): {
-            "access_key": "AK",
-            "secret_key": "SK",
-            "relink_encryption_key": "RK",
-        }
-    }
-
-    entries = ie._parse_rs_entries(data, creds)
-
-    assert len(entries) == 1
-    rse = entries[0]
-    assert rse.parse_error is None
-    assert rse.name_or_id == "tiering-remote"
-    assert rse.ref_key == "storage-1"
-
-    actions = ie._select_rs_actions(entries, creds, "skip", {}, {})
-
-    assert actions == {ie._rs_key(rse): "create"}
-    assert rse.request == GenericS3StorageAddRequest(
-        access_key="AK",
-        secret_key="SK",
-        vault_name="my-bucket",
-        endpoint="https://s3.example.com:443",
-        encryption_enabled=False,
-        relink_encryption_key="RK",
-        trust_self_signed=True,
-    )
-
-
-# ── M365 auto-backup rules round-trip ─────────────────────────────────────────
-
-
-def test_m365_rules_roundtrip_user_rule_and_collab() -> None:
-    """_ser_m365_auto_backup_rules_block → _parse_m365_rule_entries restores the original
-    namespace, plan ID, and group lists."""
-    plan_uuid = "123e4567-e89b-12d3-a456-426614174001"
-    tenant = make_m365_tenant_info()
-    rule = M365AutoBackupRule(
-        uid="123e4567-e89b-12d3-a456-426614174011",
-        namespace="ns-apm-server-01",
-        tenant_id=tenant.tenant_id,
-        plan_id=plan_uuid,
-        exchange_group_ids=("123e4567-e89b-12d3-a456-426614174012",),
-        onedrive_group_ids=(),
-        chat_group_ids=(),
-    )
-    disabled = M365CollabServiceSetting(plan_id="", namespace="")
-    enabled = M365CollabServiceSetting(plan_id=plan_uuid, namespace="ns-apm-server-01")
-    result_obj = M365AutoBackupRuleListResult(
-        rules=(rule,),
-        group_exchange=disabled,
-        mysite=disabled,
-        sharepoint=enabled,
-        teams=disabled,
-    )
-    block = ie._ser_m365_auto_backup_rules_block(
-        tenant, result_obj,
-        {plan_uuid: "plan-1"}, {"ns-apm-server-01": "server-1"}, "tenant-1",
-    )
-    assert block is not None
-
-    data = {"m365_auto_backup_rules": [block]}
-    bs = make_backup_server(namespace="ns-apm-server-01")
-    rule_entries, collab_entries = ie._parse_m365_rule_entries(
-        data,
-        backup_servers_by_ref={"server-1": bs},
-        m365_plans_by_name={"M365 Daily Backup": plan_uuid},
-        plan_name_by_ref={"plan-1": "M365 Daily Backup"},
-        saas_tenants_by_ref={"tenant-1": tenant.tenant_id},
-    )
-
-    assert len(rule_entries) == 1
-    re_ = rule_entries[0]
-    assert re_.parse_error is None
-    assert re_.tenant_id == tenant.tenant_id
-    assert re_.resolved_namespace == "ns-apm-server-01"
-    assert re_.resolved_plan_id == plan_uuid
-    assert re_.exchange_groups == ["123e4567-e89b-12d3-a456-426614174012"]
-    assert re_.onedrive_groups == []
-    assert re_.chat_groups == []
-
-    assert len(collab_entries) == 1
-    ce = collab_entries[0]
-    assert ce.parse_error is None
-    assert ce.sharepoint == M365CollabServiceSetting(
-        plan_id=plan_uuid, namespace="ns-apm-server-01"
-    )
-    assert ce.group_exchange is None
-    assert ce.mysite is None
-    assert ce.teams is None
-
-
-# ── GWS auto-backup rules round-trip ──────────────────────────────────────────
-
-
-def test_gws_rules_roundtrip_user_rule_and_collab() -> None:
-    """_ser_gws_auto_backup_rules_block → _parse_gws_rule_entries restores the original
-    namespace, plan ID, group lists, and protected-account-type flags."""
-    plan_uuid = "123e4567-e89b-12d3-a456-426614174001"
-    domain = make_gws_domain_info()
-    rule = GWSAutoBackupRule(
-        uid="123e4567-e89b-12d3-a456-426614174011",
-        namespace="ns-apm-server-01",
-        domain=domain.domain,
-        plan_id=plan_uuid,
-        mail_group_ids=("123e4567-e89b-12d3-a456-426614174012",),
-        calendar_group_ids=(),
-        contact_group_ids=(),
-        drive_group_ids=(),
-    )
-    shared_drive = GWSSharedDriveSetting(
-        plan_id=plan_uuid, namespace="ns-apm-server-01", backup_user_id="",
-    )
-    result_obj = GWSAutoBackupRuleListResult(
-        rules=(rule,),
-        shared_drive_setting=shared_drive,
-        include_unlicensed_accounts=True,
-        include_archived_accounts=False,
-    )
-    block = ie._ser_gws_auto_backup_rules_block(
-        result_obj, {plan_uuid: "plan-1"}, {"ns-apm-server-01": "server-1"}, "domain-1",
-    )
-    assert block is not None
-
-    data = {"gws_auto_backup_rules": [block]}
-    bs = make_backup_server(namespace="ns-apm-server-01")
-    rule_entries, collab_entries = ie._parse_gws_rule_entries(
-        data,
-        backup_servers_by_ref={"server-1": bs},
-        gws_plans_by_name={"GWS Daily Backup": plan_uuid},
-        plan_name_by_ref={"plan-1": "GWS Daily Backup"},
-        gws_domains_by_ref={"domain-1": domain.domain},
-    )
-
-    assert len(rule_entries) == 1
-    re_ = rule_entries[0]
-    assert re_.parse_error is None
-    assert re_.domain == domain.domain
-    assert re_.resolved_namespace == "ns-apm-server-01"
-    assert re_.resolved_plan_id == plan_uuid
-    assert re_.mail_groups == ["123e4567-e89b-12d3-a456-426614174012"]
-    assert re_.calendar_groups == []
-    assert re_.contact_groups == []
-    assert re_.drive_groups == []
-
-    assert len(collab_entries) == 1
-    ce = collab_entries[0]
-    assert ce.shared_drive_parse_error is None
-    assert ce.shared_drive == GWSSharedDriveSetting(
-        plan_id=plan_uuid, namespace="ns-apm-server-01", backup_user_id="",
-    )
-    assert ce.include_unlicensed_accounts is True
-    assert ce.include_archived_accounts is False

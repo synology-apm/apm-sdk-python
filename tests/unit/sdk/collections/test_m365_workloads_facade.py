@@ -1,10 +1,4 @@
-"""Unit tests for M365PlanCollection (list/get/get_by_name).
-
-Split out of test_m365_workloads.py: M365PlanCollection is a separate collection class
-(defined in collections/protection_plans.py) from M365WorkloadCollection, so its tests get
-their own facade-split sibling file per the naming convention — see
-test_m365_workloads.py / test_m365_workloads_actions.py for M365WorkloadCollection itself.
-"""
+"""Unit tests for M365PlanCollection (list/get/get_by_name)."""
 from __future__ import annotations
 
 import pytest
@@ -45,7 +39,7 @@ async def test_m365_plan_list_parses_fields() -> None:
 
         m.get(PLANS_URL, payload={"plans": [SAMPLE_M365_PLAN]})
         collection = M365PlanCollection(session)
-        result, total = await collection.list()
+        result, _total = await collection.list()
         await session.disconnect()
 
     assert len(result) == 1
@@ -65,7 +59,7 @@ async def test_m365_plan_list_parses_schedule() -> None:
 
         m.get(PLANS_URL, payload={"plans": [SAMPLE_M365_PLAN]})
         collection = M365PlanCollection(session)
-        result, total = await collection.list()
+        result, _total = await collection.list()
         await session.disconnect()
 
     plan = result[0]
@@ -84,7 +78,7 @@ async def test_m365_plan_list_name_filter_passes_keyword() -> None:
         filtered_url = f"{PLANS_URL}&keyword=Daily"
         m.get(filtered_url, payload={"plans": [SAMPLE_M365_PLAN]})
         collection = M365PlanCollection(session)
-        result, total = await collection.list(keyword="Daily")
+        result, _total = await collection.list(keyword="Daily")
         await session.disconnect()
 
     assert len(result) == 1

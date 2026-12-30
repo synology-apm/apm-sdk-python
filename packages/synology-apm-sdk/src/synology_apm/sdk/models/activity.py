@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
 
 from ..enums import (
     ActivityWorkloadType,
@@ -16,25 +15,21 @@ from ..enums import (
     VerifyStatus,
     WorkloadCategory,
 )
-from ._shared import auto_to_dict
+from ._base import _Model
 from .hypervisor import Hypervisor
 from .location import LocationInfo
 
 
 @dataclass(frozen=True)
-class ActivityLogEntry:
+class ActivityLogEntry(_Model):
     """A single entry in an activity log."""
     timestamp: datetime
     level: LogLevel
     message: str
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True, kw_only=True)
-class Activity:
+class Activity(_Model):
     """Base class for backup and restore activity records (read-only historical view).
 
     Attributes:
@@ -80,6 +75,8 @@ class Activity:
     processed_warning_count: int | None = None
     processed_error_count: int | None = None
 
+    _dict_exclude = frozenset({"execution_id"})
+
     @property
     def items_processed(self) -> int | None:
         """Total items processed (success + warning + error); None for machine byte-level activities."""
@@ -90,10 +87,6 @@ class Activity:
             + (self.processed_warning_count or 0)
             + (self.processed_error_count or 0)
         )
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation of the fields common to all Activity subclasses."""
-        return auto_to_dict(self, exclude=frozenset({"execution_id"}))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -149,13 +142,11 @@ class RestoreActivity(Activity):
     destination_inventory: Hypervisor | None = None
     sandbox_vm_id: str | None = None
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self, exclude=frozenset({"execution_id", "sandbox_vm_id"}))
+    _dict_exclude = Activity._dict_exclude | {"sandbox_vm_id"}
 
 
 @dataclass(frozen=True)
-class M365ExportActivity:
+class M365ExportActivity(_Model):
     """An M365 mailbox PST export task record (Exchange or Group mailbox).
 
     Attributes:
@@ -183,6 +174,4 @@ class M365ExportActivity:
     finished_at: datetime | None
     version_timestamp: datetime | None = None
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self, exclude=frozenset({"execution_id"}))
+    _dict_exclude = frozenset({"execution_id"})

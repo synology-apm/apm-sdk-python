@@ -1,0 +1,311 @@
+=== $ apm_import_export.py import config.yaml -y --on-conflict overwrite
+exit code 1
+=== stdout
+=== stderr
+Using auto-detected FS credentials: config.fs-credentials.csv
+Using auto-detected storage credentials: config.storage-credentials.csv
+  Warning: saas_tenants: duplicate saas_tenants ref_key='tenant-1'
+  Warning: saas_tenants: saas_tenants ref_key='tenant-3' missing 'tenant_id'
+  Warning: gws_domains: gws_domains entry missing 'ref_key'
+  Warning: remote storage '123e4567-e89b-12d3-a456-426614174038' (type='wasabi', endpoint='', vault='no-credentials') has no matching row in storage-credentials file — skipping.
+  Warning: remote storage '123e4567-e89b-12d3-a456-426614174037' has type 'unknown' — not supported for import, skipping.
+Fetching index...
+  Warning: tenant_ref 'tenant-9' not found in saas_tenants section — skipping.
+  Warning: domain_ref 'domain-9' not found in gws_domains section — skipping.
+
+WARNING: duplicate file_server entry '10.0.0.10' (server-1, plan_ref → 'Daily Backup') — extra copy skipped.
+
+WARNING: duplicate m365_user_rule entry for tenant '123e4567-e89b-12d3-a456-426614174060' (backup_server_ref='server-1', plan_ref='plan-2') — extra copy skipped.
+
+WARNING: duplicate m365 collab_services entry for tenant '123e4567-e89b-12d3-a456-426614174060' — extra copy skipped.
+
+WARNING: duplicate gws_user_rule entry for domain 'gwsdemo.example.com' (backup_server_ref='server-2', plan_ref='plan-3') — extra copy skipped.
+
+WARNING: duplicate gws collab_services entry for domain 'gwsdemo.example.com' — extra copy skipped.
+
+WARNING: duplicate remote_storage entry 'tiering-remote' (endpoint='https://s3.example.com:443', vault='my-bucket') — extra copy skipped.
+Checking for existing plans...
+
+9 plan parse errors:
+  [protection-plan] 'M365 Daily Backup': WEEKLY schedule requires at least one weekday.
+  [protection-plan] 'GWS Hourly Backup': type conflict: YAML declares type='m365' but the existing plan is type='gws'
+  [protection-plan] 'On Demand': immutability conflict: YAML declares is_immutable=False but the existing plan has is_immutable=True
+  [protection-plan] '123e4567-e89b-12d3-a456-426614174099': protection plan UUID '123e4567-e89b-12d3-a456-426614174099' not found on this server
+  [protection-plan] 'Copied Nowhere': backup_copy destination not found for plan 'Copied Nowhere' (appliance ref='server-9')
+  [protection-plan] 'New Plan': Unknown protection plan type 'tape'; expected 'machine', 'm365', or 'gws'.
+  [retirement-plan] 'Compliance Retention': invalid literal for int() with base 10: 'soon'
+  [retirement-plan] '123e4567-e89b-12d3-a456-426614174098': retirement-plan UUID '123e4567-e89b-12d3-a456-426614174098' not found on this server
+  [tiering-plan] 'Tier Nowhere': destination not found (remote_storage ref='storage-9')
+
+3 file server parse errors:
+  [file_server] '10.0.0.15' (server-1): plan_ref 'plan-9' not found in protection_plans section
+  [file_server] '10.0.0.16' (server-9): backup_server_ref 'server-9' not found (check reference resolution errors above)
+  [file_server] '' (): host_ip is required
+
+1 remote storage parse error:
+  [remote_storage] 'wasabi-remote' (vault='my-floppy'): unrecognized storage_type 'floppy'
+
+  [m365_user_rule] '123e4567-e89b-12d3-a456-426614174060' (server-9): backup_server_ref 'server-9' not found (tenant '123e4567-e89b-12d3-a456-426614174060')
+  [m365_user_rule] '123e4567-e89b-12d3-a456-426614174060' (server-1): plan 'Daily Backup' (tenant '123e4567-e89b-12d3-a456-426614174060') not found on this server
+  [m365_user_rule] '123e4567-e89b-12d3-a456-426614174060' (server-1): plan_ref is required
+  [m365_user_rule] '123e4567-e89b-12d3-a456-426614174060' (): backup_server_ref is required
+  [m365_collab] '123e4567-e89b-12d3-a456-426614174060': backup_server_ref 'server-9' not found (tenant '123e4567-e89b-12d3-a456-426614174060' mysite); plan_ref 'plan-9' not found in protection_plans section (succeeded but not applied: group_exchange)
+
+  [gws_user_rule] 'gwsdemo.example.com' (server-9): backup_server_ref 'server-9' not found (domain 'gwsdemo.example.com')
+  [gws_collab] 'gwsdemo.example.com': plan_ref 'plan-9' not found in protection_plans section
+Checking existing M365 auto-backup rules...
+Checking existing GWS auto-backup rules...
+
+Name                                           Type                         Action   
+---------------------------------------------  ---------------------------  ---------
+Daily Backup                                   machine                      overwrite
+M365 Daily Backup                              m365                         error    
+GWS Hourly Backup                              m365                         error    
+On Demand                                      machine                      error    
+123e4567-e89b-12d3-a456-426614174099           machine                      error    
+Copied Nowhere                                 machine                      error    
+New Plan                                       tape                         error    
+Compliance Retention                           retirement-plan              error    
+123e4567-e89b-12d3-a456-426614174098           retirement-plan              error    
+123e4567-e89b-12d3-a456-426614174047           retirement-plan              overwrite
+New Retention                                  retirement-plan              create   
+Tier Old Versions                              tiering-plan                 overwrite
+Tier Nowhere                                   tiering-plan                 error    
+10.0.0.10                                      file_server                  overwrite
+10.0.0.12                                      file_server                  create   
+10.0.0.13                                      file_server                  create   
+10.0.0.14                                      file_server                  create   
+10.0.0.15                                      file_server                  error    
+10.0.0.16                                      file_server                  error    
+                                               file_server                  error    
+tiering-remote                                 remote_storage               overwrite
+wasabi-remote                                  remote_storage               error    
+123e4567-e89b-12d3-a456-426614174060:server-1  m365_user_rule               overwrite
+123e4567-e89b-12d3-a456-426614174060:server-2  m365_user_rule               create   
+123e4567-e89b-12d3-a456-426614174060:server-9  m365_user_rule               error    
+123e4567-e89b-12d3-a456-426614174060:server-1  m365_user_rule               error    
+123e4567-e89b-12d3-a456-426614174060:server-1  m365_user_rule               error    
+123e4567-e89b-12d3-a456-426614174060:          m365_user_rule               error    
+123e4567-e89b-12d3-a456-426614174060           m365_collab_services         error    
+123e4567-e89b-12d3-a456-426614174061           m365_collab_services         overwrite
+gwsdemo.example.com:server-2                   gws_user_rule                overwrite
+gwsdemo.example.com:server-9                   gws_user_rule                error    
+gwsdemo.example.com                            gws_shared_drive             error    
+gwsdemo.example.com                            gws_protected_account_types  overwrite
+gws2.example.com                               gws_shared_drive             overwrite
+gws2.example.com                               gws_protected_account_types  overwrite
+
+5 to create, 11 to overwrite, 0 to skip, 20 errors.
+
+Target: apm-server-01 (192.0.2.1) — APM 1.2-71845
+  [overwrite] RS 'tiering-remote'... ok
+  [error] RS 'wasabi-remote'... failed: unrecognized storage_type 'floppy'
+  WARNING: no credential found for endpoint='10.0.0.10', login_user='admin' in fs-credentials file — keeping existing stored password.
+  [overwrite] 'Daily Backup'... ok
+  [error] 'M365 Daily Backup'... failed: WEEKLY schedule requires at least one weekday.
+  [error] 'GWS Hourly Backup'... failed: type conflict: YAML declares type='m365' but the existing plan is type='gws'
+  [error] 'On Demand'... failed: immutability conflict: YAML declares is_immutable=False but the existing plan has is_immutable=True
+  [error] '123e4567-e89b-12d3-a456-426614174099'... failed: protection plan UUID '123e4567-e89b-12d3-a456-426614174099' not found on this server
+  [error] 'Copied Nowhere'... failed: backup_copy destination not found for plan 'Copied Nowhere' (appliance ref='server-9')
+  [error] 'New Plan'... failed: Unknown protection plan type 'tape'; expected 'machine', 'm365', or 'gws'.
+  [error] 'Compliance Retention'... failed: invalid literal for int() with base 10: 'soon'
+  [error] '123e4567-e89b-12d3-a456-426614174098'... failed: retirement-plan UUID '123e4567-e89b-12d3-a456-426614174098' not found on this server
+  [overwrite] '123e4567-e89b-12d3-a456-426614174047'... ok
+  [create] 'New Retention'... ok
+  [overwrite] 'Tier Old Versions'... ok
+  [error] 'Tier Nowhere'... failed: destination not found (remote_storage ref='storage-9')
+  [overwrite] FS '10.0.0.10'... ok
+  [create] FS '10.0.0.12'... ok
+  [error] FS '10.0.0.13'... failed: password is empty for endpoint='10.0.0.13', login_user='admin' in fs-credentials file
+  [error] FS '10.0.0.14'... failed: 'floppy' is not a valid FileServerType
+  [error] FS '10.0.0.15'... failed: plan_ref 'plan-9' not found in protection_plans section
+  [error] FS '10.0.0.16'... failed: backup_server_ref 'server-9' not found (check reference resolution errors above)
+  [error] FS ''... failed: host_ip is required
+  Warning: tenant_ref 'tenant-9' not found in saas_tenants section — skipping.
+  [overwrite] M365 m365_user_rule '123e4567-e89b-12d3-a456-426614174060:server-1'... ok
+  [create] M365 m365_user_rule '123e4567-e89b-12d3-a456-426614174060:server-2'... ok
+  [error] M365 m365_user_rule '123e4567-e89b-12d3-a456-426614174060:server-9'... failed: backup_server_ref 'server-9' not found (tenant '123e4567-e89b-12d3-a456-426614174060')
+  [error] M365 m365_user_rule '123e4567-e89b-12d3-a456-426614174060:server-1'... failed: plan 'Daily Backup' (tenant '123e4567-e89b-12d3-a456-426614174060') not found on this server
+  [error] M365 m365_user_rule '123e4567-e89b-12d3-a456-426614174060:server-1'... failed: plan_ref is required
+  [error] M365 m365_user_rule '123e4567-e89b-12d3-a456-426614174060:'... failed: backup_server_ref is required
+  [error] M365 m365_collab_services '123e4567-e89b-12d3-a456-426614174060'... failed: backup_server_ref 'server-9' not found (tenant '123e4567-e89b-12d3-a456-426614174060' mysite); plan_ref 'plan-9' not found in protection_plans section (succeeded but not applied: group_exchange)
+  [overwrite] M365 m365_collab_services '123e4567-e89b-12d3-a456-426614174061'... ok
+  Warning: domain_ref 'domain-9' not found in gws_domains section — skipping.
+  [overwrite] GWS gws_user_rule 'gwsdemo.example.com:server-2'... ok
+  [error] GWS gws_user_rule 'gwsdemo.example.com:server-9'... failed: backup_server_ref 'server-9' not found (domain 'gwsdemo.example.com')
+  [error] GWS gws_shared_drive 'gwsdemo.example.com'... failed: plan_ref 'plan-9' not found in protection_plans section
+  [overwrite] GWS gws_protected_account_types 'gwsdemo.example.com'... ok
+  [overwrite] GWS gws_shared_drive 'gws2.example.com'... ok
+  [overwrite] GWS gws_protected_account_types 'gws2.example.com'... ok
+
+Name                                           Type                         Action     Result                                                                                                                                                                                                    
+---------------------------------------------  ---------------------------  ---------  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Daily Backup                                   machine                      overwrite  ok                                                                                                                                                                                                        
+M365 Daily Backup                              m365                         error      failed: WEEKLY schedule requires at least one weekday.                                                                                                                                                    
+GWS Hourly Backup                              m365                         error      failed: type conflict: YAML declares type='m365' but the existing plan is type='gws'                                                                                                                      
+On Demand                                      machine                      error      failed: immutability conflict: YAML declares is_immutable=False but the existing plan has is_immutable=True                                                                                               
+123e4567-e89b-12d3-a456-426614174099           machine                      error      failed: protection plan UUID '123e4567-e89b-12d3-a456-426614174099' not found on this server                                                                                                              
+Copied Nowhere                                 machine                      error      failed: backup_copy destination not found for plan 'Copied Nowhere' (appliance ref='server-9')                                                                                                            
+New Plan                                       tape                         error      failed: Unknown protection plan type 'tape'; expected 'machine', 'm365', or 'gws'.                                                                                                                        
+Compliance Retention                           retirement-plan              error      failed: invalid literal for int() with base 10: 'soon'                                                                                                                                                    
+123e4567-e89b-12d3-a456-426614174098           retirement-plan              error      failed: retirement-plan UUID '123e4567-e89b-12d3-a456-426614174098' not found on this server                                                                                                              
+123e4567-e89b-12d3-a456-426614174047           retirement-plan              overwrite  ok                                                                                                                                                                                                        
+New Retention                                  retirement-plan              create     ok                                                                                                                                                                                                        
+Tier Old Versions                              tiering-plan                 overwrite  ok                                                                                                                                                                                                        
+Tier Nowhere                                   tiering-plan                 error      failed: destination not found (remote_storage ref='storage-9')                                                                                                                                            
+10.0.0.10                                      file_server                  overwrite  ok                                                                                                                                                                                                        
+10.0.0.12                                      file_server                  create     ok                                                                                                                                                                                                        
+10.0.0.13                                      file_server                  error      failed: password is empty for endpoint='10.0.0.13', login_user='admin' in fs-credentials file                                                                                                             
+10.0.0.14                                      file_server                  error      failed: 'floppy' is not a valid FileServerType                                                                                                                                                            
+10.0.0.15                                      file_server                  error      failed: plan_ref 'plan-9' not found in protection_plans section                                                                                                                                           
+10.0.0.16                                      file_server                  error      failed: backup_server_ref 'server-9' not found (check reference resolution errors above)                                                                                                                  
+                                               file_server                  error      failed: host_ip is required                                                                                                                                                                               
+tiering-remote                                 remote_storage               overwrite  ok                                                                                                                                                                                                        
+wasabi-remote                                  remote_storage               error      failed: unrecognized storage_type 'floppy'                                                                                                                                                                
+123e4567-e89b-12d3-a456-426614174060:server-1  m365_user_rule               overwrite  ok                                                                                                                                                                                                        
+123e4567-e89b-12d3-a456-426614174060:server-2  m365_user_rule               create     ok                                                                                                                                                                                                        
+123e4567-e89b-12d3-a456-426614174060:server-9  m365_user_rule               error      failed: backup_server_ref 'server-9' not found (tenant '123e4567-e89b-12d3-a456-426614174060')                                                                                                            
+123e4567-e89b-12d3-a456-426614174060:server-1  m365_user_rule               error      failed: plan 'Daily Backup' (tenant '123e4567-e89b-12d3-a456-426614174060') not found on this server                                                                                                      
+123e4567-e89b-12d3-a456-426614174060:server-1  m365_user_rule               error      failed: plan_ref is required                                                                                                                                                                              
+123e4567-e89b-12d3-a456-426614174060:          m365_user_rule               error      failed: backup_server_ref is required                                                                                                                                                                     
+123e4567-e89b-12d3-a456-426614174060           m365_collab_services         error      failed: backup_server_ref 'server-9' not found (tenant '123e4567-e89b-12d3-a456-426614174060' mysite); plan_ref 'plan-9' not found in protection_plans section (succeeded but not applied: group_exchange)
+123e4567-e89b-12d3-a456-426614174061           m365_collab_services         overwrite  ok                                                                                                                                                                                                        
+gwsdemo.example.com:server-2                   gws_user_rule                overwrite  ok                                                                                                                                                                                                        
+gwsdemo.example.com:server-9                   gws_user_rule                error      failed: backup_server_ref 'server-9' not found (domain 'gwsdemo.example.com')                                                                                                                             
+gwsdemo.example.com                            gws_shared_drive             error      failed: plan_ref 'plan-9' not found in protection_plans section                                                                                                                                           
+gwsdemo.example.com                            gws_protected_account_types  overwrite  ok                                                                                                                                                                                                        
+gws2.example.com                               gws_shared_drive             overwrite  ok                                                                                                                                                                                                        
+gws2.example.com                               gws_protected_account_types  overwrite  ok                                                                                                                                                                                                        
+
+  14 succeeded, 22 failed.
+=== reads
+backup_servers.list(limit=500, offset=0)
+gws.auto_backup_rules.list(domain='gws2.example.com')
+gws.auto_backup_rules.list(domain='gws2.example.com')
+gws.auto_backup_rules.list(domain='gwsdemo.example.com')
+gws.auto_backup_rules.list(domain='gwsdemo.example.com')
+gws.plans.list(limit=500, offset=0)
+m365.auto_backup_rules.list(tenant_id='123e4567-e89b-12d3-a456-426614174060')
+m365.auto_backup_rules.list(tenant_id='123e4567-e89b-12d3-a456-426614174060')
+m365.auto_backup_rules.list(tenant_id='123e4567-e89b-12d3-a456-426614174061')
+m365.auto_backup_rules.list(tenant_id='123e4567-e89b-12d3-a456-426614174061')
+m365.plans.list(limit=500, offset=0)
+machine.plans.list(limit=500, offset=0)
+machine.workloads.list(workload_types=[MachineWorkloadType.FS], limit=500, offset=0)
+remote_storages.list()
+retirement_plans.get(plan_id='123e4567-e89b-12d3-a456-426614174047')
+retirement_plans.get(plan_id='123e4567-e89b-12d3-a456-426614174098')
+retirement_plans.get_by_name(name='Compliance Retention')
+retirement_plans.get_by_name(name='New Retention')
+tiering_plans.get_by_name(name='Tier Nowhere')
+tiering_plans.get_by_name(name='Tier Old Versions')
+=== writes
+remote_storages.update
+    storage: <RemoteStorage 123e4567-e89b-12d3-a456-426614174037>
+    request: AccessKeyStorageUpdateRequest
+        access_key: 'AK'
+        secret_key: 'SK'
+        endpoint: 'https://s3.example.com:443'
+        trust_self_signed: True
+machine.plans.update
+    plan_id: '123e4567-e89b-12d3-a456-426614174043'
+    request: MachinePlanCreateRequest
+        name: 'Daily Backup'
+        retention: ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=14, versions=None, gfs=None)
+        schedule: ProtectionSchedule(frequency=ScheduleFrequency.DAILY, start_time=02:00:00, weekdays=[])
+        description: ''
+        is_immutable: False
+        vm_config: None
+        pc_config: None
+        ps_config: None
+        db_config: None
+        backup_window: None
+        tasks: None
+        backup_copy: BackupCopyConfig(destination=<RemoteStorage 123e4567-e89b-12d3-a456-426614174037>, retention=ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_ALL, days=None, versions=None, gfs=None), schedule=ProtectionSchedule(frequency=ScheduleFrequency.DAILY, start_time=05:00:00, weekdays=[]))
+        run_schedule_by_controller_time: False
+retirement_plans.update
+    plan_id: '123e4567-e89b-12d3-a456-426614174047'
+    request: RetirementPlanCreateRequest
+        name: 'Compliance Retention'
+        retention_days: 10
+        description: ''
+        keep_latest_version: True
+        run_schedule_by_controller_time: False
+retirement_plans.create
+    request: RetirementPlanCreateRequest
+        name: 'New Retention'
+        retention_days: None
+        description: ''
+        keep_latest_version: True
+        run_schedule_by_controller_time: False
+tiering_plans.update
+    plan_id: '123e4567-e89b-12d3-a456-426614174049'
+    request: TieringPlanCreateRequest
+        name: 'Tier Old Versions'
+        tiering_after_days: 60
+        destination: <RemoteStorage 123e4567-e89b-12d3-a456-426614174037>
+        daily_check_time: 20:00:00
+        description: ''
+        run_schedule_by_controller_time: False
+machine.workloads.update_file_server
+    workload: <MachineWorkload 123e4567-e89b-12d3-a456-426614174090>
+    request: FileServerUpdateRequest
+        host_ip: '10.0.0.10'
+        login_user: 'admin'
+        login_password: None
+        host_port: 446
+        enable_vss: False
+        connection_timeout_seconds: 180
+        selectors:
+            - FileServerPathSelector(path='', excluded_paths=[])
+machine.workloads.add_file_server
+    request: FileServerAddRequest
+        namespace: 'ns-target-01'
+        host_ip: '10.0.0.12'
+        server_type: FileServerType.SMB
+        plan_id: '123e4567-e89b-12d3-a456-426614174043'
+        login_user: 'admin'
+        login_password: 'fs-password'
+        host_port: 445
+        enable_vss: False
+        connection_timeout_seconds: 180
+        trigger_backup: False
+        selectors:
+            - FileServerPathSelector(path='', excluded_paths=[])
+m365.auto_backup_rules.update
+    rule: <M365AutoBackupRule 123e4567-e89b-12d3-a456-426614174080>
+    plan_id: '123e4567-e89b-12d3-a456-426614174045'
+    exchange_group_ids: ['123e4567-e89b-12d3-a456-426614174070']
+    onedrive_group_ids: []
+    chat_group_ids: []
+m365.auto_backup_rules.create
+    tenant_id: '123e4567-e89b-12d3-a456-426614174060'
+    namespace: 'ns-target-02'
+    plan_id: '123e4567-e89b-12d3-a456-426614174045'
+    exchange_group_ids: []
+    onedrive_group_ids: []
+    chat_group_ids: ['123e4567-e89b-12d3-a456-426614174071']
+m365.auto_backup_rules.update_collab_settings
+    tenant_id: '123e4567-e89b-12d3-a456-426614174061'
+    group_exchange: None
+    mysite: None
+    sharepoint: M365CollabServiceSetting(plan_id='123e4567-e89b-12d3-a456-426614174045', namespace='ns-target-01')
+    teams: None
+gws.auto_backup_rules.update
+    rule: <GWSAutoBackupRule 123e4567-e89b-12d3-a456-426614174081>
+    plan_id: '123e4567-e89b-12d3-a456-426614174046'
+    mail_group_ids: ['123e4567-e89b-12d3-a456-426614174072']
+    calendar_group_ids: []
+    contact_group_ids: []
+    drive_group_ids: []
+gws.auto_backup_rules.update_protected_account_types
+    domain: 'gwsdemo.example.com'
+    include_unlicensed_accounts: True
+    include_archived_accounts: True
+gws.auto_backup_rules.update_collab_settings
+    domain: 'gws2.example.com'
+    shared_drive: None
+gws.auto_backup_rules.update_protected_account_types
+    domain: 'gws2.example.com'
+    include_unlicensed_accounts: False
+    include_archived_accounts: False

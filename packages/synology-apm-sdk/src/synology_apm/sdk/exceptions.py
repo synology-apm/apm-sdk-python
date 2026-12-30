@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from ._redact import _redact
+
 
 class APMError(Exception):
     """Base class for the APM SDK exceptions.
@@ -31,10 +33,11 @@ class APMError(Exception):
     def __str__(self) -> str:
         if not self.response_body:
             return self.message
+        body = _redact(self.response_body)
         try:
-            body_str = json.dumps(self.response_body, ensure_ascii=False, indent=2)
+            body_str = json.dumps(body, ensure_ascii=False, indent=2)
         except (TypeError, ValueError):
-            body_str = repr(self.response_body)
+            body_str = repr(body)
         return f"{self.message}\nResponse body:\n{body_str}"
 
     def __repr__(self) -> str:
@@ -60,6 +63,11 @@ class AuthenticationError(APMError):
     - Incorrect username or password
     - Session expired
     - Account is locked
+
+    An expired session is re-authenticated automatically. Once the account's credentials are
+    refused during that, later calls that need to re-authenticate raise the same error without
+    another login attempt, until connect() is called again and succeeds. This also holds for
+    OTPRequiredError and OTPIncorrectError.
     """
 
 

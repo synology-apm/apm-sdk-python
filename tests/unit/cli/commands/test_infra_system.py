@@ -1,8 +1,9 @@
 """Unit tests for apm infra info command."""
 from __future__ import annotations
 
+import dataclasses
 import json
-from unittest.mock import AsyncMock
+from typing import Any
 
 import pytest
 
@@ -15,6 +16,7 @@ from synology_apm.sdk.models.system import (
     WorkloadUsageSummary,
 )
 from tests.unit.cli.conftest import invoke_cli
+from tests.unit.client_double import make_mock_client
 
 SAMPLE_MGMT = BackupServer(
     backup_server_id="bs-mgmt-001",
@@ -77,8 +79,8 @@ SAMPLE_SITE = SiteInfo(
 )
 
 
-def _make_mock_apm(site: SiteInfo = SAMPLE_SITE) -> AsyncMock:
-    mock_apm = AsyncMock()
+def _make_mock_apm(site: SiteInfo = SAMPLE_SITE) -> Any:
+    mock_apm = make_mock_client()
     mock_apm.get_site_info.return_value = site
     return mock_apm
 
@@ -118,7 +120,7 @@ def test_system_info_shows_sections_and_storage() -> None:
     assert "60.0%" in result.output
 
 
-@pytest.mark.parametrize("site_uuid,external_address,port,expected_substrings", [
+@pytest.mark.parametrize(("site_uuid", "external_address", "port", "expected_substrings"), [
     (
         "uuid-port", "apm.corp.com", "10443",
         ["https://apm.corp.com:10443", "https://apm.corp.com:10443/portal"],
@@ -178,7 +180,6 @@ def test_system_info_secondary_section_always_shown_when_none() -> None:
 
 
 def test_system_info_management_server_none_shows_not_available() -> None:
-    """When primary_management_server is None, Primary Management Server section should show 'Not available'."""
     site = SiteInfo(
         site_uuid="uuid-no-mgmt",
         external_address="",
@@ -210,7 +211,6 @@ def test_system_info_json_output() -> None:
 
 
 def test_system_info_yaml_output() -> None:
-    """infra info --output yaml should output YAML format."""
     result = invoke_cli(_make_mock_apm(), ["infra", "info", "--output", "yaml"])
 
     assert result.exit_code == 0, result.output
@@ -328,3 +328,20 @@ def test_system_info_skips_absent_workload_types() -> None:
     assert result.exit_code == 0, result.output
     assert "M365" in result.output
     assert "GWS" not in result.output
+
+
+def test_infra_info_empty_values_show_dash() -> None:
+    """The site UUID and both Management Servers' rows print "-" when there is no value."""
+    nameless: dict[str, Any] = {"name": "", "model": "", "hostname": "", "serial": ""}
+    mock_apm = make_mock_client()
+    mock_apm.get_site_info.return_value = dataclasses.replace(
+        SAMPLE_SITE, site_uuid="",
+        primary_management_server=dataclasses.replace(SAMPLE_MGMT, **nameless),
+        secondary_management_server=dataclasses.replace(SAMPLE_SECONDARY, **nameless),
+    )
+    result = invoke_cli(mock_apm, ["infra", "info"])
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert "UUID:               -" in lines
+    for label in ("Name:", "Model:", "IP:", "Serial:"):
+        assert lines.count(f"{label:<17}-") == 2

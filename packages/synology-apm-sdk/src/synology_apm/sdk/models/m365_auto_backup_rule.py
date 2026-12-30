@@ -4,11 +4,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from ._shared import auto_to_dict
+from ._base import _Model
 
 
 @dataclass(frozen=True)
-class M365AutoBackupRule:
+class M365AutoBackupRule(_Model):
     """A User Services auto-backup rule for an M365 tenant.
 
     User Services rules automatically add Exchange, OneDrive, and/or Chat members
@@ -32,13 +32,9 @@ class M365AutoBackupRule:
     onedrive_group_ids: tuple[str, ...]
     chat_group_ids: tuple[str, ...]
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class M365CollabServiceSetting:
+class M365CollabServiceSetting(_Model):
     """Auto-backup setting for one Collaboration Service type (enabled when plan_id is non-empty).
 
     Collaboration Services (Microsoft 365 Groups, SharePoint Sites, SharePoint Personal Sites,
@@ -57,13 +53,9 @@ class M365CollabServiceSetting:
         """True when this collaboration service type has an assigned backup plan."""
         return bool(self.plan_id)
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class M365AutoBackupRuleListResult:
+class M365AutoBackupRuleListResult(_Model):
     """Full auto-backup configuration for one M365 tenant.
 
     Attributes:
@@ -80,17 +72,14 @@ class M365AutoBackupRuleListResult:
     sharepoint: M365CollabServiceSetting
     teams: M365CollabServiceSetting
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(
-            self,
-            exclude=frozenset({"group_exchange", "mysite", "sharepoint", "teams"}),
-            extra={
-                "collab_settings": {
-                    "group_exchange": self.group_exchange.to_dict(),
-                    "mysite": self.mysite.to_dict(),
-                    "sharepoint": self.sharepoint.to_dict(),
-                    "teams": self.teams.to_dict(),
-                },
+    _dict_exclude = frozenset({"group_exchange", "mysite", "sharepoint", "teams"})
+
+    def _dict_extra(self) -> dict[str, Any]:
+        return {
+            "collab_settings": {
+                "group_exchange": self.group_exchange,
+                "mysite": self.mysite,
+                "sharepoint": self.sharepoint,
+                "teams": self.teams,
             },
-        )
+        }

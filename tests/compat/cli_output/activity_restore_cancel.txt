@@ -1,0 +1,96 @@
+=== answered yes
+$ synology-apm-cli activity restore cancel --id 123e4567-e89b-12d3-a456-426614174084
+input: "y\n"
+exit code: 0
+--- stdout
+
+  Confirm? [y/N]: y
+✓ Restore cancelled.
+--- stderr
+⚠ Confirm cancel restore activity?
+  Activity:  123e4567-e89b-12d3-a456-426614174084
+  Workload:  vm-web-01
+  Started:   2026-04-21 08:30:00
+  Progress:  40%
+
+=== answered no
+$ synology-apm-cli activity restore cancel --id 123e4567-e89b-12d3-a456-426614174084
+input: "n\n"
+exit code: 4
+--- stdout
+
+  Confirm? [y/N]: n
+--- stderr
+⚠ Confirm cancel restore activity?
+  Activity:  123e4567-e89b-12d3-a456-426614174084
+  Workload:  vm-web-01
+  Started:   2026-04-21 08:30:00
+  Progress:  40%
+
+Cancelled.
+
+=== no input
+$ synology-apm-cli --no-input activity restore cancel --id 123e4567-e89b-12d3-a456-426614174084
+exit code: 1
+--- stderr
+⚠ Confirm cancel restore activity?
+  Activity:  123e4567-e89b-12d3-a456-426614174084
+  Workload:  vm-web-01
+  Started:   2026-04-21 08:30:00
+  Progress:  40%
+✗ Confirmation is required: pass --yes when using --no-input.
+
+=== yes
+$ synology-apm-cli activity restore cancel --id 123e4567-e89b-12d3-a456-426614174084 --yes
+exit code: 0
+--- stdout
+✓ Restore cancelled.
+
+=== quiet, answered yes
+$ synology-apm-cli activity restore cancel --id 123e4567-e89b-12d3-a456-426614174084 --quiet
+input: "y\n"
+exit code: 0
+--- stdout
+
+  Confirm? [y/N]: y
+--- stderr
+⚠ Confirm cancel restore activity?
+  Activity:  123e4567-e89b-12d3-a456-426614174084
+  Workload:  vm-web-01
+  Started:   2026-04-21 08:30:00
+  Progress:  40%
+
+=== yes quiet
+$ synology-apm-cli activity restore cancel --id 123e4567-e89b-12d3-a456-426614174084 --yes --quiet
+exit code: 0
+
+=== no arguments
+$ synology-apm-cli activity restore cancel
+exit code: 2
+--- stderr
+Usage: synology-apm-cli activity restore cancel [OPTIONS]
+Try 'synology-apm-cli activity restore cancel -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing --id.                                                                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== with processed items
+$ synology-apm-cli activity restore cancel --id 123e4567-e89b-12d3-a456-426614174082
+input: "y\n"
+exit code: 0
+--- stdout
+
+  Confirm? [y/N]: y
+✓ Restore cancelled.
+--- stderr
+⚠ Confirm cancel restore activity?
+  Activity:  123e4567-e89b-12d3-a456-426614174082
+  Workload:  vm-web-01
+  Started:   2026-04-22 03:15:30
+  Progress:  123 items
+
+=== unknown activity
+$ synology-apm-cli activity restore cancel --id 123e4567-e89b-12d3-a456-426614174097
+exit code: 1
+--- stderr
+✗ Running activity not found, or it has already completed.

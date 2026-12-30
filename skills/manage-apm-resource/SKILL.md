@@ -10,66 +10,67 @@ existing remote storage, protection/retirement/tiering plan, file server, backup
 M365/GWS auto-backup rule:
 
 See [apm-mcp-conventions](../apm-mcp-conventions/SKILL.md) for shared conventions this skill
-relies on — especially its **Update semantics** and **Destructive action preview pattern**
-sections, which this skill's entire design depends on.
-
-**Every tool — read or mutate — identifies its target by id only.** There is no name-based
-lookup anywhere except the business `name` field you're setting on a plan (and `vault_name`,
-`export_name`, which are unrelated business fields, not lookup keys).
+relies on — especially its **Resource identification**, **Update semantics** and **Destructive action
+preview pattern** sections. Every tool that changes something here requires `admin` mode.
 
 ## Resolving the target resource
 
-1. Call the matching `list_*` tool with a `keyword` filter (plans, backup servers, all workload
-   types, and SaaS applications accept it; `list_remote_storages`/`list_hypervisors` return
-   everything unfiltered — scan the result yourself). If more than one result matches, pick the
-   right one from the returned fields (or ask the user to disambiguate) — the tool will never
-   guess for you.
-2. Call the corresponding `get_*` tool with that id to fetch the resource's full current state:
-   `get_remote_storage`, `get_protection_plan`, `get_retirement_plan`, `get_tiering_plan`,
-   `get_backup_server`, or `get_machine_workload` (for a file server). M365/GWS auto-backup rules
-   have no `get_*`/name field — match by `namespace` + `plan_id` from
+1. Find its id, or a file server's `key`, with the matching `list_*` tool.
+2. Show the user the resource's current state. A listed plan or remote storage is already complete.
+   For the others call `get_backup_server` with the id, or `get_workload` with the workload's `key`
+   (for a file server, listed by `list_machine_workloads` with `workload_types=["fs"]`). M365/GWS auto-backup
+   rules have no `get_*`/name field — match by `namespace` + `plan_id` from
    `list_m365_auto_backup_rules`/`list_gws_auto_backup_rules` to find the `uid`.
 
 ## Updating a resource
 
-**Every `update_*` tool commits immediately on the first call** — there is no preview/confirm
-step built in (unlike the delete tools below). Confirm the exact change with the user before
-calling it.
+3. **Send only what changes** (see
+   [apm-mcp-conventions](../apm-mcp-conventions/SKILL.md#update-semantics-send-only-what-changes)).
+   The settings go in one object:
 
-3. **Every `update_*` tool requires the complete desired field set on every call** — see
-   [apm-mcp-conventions](../apm-mcp-conventions/SKILL.md#update-semantics-every-field-every-time)
-   for the general rule and its two exceptions. `update_machine_file_server`'s backup scope
-   (`path` or `selectors`) is not one of those exceptions — it must be resupplied on every call,
-   and passing neither raises an error rather than silently resetting the file server to a single
-   unrestricted path; if the workload has more than one selector or any `excluded_paths`, fetch
-   `fs_config.selectors` via `get_machine_workload` and pass it back unchanged as `selectors`
-   unless you're deliberately changing scope. For every other field on every `update_*` tool, take
-   the current value from the `get_*` result in step 2 and resupply it unchanged for anything the
-   user isn't asking to change.
+   | Tool | Addressed by | Object |
+   |---|---|---|
+   | `update_machine_protection_plan`, `update_m365_protection_plan`, `update_gws_protection_plan` (the one of the plan's `category`) | `plan_id` | `plan` |
+   | `update_retirement_plan`, `update_tiering_plan` | `plan_id` | `plan` |
+   | `update_remote_storage` | `storage_id` | `storage` |
+   | `update_machine_file_server` | `workload` (its `key`) | `fs_config` |
+   | `update_m365_auto_backup_rule` | `tenant_id`, `rule_uid` | `rule` |
+   | `update_gws_auto_backup_rule` | `domain`, `rule_uid` | `rule` |
 
-4. Present the exact before/after change to the user and confirm before calling the `update_*`
-   tool — this workflow's only safety gate, since the tool itself won't ask.
+   Lists are replaced whole. To change part of one (add a path to a file server's
+   `fs_config.selectors`, edit one of a plan's `tasks`), take the current list from step 2, edit it,
+   and send the complete list.
 
-5. Call the `update_*` tool and report the result. If it fails with a permission error, tell the
-   user `admin` mode is required rather than retrying.
+   `update_remote_storage` needs the storage's credentials on every call: ask the user for them. To
+   rotate the keys of a storage, `storage` is just
+   `{"access_key": "<ask the user>", "secret_key": "<ask the user>"}`; for an `s3_compatible` or
+   `active_protect_vault` storage, `trust_self_signed` is required too: `true` if its endpoint uses a
+   self-signed certificate, else `false` (ask the user which). Only
+   the credentials, the `endpoint` and an Azure `client_id` can change; a storage has no name to set and
+   no description.
+
+   When a file server's `login_user` changes, ask whether the password changes too: without
+   `login_password` the stored one stays.
+
+4. Present the exact before/after change to the user and confirm it before calling the `update_*`
+   tool: the tool itself won't ask.
+
+5. Call the `update_*` tool and report the result.
 
 ## Assigning a tiering plan to a backup server
 
-`change_backup_server_tiering_plan` assigns (or removes, with `tiering_plan_id=None`) the
-tiering plan on a DP-type backup server — it's a single-field settings change on the server
-resource, not a plan-level operation. Resolve the server's id with `list_backup_servers`
-(step 1 above) and the tiering plan's id with `list_tiering_plans`, confirm the change with the
-user, then call it. Requires `admin` mode.
+`change_backup_server_tiering_plan` sets the tiering plan of a DP-type backup server. Resolve the
+server's id with `list_backup_servers` and the plan's with `list_tiering_plans`, confirm the change
+with the user, then call it. `tiering_plan_id: null` removes the current plan.
 
 ## Updating collaboration settings
 
-`update_m365_collab_settings`/`update_gws_collab_settings` replace a tenant's/domain's entire
-collaboration-service configuration in one call (M365: four service types; GWS: one, Shared
-Drives only) — see [provision-apm-config](../provision-apm-config/SKILL.md) (stage g for M365,
-stage i for GWS) for the exact parameter shape. Always call `list_m365_auto_backup_rules`/
-`list_gws_auto_backup_rules` first to read the current settings, and re-supply every service
-type that's already enabled and that you don't intend to change — omitted types are reset to
-disabled, not left unchanged.
+`update_m365_collab_settings` (four services) and `update_gws_collab_settings` (Shared Drives only)
+change a tenant's/domain's collaboration-service configuration, and
+`update_gws_protected_account_types` whether unlicensed/archived accounts are auto-protected — see
+[provision-apm-config](../provision-apm-config/SKILL.md) (stage g for M365, stages i and j for GWS)
+for the parameters. Read the current settings with `list_m365_auto_backup_rules`/
+`list_gws_auto_backup_rules` to show the user the change, then pass only the service that changes.
 
 ## Removing a resource
 
@@ -77,16 +78,19 @@ disabled, not left unchanged.
 `delete_tiering_plan`, `delete_m365_auto_backup_rule`, and `delete_gws_auto_backup_rule` all use
 the
 [destructive-action preview/confirm pattern](../apm-mcp-conventions/SKILL.md#destructive-action-preview-pattern).
-Resolve the target's id first (per "Resolving the target resource" above; the auto-backup-rule
-tools take the `uid` found via `list_m365_auto_backup_rules`/`list_gws_auto_backup_rules`).
+Resolve the target's id first (per "Resolving the target resource" above).
 
-`delete_remote_storage` fails if the storage is still referenced by an active tiering plan or
-retirement plan — resolve or reassign those references first (see
+`delete_remote_storage` fails if the storage is still referenced by a protection plan (as its Backup
+Copy destination) or a tiering plan. The preview does not show this, only the confirmed call fails, so
+check the destinations in `list_protection_plans` and `list_tiering_plans` before, and resolve or
+reassign those references first (see
 [provision-apm-config](../provision-apm-config/SKILL.md) for bulk reassignment, or the update
-steps above for a single plan). All of these require `admin` mode.
+steps above for a single plan). A plan that is still in use cannot be deleted either: the
+preview's `workload_count` (`server_count` for a tiering plan) shows how much is assigned to it —
+reassign that first (see [reassign-or-retire-workload](../reassign-or-retire-workload/SKILL.md) for
+workloads).
 
 ## See also
 
-- [apm-mcp-conventions](../apm-mcp-conventions/SKILL.md) — list vs. get field completeness, pagination convention, permission modes, the update-semantics table, and the destructive-action preview pattern
 - [provision-apm-config](../provision-apm-config/SKILL.md) — for bulk-creating or updating many resources at once from a config description, rather than one specific resource
 - [reassign-or-retire-workload](../reassign-or-retire-workload/SKILL.md) — the workload-level analog of this resource-level skill: moving a workload to a different plan, or retiring/deleting the workload itself

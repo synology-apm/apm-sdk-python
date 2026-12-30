@@ -15,8 +15,7 @@ valid account.
 
 The MCP server does not collect or store APM credentials itself — it connects using a
 `synology-apm-cli` config profile. Configure the `default` profile once, before installing
-the MCP server in any client — the config file it writes persists on disk, so there is no
-need to install the CLI permanently just for this:
+the MCP server in any client; this does not need the CLI to be installed:
 
 ```bash
 uvx synology-apm-cli config set
@@ -29,9 +28,8 @@ To use a name other than `default`, pass `--profile <name>` and select it with t
 --profile <name>`.
 
 If the account has two-factor authentication enabled, `config set` also prompts once for a
-verification code and registers this device as trusted for the profile — the MCP server itself
-never handles a two-factor code; it only ever uses whatever trusted device `config set` already
-registered for the profile it's pointed at. See "Troubleshooting" below.
+verification code and registers this device as trusted for the profile. The MCP server itself
+never prompts for a code; it uses the trusted device registered for its profile.
 
 ## Claude Desktop App (plugin)
 
@@ -96,8 +94,7 @@ APM_MCP_MODE = "operator"
 
 ## Environment Variables
 
-Reference for every variable the `env` block (see the manual config examples above)
-accepts.
+Set these in the `env` block of the manual configs above.
 
 `APM_PROFILE`/`APM_HOST`/`APM_USERNAME`/`APM_PASSWORD`/`APM_NO_VERIFY_SSL` are the same
 connection settings `synology-apm-cli` resolves:
@@ -119,26 +116,23 @@ MCP-specific settings, with no `synology-apm-cli` equivalent:
 | Variable | Purpose |
 |----------|---------|
 | `APM_MCP_MODE` | Controls which tools are registered: `readonly`, `operator` (default), or `admin`. See Operation Modes below. |
-| `APM_MCP_AUDIT_LOG` | Path to a JSON-lines audit log file recording mutating operations. See Audit Log below. |
+| `APM_MCP_AUDIT_LOG` | Path to a JSON-lines audit log file. See Audit Log below. |
 
 ## Operation Modes
 
-Set `APM_MCP_MODE` (default: `operator`) to control which tools are available:
-
 | Mode | Tools available |
 |------|-----------------|
-| `readonly` | Read-only queries: list/get workloads, plans, activities, logs, site info |
-| `operator` | Above + trigger backups, cancel activities, manage M365 exports, start sandboxes, view their screens, and open their consoles |
-| `admin` | Full access: lock/unlock backup versions, retire workloads and change their plans, create/update/delete plans, workloads, infrastructure |
+| `readonly` | Read-only queries: list/get workloads, plans, activities, mailbox exports, logs, site info |
+| `operator` | Above + trigger backups, cancel activities, start, cancel and download M365 mailbox exports, start sandboxes, view their screens, and open their consoles |
+| `admin` | Above + lock/unlock backup versions, retire and delete workloads and change their plans, manage file servers, plans, remote storage, assign tiering plans to backup servers, auto-backup rules, and collaboration settings |
 
-Tools not available in the current mode are never registered on the server process: they
-are hidden from the agent's `tools/list` response and cannot be invoked via `tools/call`,
-regardless of how a client learns their name.
+Tools not available in the current mode are not registered: the agent neither sees them nor
+can call them.
 
 ## Audit Log
 
-To record a JSON audit trail of all mutating operations, set `APM_MCP_AUDIT_LOG` to a file
-path:
+To record every call that changes something, opens a sandbox's console or takes its screenshot, or
+gets the download link of a mailbox export, set `APM_MCP_AUDIT_LOG` to a file path:
 
 ```json
 "env": {
@@ -149,52 +143,61 @@ path:
 
 Each line is a JSON object:
 ```json
-{"ts": "2026-07-15T10:30:00Z", "tool": "backup_machine_workload", "params": {"workload_id": "123e4567-e89b-12d3-a456-426614174001"}, "outcome": "ok"}
+{"ts": "2026-07-15T10:30:00Z", "tool": "backup_workload", "params": {"workload": {"category": "machine", "workload_id": "123e4567-e89b-12d3-a456-426614174001", "namespace": "123e4567-e89b-12d3-a456-426614174000"}}, "outcome": "ok"}
 ```
+
+`params` holds the arguments that identify what was acted on, never passwords, access keys, other
+secrets, or the link or image a call returns.
 
 ## Troubleshooting
 
-The server always starts, whether or not it can actually reach APM: no connection settings
-found at all, an invalid or expired password, an unreachable host, a self-signed
-certificate without `APM_NO_VERIFY_SSL` set, a target that is not the primary APM
-management server, or a two-factor-enabled account with no valid trusted device registered
-for the profile, all print a diagnostic line to stderr (visible when running
-`synology-apm-mcp` directly, or in the host application's MCP server logs, e.g. the Claude
-desktop app's Developer settings) but do not stop the process. Every tool call then returns a
-JSON error describing the failure together with a hint to reconfigure: re-run `uvx
-synology-apm-cli config set`, fix the `APM_HOST`/`APM_USERNAME`/`APM_PASSWORD`/
-`APM_NO_VERIFY_SSL` environment variables directly, or select a different configured profile
-via `APM_PROFILE`, then restart the MCP server. For the two-factor case specifically, the MCP
-server never prompts for a code itself — run `uvx synology-apm-cli config set` (with
-`--profile <name>` for a non-default profile) once to complete the two-factor prompt and
-register a trusted device, then restart the MCP server.
+The server starts whether or not it can connect to APM. Without a connection, each tool call
+returns a JSON error describing the failure together with a hint. What the server does next
+depends on the failure:
 
-The one case that does exit immediately at startup is an unrecognized `APM_MCP_MODE` value
-— that is a deployment misconfiguration, not a credentials problem, and there is no
-sensible set of tools to register without knowing which mode was intended.
+- **APM could not be reached** (unreachable host, timeout, a self-signed certificate without
+  `APM_NO_VERIFY_SSL`): each tool call tries to connect again and proceeds as soon as it
+  succeeds, so a problem on the APM side needs no restart of the MCP server.
+- **APM rejected the settings** (wrong password, two-factor authentication without a valid
+  trusted device, not the primary management server) or there are none: the server does not try
+  again, because repeated rejected sign-ins can lock the account. Correct the settings and
+  restart the MCP server.
+
+The connection settings are read once, when the server starts. To correct them, re-run
+`uvx synology-apm-cli config set` (with `--profile <name>` for a non-default profile), which also
+registers a trusted device for two-factor authentication; or fix the environment variables; or
+select a different configured profile via `APM_PROFILE`.
+
+Missing settings are also reported on stderr at startup, visible when running `synology-apm-mcp`
+directly, or in the host application's MCP server logs (e.g. the Claude desktop app's Developer
+settings). `synology-apm-mcp --debug` prints every request to APM there too.
+
+The server exits at startup only for an unrecognized `APM_MCP_MODE` value.
 
 ## Available Tools
 
-The MCP server exposes tools across seven domains:
+The MCP server exposes tools across eight domains:
 
 - **Infrastructure**: site info, backup servers, remote storage, hypervisors
-- **Machine workloads**: list, get, backup, cancel, versions, lock/unlock, file servers, change plan, retire, delete, sandbox recovery drills (resources, start with an optional dry run, screenshot, console link)
-- **M365 workloads**: list, get, backup, cancel, versions, lock/unlock, exports, auto backup rules, collaboration settings, change plan, retire, delete, tenant lookup
-- **GWS workloads**: list, get, backup, cancel, versions, lock/unlock, auto backup rules, collaboration settings, protected account types, change plan, retire, delete, domain lookup
+- **Workloads** (machine, Microsoft 365, and Google Workspace): one list tool per category, then get, backup, cancel, versions, lock/unlock, change plan, retire, and delete through one set of tools, which take the `key` that every listed workload carries
+- **Machine**: file servers, sandbox recovery drills (resources, start with an optional dry run, screenshot, console link), verification videos
+- **M365**: mailbox exports, auto-backup rules, collaboration settings, tenant lookup
+- **GWS**: auto-backup rules, collaboration settings, protected account types, domain lookup
 - **Plans**: protection, retirement, and tiering plans — list, get, create, update, delete
-- **Activities**: backup and restore activities — list, get, cancel (canceling a sandbox deletes it)
+- **Activities**: backup and restore activities — list, get, cancel (canceling a restore asks for confirmation first, since it deletes a sandbox)
 - **Logs**: activity, drive, connection, and system logs (DP appliances only)
 
-Plus six **MCP resources** for stable, small reference data: `apm://site` (site overview
+The tools that create or update a plan, a remote storage, a file server, an auto-backup rule or
+collaboration settings take one object, in the shape the matching get or list tool returns. An
+update holds only what changes: a setting that is left out keeps its current value. Credentials are
+never returned, so updating a remote storage always needs them again, and for S3-compatible storage and
+ActiveProtect Vault also whether to trust a self-signed certificate (`trust_self_signed`).
+
+Small, stable reference data is also available as **MCP resources**: `apm://site` (site overview
 including workload counts by type), `apm://servers`, `apm://plans/protection`,
 `apm://plans/retirement`, `apm://plans/tiering`, `apm://saas-applications`, and the
-`apm://server/{server_id}` resource template. For workload queries use the
-`list_machine_workloads`, `list_m365_workloads`, and `list_gws_workloads` tools, which support
-filtering (including by backup status, and for Machine workloads also verification status) and
-pagination. List resources include `"truncated": true` when the result set exceeds 500 items,
-indicating that further pages are available via the corresponding list tool. The paginated,
-filterable `list_saas_applications` tool (plus `get_m365_tenant` / `get_gws_domain` for a single
-tenant/domain) complements the `apm://saas-applications` resource for larger tenant/domain lists.
+`apm://server/{server_id}` resource template. A list resource holds at most 500 items and says
+`"truncated": true` when there are more; the corresponding list tool returns the other pages.
 
 > **Note:** The sandbox screenshot tool returns an image. The sandbox console link works once
 > and must be opened in a browser that can reach the backup server running the sandbox.
@@ -219,13 +222,12 @@ workflow skills are also available (a manually configured server does not get th
 - **manage-running-jobs-and-version-locks** — Cancel a running backup/restore/export job, or lock/unlock a backup version
 - **reassign-or-retire-workload** — Move a workload to a different plan, or retire/delete it
 - **sandbox-recovery-drill** — Boot a PS/VM backup in the built-in sandbox, check its screen, then clean up
-- **apm-mcp-conventions** — Shared reference (list-vs-get field completeness, pagination, permission modes, update semantics, destructive action preview pattern) the other skills point to; not a task on its own
+- **apm-mcp-conventions** — Shared reference (list-vs-get field completeness, pagination, permission modes, workload keys, update semantics, destructive action preview pattern) the other skills point to; not a task on its own
 
 ## Local Development
 
-The setups above install and run the *published* `synology-apm-mcp` package via `uvx`. To point a
-client at your own checkout instead — for testing local changes before they're published — run
-from the repo root and replace `command`/`args` in either manual config above with:
+The setups above run the *published* `synology-apm-mcp` package. To point a client at your own
+checkout instead, replace `command`/`args` in either manual config above with:
 
 ```json
 "command": "uv",

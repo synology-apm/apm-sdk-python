@@ -1,0 +1,22 @@
+=== $ apm_import_export.py import config.yaml --dry-run --type file-server
+exit code 0
+=== stdout
+=== stderr
+Using auto-detected FS credentials: config.fs-credentials.csv
+Using auto-detected storage credentials: config.storage-credentials.csv
+Fetching index...
+Checking for existing plans...
+
+Name       Type         Action
+---------  -----------  ------
+10.0.0.10  file_server  skip  
+
+0 to create, 0 to overwrite, 1 to skip, 0 errors.
+=== reads
+backup_servers.list(limit=500, offset=0)
+gws.plans.list(limit=500, offset=0)
+m365.plans.list(limit=500, offset=0)
+machine.plans.list(limit=500, offset=0)
+machine.workloads.list(workload_types=[MachineWorkloadType.FS], limit=500, offset=0)
+remote_storages.list()
+=== writes

@@ -1,29 +1,30 @@
 """Tiering plan list/get/create/update/delete tools."""
 from __future__ import annotations
 
-from datetime import time
 from typing import Any
 
 from fastmcp import Context
 
-from synology_apm.mcp._helpers import LIST_RESULT_SUFFIX, ToolResult, get_tool, list_tool
+from synology_apm.mcp._errors import InvalidArgumentError
+from synology_apm.mcp._helpers import LIST_RESULT_SUFFIX, LimitParam, OffsetParam, ToolResult, get_result, list_result
+from synology_apm.mcp._models import TieringPlanChanges, TieringPlanInput
 from synology_apm.mcp._registrar import ToolRegistrar
-from synology_apm.mcp._security import DESTRUCTIVE_PREVIEW_SUFFIX, run_audited_tool
-from synology_apm.mcp.tools.plans._builders_common import _parse_required_time, _parse_time
-from synology_apm.mcp.tools.plans.common import register_delete_plan_tool
-from synology_apm.sdk import APMClient, TieringPlanCreateRequest
+from synology_apm.mcp._requests import tiering_plan_request, updated_input
+from synology_apm.mcp._security import DESTRUCTIVE_PREVIEW_SUFFIX, audit_params, run_audited_tool
+from synology_apm.mcp.tools.plans.common import plan_and_changes, register_delete_plan_tool
+from synology_apm.sdk import APMClient
 
 
-def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
-    @registrar.tool(description=f"List tiering plans. Filter by name. {LIST_RESULT_SUFFIX}")
+def register(registrar: ToolRegistrar) -> None:
+    @registrar.tool(description=f"List tiering plans. keyword matches the name. {LIST_RESULT_SUFFIX}")
     async def list_tiering_plans(
         ctx: Context,
         keyword: str | None = None,
-        limit: int = 100,
-        offset: int = 0,
+        limit: LimitParam = 100,
+        offset: OffsetParam = 0,
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
-        return await list_tool(
+        return await list_result(
             apm.tiering_plans.list(keyword=keyword, limit=limit, offset=offset),
             lambda x: x.to_dict(),
             offset=offset,
@@ -35,69 +36,41 @@ def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
         plan_id: str,
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
-        return await get_tool(apm.tiering_plans.get(plan_id), lambda x: x.to_dict())
+        return await get_result(apm.tiering_plans.get(plan_id), lambda x: x.to_dict())
 
-    @registrar.tool("admin", description="Create a tiering plan. destination_storage_id identifies the remote storage (use list_remote_storages to find it). tiering_after_days: data older than this is tiered. daily_check_time: HH:MM (default 20:00).")
-    async def create_tiering_plan(
-        ctx: Context,
-        name: str,
-        tiering_after_days: int,
-        destination_storage_id: str,
-        daily_check_time: str = "20:00",
-        description: str = "",
-        run_schedule_by_controller_time: bool = False,
-    ) -> ToolResult:
+    @registrar.tool("admin", description=(
+        "Create a tiering plan. plan has the shape get_tiering_plan returns; name, tiering_after_days and "
+        "destination.identifier are required."
+    ))
+    async def create_tiering_plan(ctx: Context, plan: TieringPlanInput) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
 
         async def _create() -> dict[str, Any]:
-            storage = await apm.remote_storages.get(destination_storage_id)
-            plan = await apm.tiering_plans.create(
-                TieringPlanCreateRequest(
-                    name=name,
-                    tiering_after_days=tiering_after_days,
-                    destination=storage,
-                    daily_check_time=_parse_time(daily_check_time) or time(20, 0),
-                    description=description,
-                    run_schedule_by_controller_time=run_schedule_by_controller_time,
-                )
-            )
-            return plan.to_dict()
+            destination = await apm.remote_storages.get(plan.destination.identifier)
+            return (await apm.tiering_plans.create(tiering_plan_request(plan, destination))).to_dict()
 
-        return await run_audited_tool(_create(), action="create_tiering_plan", params={"name": name})
+        return await run_audited_tool(_create(), "create_tiering_plan", audit_params(plan=plan))
 
-    @registrar.tool("admin", description=(
-        "Update an existing tiering plan by ID. All fields except run_schedule_by_controller_time "
-        "(defaults to false, resetting it if omitted) must be supplied explicitly — call "
-        "get_tiering_plan first and resupply its current values for anything you don't intend to change."
+    @registrar.tool("admin", idempotent=True, description=(
+        "Update a tiering plan by ID. plan holds only what changes: an omitted field keeps its current value. "
+        "If the plan's current destination cannot be read, destination must be given."
     ))
-    async def update_tiering_plan(
-        ctx: Context,
-        plan_id: str,
-        name: str,
-        tiering_after_days: int,
-        destination_storage_id: str,
-        daily_check_time: str,
-        description: str,
-        run_schedule_by_controller_time: bool = False,
-    ) -> ToolResult:
+    async def update_tiering_plan(ctx: Context, plan_id: str, plan: TieringPlanChanges) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
 
         async def _update() -> dict[str, Any]:
-            storage = await apm.remote_storages.get(destination_storage_id)
-            updated = await apm.tiering_plans.update(
-                plan_id,
-                TieringPlanCreateRequest(
-                    name=name,
-                    tiering_after_days=tiering_after_days,
-                    destination=storage,
-                    daily_check_time=_parse_required_time(daily_check_time),
-                    description=description,
-                    run_schedule_by_controller_time=run_schedule_by_controller_time,
-                ),
-            )
-            return updated.to_dict()
+            current, given = await plan_and_changes(apm.tiering_plans.get, plan_id, plan)
+            if current.destination is None and "destination" not in given:
+                raise InvalidArgumentError(
+                    "plan.destination",
+                    "The plan's current destination cannot be read, so it cannot be kept: give destination.",
+                )
+            updated = updated_input("plan", current.to_dict(), given, TieringPlanInput)
+            destination = await apm.remote_storages.get(updated.destination.identifier)
+            request = tiering_plan_request(updated, destination)
+            return (await apm.tiering_plans.update(plan_id, request)).to_dict()
 
-        return await run_audited_tool(_update(), action="update_tiering_plan", params={"plan_id": plan_id})
+        return await run_audited_tool(_update(), "update_tiering_plan", audit_params(plan_id=plan_id, plan=plan))
 
     register_delete_plan_tool(
         registrar,
@@ -105,4 +78,5 @@ def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
         description=f"Delete a tiering plan by ID. {DESTRUCTIVE_PREVIEW_SUFFIX}",
         warning="This permanently deletes the tiering plan. Pass confirm=true to proceed.",
         collection_fn=lambda apm: apm.tiering_plans,
+        usage_field="server_count",
     )

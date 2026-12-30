@@ -1,0 +1,108 @@
+=== table
+$ synology-apm-cli machine sandbox resources vm-web-01
+exit code: 0
+--- stdout
+Sandbox Resources — vm-web-01
+
+── Location: apm-server-03 (default)
+Location ID:            123e4567-e89b-12d3-a456-426614174010
+CPU:                    1 - 8
+Memory:                 128 - 16384 MB
+ Network ID ┃ Network            ┃ SR-IOV    
+━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━
+ net-1      │ Default VM Network │ -         
+ net-2      │ SR-IOV Network     │ supported 
+
+── Location: apm-server-02
+Location ID:            123e4567-e89b-12d3-a456-426614174090
+CPU:                    1 - 8
+Memory:                 128 - 16384 MB
+Networks:               none
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== json
+$ synology-apm-cli machine sandbox resources vm-web-01 -o json
+exit code: 0
+--- stdout
+{
+  "locations": [
+    {
+      "location_id": "123e4567-e89b-12d3-a456-426614174010",
+      "name": "apm-server-03",
+      "max_cpu_count": 8,
+      "min_memory_mb": 128,
+      "max_memory_mb": 16384,
+      "networks": [
+        {
+          "network_id": "net-1",
+          "name": "Default VM Network",
+          "supports_sriov": false
+        },
+        {
+          "network_id": "net-2",
+          "name": "SR-IOV Network",
+          "supports_sriov": true
+        }
+      ]
+    },
+    {
+      "location_id": "123e4567-e89b-12d3-a456-426614174090",
+      "name": "apm-server-02",
+      "max_cpu_count": 8,
+      "min_memory_mb": 128,
+      "max_memory_mb": 16384,
+      "networks": []
+    }
+  ]
+}
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== yaml
+$ synology-apm-cli machine sandbox resources vm-web-01 -o yaml
+exit code: 0
+--- stdout
+locations:
+- location_id: 123e4567-e89b-12d3-a456-426614174010
+  name: apm-server-03
+  max_cpu_count: 8
+  min_memory_mb: 128
+  max_memory_mb: 16384
+  networks:
+  - network_id: net-1
+    name: Default VM Network
+    supports_sriov: false
+  - network_id: net-2
+    name: SR-IOV Network
+    supports_sriov: true
+- location_id: 123e4567-e89b-12d3-a456-426614174090
+  name: apm-server-02
+  max_cpu_count: 8
+  min_memory_mb: 128
+  max_memory_mb: 16384
+  networks: []
+
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== direct
+$ synology-apm-cli machine sandbox resources --workload-id vm --namespace 123e4567-e89b-12d3-a456-426614174003 --version-id 'failed without locations'
+exit code: 0
+--- stdout
+Sandbox Resources — vm-web-01
+
+── Location: apm-server-03 (default)
+Location ID:            123e4567-e89b-12d3-a456-426614174010
+CPU:                    1 - 8
+Memory:                 128 - 16384 MB
+ Network ID ┃ Network            ┃ SR-IOV    
+━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━
+ net-1      │ Default VM Network │ -         
+ net-2      │ SR-IOV Network     │ supported 
+
+── Location: apm-server-02
+Location ID:            123e4567-e89b-12d3-a456-426614174090
+CPU:                    1 - 8
+Memory:                 128 - 16384 MB
+Networks:               none

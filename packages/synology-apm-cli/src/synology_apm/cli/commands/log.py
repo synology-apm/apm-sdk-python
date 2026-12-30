@@ -8,10 +8,16 @@ from typing import Any
 import typer
 
 from synology_apm.cli._async import run_async
+from synology_apm.cli._columns import (
+    ACTIVITY_LOG_COLUMNS,
+    DRIVE_LOG_COLUMNS,
+    USER_EVENT_LOG_COLUMNS,
+    activity_log_to_csv_row,
+    drive_log_to_csv_row,
+    user_event_log_to_csv_row,
+)
+from synology_apm.cli._console import esc
 from synology_apm.cli._display import (
-    fmt_activity_log_type,
-    fmt_datetime,
-    fmt_server_log_level,
     print_list_footer,
 )
 from synology_apm.cli._helpers import apm_session
@@ -21,19 +27,14 @@ from synology_apm.cli._options import (
     OFFSET_OPTION,
     PAGE_ALL_OPTION,
     SEARCH_OPTION,
+    SERVER_ID_OPTION,
+    SERVER_NAME_ARGUMENT,
     SINCE_OPTION,
     UNTIL_OPTION,
+    VERBOSE_OPTION,
 )
-from synology_apm.cli._serializers import (
-    activity_log_to_csv_row,
-    activity_log_to_dict,
-    connection_log_to_csv_row,
-    connection_log_to_dict,
-    drive_log_to_csv_row,
-    drive_log_to_dict,
-    system_log_to_csv_row,
-    system_log_to_dict,
-)
+from synology_apm.cli._render import Column, build_table
+from synology_apm.cli._serializers import activity_log_to_dict, log_to_dict
 from synology_apm.cli._validate import (
     APM_ACTIVITY_LOG_TYPE_ARGS,
     LOG_LEVEL_ARGS,
@@ -44,24 +45,15 @@ from synology_apm.cli._validate import (
     validate_name_or_id_args,
 )
 from synology_apm.cli.errors import EXIT_ERROR, err_console
-from synology_apm.cli.output import ListOutputFormat, cell, console, dispatch_paginated_list, new_table
+from synology_apm.cli.output import ListOutputFormat, console, dispatch_paginated_list
 from synology_apm.sdk import (
-    APMActivityLog,
     APMClient,
     BackupServer,
     BackupServerType,
-    ConnectionLog,
-    DriveLog,
     LogLevel,
-    SystemLog,
 )
 
-app = typer.Typer(
-    name="log",
-    help="Query backup server logs.",
-    no_args_is_help=True,
-    context_settings={"help_option_names": ["-h", "--help"]},
-)
+app = typer.Typer()
 
 _LEVEL_OPTION = typer.Option(
     None, "--level",
@@ -78,7 +70,7 @@ def _list_help(summary: str, subcommand: str) -> str:
     example shared by every log list command."""
     return (
         f"{summary}\n\n"
-        f"\b\nSearch mode (server name keyword):\n"
+        f"\b\nSearch mode (server name or hostname):\n"
         f"  synology-apm-cli log {subcommand} list \"apm-server-01\"\n\n"
         f"\b\nDirect mode (server ID from synology-apm-cli infra server list --verbose):\n"
         f"  synology-apm-cli log {subcommand} list --id <server-id>"
@@ -102,7 +94,7 @@ async def _resolve_server(apm: APMClient, name: str | None, server_id: str | Non
     server = await resolve_by_name_or_id(name, server_id, apm.backup_servers.get, apm.backup_servers.get_by_name)
     if server.server_type != BackupServerType.DP:
         err_console.print(
-            f"[red]✗[/red] '{server.name}' is a NAS server — "
+            f"[red]✗[/red] '{esc(server.name)}' is a NAS server — "
             "log commands only work on DP (ActiveProtect Appliance) servers."
         )
         raise typer.Exit(code=EXIT_ERROR)
@@ -110,26 +102,6 @@ async def _resolve_server(apm: APMClient, name: str | None, server_id: str | Non
 
 
 # ── Shared list runner ────────────────────────────────────────────────────────
-
-# (header, rich Table.add_column kwargs) pairs describing one log table layout.
-_ColumnSpec = tuple[str, dict[str, Any]]
-
-_USER_EVENT_COLUMNS: list[_ColumnSpec] = [
-    ("Level", {"width": 11, "no_wrap": True}),
-    ("Time",  {"width": 19, "no_wrap": True}),
-    ("User",  {"min_width": 8, "no_wrap": True}),
-    ("Event", {"ratio": 1}),
-]
-
-
-def _user_event_row(e: ConnectionLog | SystemLog) -> list[str]:
-    return [
-        cell(fmt_server_log_level(e.level), styled=True),
-        cell(fmt_datetime(e.timestamp)),
-        cell(e.username),
-        cell(e.description),
-    ]
-
 
 async def _run_log_list(
     ctx: typer.Context,
@@ -150,8 +122,7 @@ async def _run_log_list(
     ],
     to_dict: Callable[[Any], dict[str, Any]],
     to_csv_row: Callable[[Any], dict[str, Any]],
-    columns: list[_ColumnSpec],
-    row_fn: Callable[[Any], list[str]],
+    columns: Sequence[Column[Any]],
 ) -> None:
     """Shared body for the four `log <kind> list` commands.
 
@@ -176,19 +147,13 @@ async def _run_log_list(
 
     logs, total = result
 
-    t = new_table(expand=True)
-    for header, kwargs in columns:
-        t.add_column(header, **kwargs)
-    if verbose:
-        t.add_column("Server ID", min_width=36, no_wrap=True)
-        t.add_column("Namespace", min_width=36, no_wrap=True)
-        server_cells = [cell(server.backup_server_id), cell(server.namespace)]
-    for e in logs:
-        row = row_fn(e)
-        if verbose:
-            row += server_cells
-        t.add_row(*row)
-    console.print(t)
+    server_columns: tuple[Column[Any], ...] = (
+        Column(
+            "Server ID", lambda _: server.backup_server_id, {"min_width": 36, "no_wrap": True}, verbose_only=True,
+        ),
+        Column("Namespace", lambda _: server.namespace, {"min_width": 36, "no_wrap": True}, verbose_only=True),
+    )
+    console.print(build_table([*columns, *server_columns], logs, verbose=verbose, expand=True))
     print_list_footer(console, len(logs), total, offset)
 
 
@@ -200,11 +165,8 @@ async def _run_log_list(
 @run_async
 async def activity_list(
     ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Server name keyword (search mode)"),
-    server_id: str | None = typer.Option(
-        None, "--id",
-        help="Backup Server ID (direct mode; from synology-apm-cli infra server list --verbose)",
-    ),
+    name: str | None = SERVER_NAME_ARGUMENT,
+    server_id: str | None = SERVER_ID_OPTION,
     level: list[str] | None = _LEVEL_OPTION,
     log_type: str | None = typer.Option(
         None, "--type",
@@ -217,19 +179,10 @@ async def activity_list(
     limit: int = LIMIT_OPTION,
     page_all: bool = PAGE_ALL_OPTION,
     output: ListOutputFormat = LIST_OUTPUT_OPTION,
-    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose mode"),
+    verbose: bool = VERBOSE_OPTION,
 ) -> None:
     level_enums = _parse_level(level)
     log_type_enum = parse_enum_scalar(log_type, APM_ACTIVITY_LOG_TYPE_ARGS, "type")
-
-    def _row(e: APMActivityLog) -> list[str]:
-        return [
-            cell(fmt_server_log_level(e.level), styled=True),
-            cell(fmt_activity_log_type(e.log_type)),
-            cell(fmt_datetime(e.timestamp)),
-            cell(e.username),
-            cell(e.description),
-        ]
 
     await _run_log_list(
         ctx, name=name, server_id=server_id, since=since, until=until,
@@ -241,14 +194,7 @@ async def activity_list(
         ),
         to_dict=activity_log_to_dict,
         to_csv_row=activity_log_to_csv_row,
-        columns=[
-            ("Level", {"width": 11, "no_wrap": True}),
-            ("Type",  {"width": 17, "no_wrap": True}),
-            ("Time",  {"width": 19, "no_wrap": True}),
-            ("User",  {"min_width": 8, "no_wrap": True}),
-            ("Event", {"ratio": 1}),
-        ],
-        row_fn=_row,
+        columns=ACTIVITY_LOG_COLUMNS,
     )
 
 
@@ -260,11 +206,8 @@ async def activity_list(
 @run_async
 async def drive_list(
     ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Server name keyword (search mode)"),
-    server_id: str | None = typer.Option(
-        None, "--id",
-        help="Backup Server ID (direct mode; from synology-apm-cli infra server list --verbose)",
-    ),
+    name: str | None = SERVER_NAME_ARGUMENT,
+    server_id: str | None = SERVER_ID_OPTION,
     level: list[str] | None = _LEVEL_OPTION,
     since: str | None = SINCE_OPTION,
     until: str | None = UNTIL_OPTION,
@@ -274,20 +217,9 @@ async def drive_list(
     limit: int = LIMIT_OPTION,
     page_all: bool = PAGE_ALL_OPTION,
     output: ListOutputFormat = LIST_OUTPUT_OPTION,
-    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose mode"),
+    verbose: bool = VERBOSE_OPTION,
 ) -> None:
     level_enums = _parse_level(level)
-
-    def _row(e: DriveLog) -> list[str]:
-        return [
-            cell(fmt_server_log_level(e.level), styled=True),
-            cell(fmt_datetime(e.timestamp)),
-            cell(e.model),
-            cell(e.serial),
-            cell(e.server_name),
-            cell(e.location),
-            cell(e.description),
-        ]
 
     await _run_log_list(
         ctx, name=name, server_id=server_id, since=since, until=until,
@@ -297,18 +229,9 @@ async def drive_list(
             server, levels=level_enums, since=s, until=u,
             keyword=search, location=location, limit=lim, offset=off,
         ),
-        to_dict=drive_log_to_dict,
+        to_dict=log_to_dict,
         to_csv_row=drive_log_to_csv_row,
-        columns=[
-            ("Level",         {"width": 11, "no_wrap": True}),
-            ("Time",          {"width": 19, "no_wrap": True}),
-            ("Model",         {"min_width": 10, "no_wrap": True}),
-            ("Serial Number", {"min_width": 12, "no_wrap": True}),
-            ("Server Name",   {"min_width": 10, "no_wrap": True}),
-            ("Location",      {"min_width": 8, "no_wrap": True}),
-            ("Event",         {"ratio": 1}),
-        ],
-        row_fn=_row,
+        columns=DRIVE_LOG_COLUMNS,
     )
 
 
@@ -320,11 +243,8 @@ async def drive_list(
 @run_async
 async def connection_list(
     ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Server name keyword (search mode)"),
-    server_id: str | None = typer.Option(
-        None, "--id",
-        help="Backup Server ID (direct mode; from synology-apm-cli infra server list --verbose)",
-    ),
+    name: str | None = SERVER_NAME_ARGUMENT,
+    server_id: str | None = SERVER_ID_OPTION,
     level: list[str] | None = _LEVEL_OPTION,
     since: str | None = SINCE_OPTION,
     until: str | None = UNTIL_OPTION,
@@ -333,7 +253,7 @@ async def connection_list(
     limit: int = LIMIT_OPTION,
     page_all: bool = PAGE_ALL_OPTION,
     output: ListOutputFormat = LIST_OUTPUT_OPTION,
-    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose mode"),
+    verbose: bool = VERBOSE_OPTION,
 ) -> None:
     level_enums = _parse_level(level)
     await _run_log_list(
@@ -344,10 +264,9 @@ async def connection_list(
             server, levels=level_enums, since=s, until=u,
             keyword=search, limit=lim, offset=off,
         ),
-        to_dict=connection_log_to_dict,
-        to_csv_row=connection_log_to_csv_row,
-        columns=_USER_EVENT_COLUMNS,
-        row_fn=_user_event_row,
+        to_dict=log_to_dict,
+        to_csv_row=user_event_log_to_csv_row,
+        columns=USER_EVENT_LOG_COLUMNS,
     )
 
 
@@ -359,11 +278,8 @@ async def connection_list(
 @run_async
 async def system_list(
     ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Server name keyword (search mode)"),
-    server_id: str | None = typer.Option(
-        None, "--id",
-        help="Backup Server ID (direct mode; from synology-apm-cli infra server list --verbose)",
-    ),
+    name: str | None = SERVER_NAME_ARGUMENT,
+    server_id: str | None = SERVER_ID_OPTION,
     level: list[str] | None = _LEVEL_OPTION,
     since: str | None = SINCE_OPTION,
     until: str | None = UNTIL_OPTION,
@@ -372,7 +288,7 @@ async def system_list(
     limit: int = LIMIT_OPTION,
     page_all: bool = PAGE_ALL_OPTION,
     output: ListOutputFormat = LIST_OUTPUT_OPTION,
-    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose mode"),
+    verbose: bool = VERBOSE_OPTION,
 ) -> None:
     level_enums = _parse_level(level)
     await _run_log_list(
@@ -383,8 +299,7 @@ async def system_list(
             server, levels=level_enums, since=s, until=u,
             keyword=search, limit=lim, offset=off,
         ),
-        to_dict=system_log_to_dict,
-        to_csv_row=system_log_to_csv_row,
-        columns=_USER_EVENT_COLUMNS,
-        row_fn=_user_event_row,
+        to_dict=log_to_dict,
+        to_csv_row=user_event_log_to_csv_row,
+        columns=USER_EVENT_LOG_COLUMNS,
     )

@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from typing import Any, NamedTuple
 
 from synology_apm.sdk._console import SandboxConsoles
-from synology_apm.sdk._http import WebAPISession
+from synology_apm.sdk._transport import WebAPISession
 from synology_apm.sdk.collections.backup_servers import BackupServerCollection
 from synology_apm.sdk.collections.machine import MachineWorkloadCollection
 from synology_apm.sdk.collections.machine_sandbox import MachineSandboxCollection

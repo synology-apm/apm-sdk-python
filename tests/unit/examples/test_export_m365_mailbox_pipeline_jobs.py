@@ -136,8 +136,9 @@ async def test_poll_jobs_terminal_failure_marks_job(
     assert job.outcome_msg == "failed"
     assert job.status == M365ExportStatus.FAILED
     assert job.activity is activity
-    out = capsys.readouterr().out
-    fail_line = next(line for line in out.splitlines() if "[Fail]" in line)
+    out, err = capsys.readouterr()
+    assert out == ""
+    fail_line = next(line for line in err.splitlines() if "[Fail]" in line)
     assert "alice@contoso.com (mailbox)" in fail_line
     assert "export failed after" in fail_line
 
@@ -240,8 +241,9 @@ async def test_poll_jobs_survives_poll_error_and_retries(
     assert len(tasks) == 1
     await asyncio.gather(*tasks)
     assert job.status == M365ExportStatus.READY_TO_DOWNLOAD
-    out = capsys.readouterr().out
-    assert "  [!!] Poll error for alice@contoso.com (mailbox): temporarily unavailable" in out
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "  [!!] Poll error for alice@contoso.com (mailbox): temporarily unavailable" in err
 
 async def test_poll_jobs_stops_when_interrupt_fires_during_sleep(
     monkeypatch: pytest.MonkeyPatch,
@@ -314,8 +316,9 @@ async def test_download_job_ready_result_url_selection(
     export.get_download_url_by_ready_result.assert_awaited_once_with(job.start_result)
     export.get_download_url_by_activity.assert_not_awaited()
     assert progress.downloading == 0
-    out = capsys.readouterr().out
-    done_line = next(line for line in out.splitlines() if "[Done]" in line)
+    out, err = capsys.readouterr()
+    assert out == ""
+    done_line = next(line for line in err.splitlines() if "[Done]" in line)
     assert "alice@contoso.com (mailbox)" in done_line
     assert "4.0 KB" in done_line
 
@@ -352,8 +355,9 @@ async def test_download_job_apm_error_marks_failed(
 
     assert job.outcome == "failed"
     assert job.outcome_msg == "download error: connection reset"
-    out = capsys.readouterr().out
-    assert "  [!!] alice@contoso.com (mailbox): download error: connection reset" in out
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "  [!!] alice@contoso.com (mailbox): download error: connection reset" in err
 
 async def test_download_job_os_error_removes_partial_file(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -374,8 +378,9 @@ async def test_download_job_os_error_removes_partial_file(
     assert job.outcome == "failed"
     assert job.outcome_msg == "local I/O error: disk full"
     assert not Path(job.dest_path).exists()
-    out = capsys.readouterr().out
-    assert "  [!!] alice@contoso.com (mailbox): local I/O error: disk full" in out
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "  [!!] alice@contoso.com (mailbox): local I/O error: disk full" in err
 
 async def test_download_job_cancelled_removes_partial_file_and_reraises(
     tmp_path: Path,

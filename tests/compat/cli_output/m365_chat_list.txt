@@ -1,0 +1,344 @@
+=== table
+$ synology-apm-cli m365 chat list
+exit code: 0
+--- stdout
+Tenant: Contoso (contoso.onmicrosoft.com)
+
+ Name             ┃ UPN                  ┃ Status                   ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan ┃ Backup Server ┃ Copy Destination      
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━
+ Alice            │ alice@contoso.com    │ ⠸ Backing up (321 items) │ 2026-04-22 03:15:30 │ 100.0 MB       │ 2.0 GB    │ Daily Backup    │ apm-server-01 │ DSM-Storage (MyVault) 
+ Alice            │ alice@contoso.com    │ — No Backups             │ -                   │ 0 B            │ -         │ M365 Daily      │ -             │ -                     
+Showing 2 of 2
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+
+=== json
+$ synology-apm-cli m365 chat list -o json
+exit code: 0
+--- stdout
+[
+  {
+    "workload_id": "123e4567-e89b-12d3-a456-426614174062",
+    "name": "Alice",
+    "category": "m365",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "last_backup_at": "2026-04-22T03:15:30+05:30",
+    "is_retired": false,
+    "protected_data_bytes": 104857600,
+    "status": "backing_up",
+    "backup_progress": null,
+    "items_backed_up": 321,
+    "backup_server": {
+      "is_remote_storage": false,
+      "identifier": "123e4567-e89b-12d3-a456-426614174001",
+      "name": "apm-server-01",
+      "endpoint": "192.0.2.1",
+      "vault": null
+    },
+    "backup_copy_destination": {
+      "is_remote_storage": true,
+      "identifier": "123e4567-e89b-12d3-a456-426614174002",
+      "name": "DSM-Storage",
+      "endpoint": "192.0.2.20:8444",
+      "vault": "MyVault"
+    },
+    "backup_copy_data_bytes": 2147483648,
+    "workload_type": "chat",
+    "tenant_id": "tenant-001",
+    "info": {
+      "user_principal_name": "alice@contoso.com",
+      "label": "alice@contoso.com",
+      "kind": "user"
+    },
+    "is_backing_up": true,
+    "plan_name": "Daily Backup",
+    "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+    "info_label": "alice@contoso.com"
+  },
+  {
+    "workload_id": "123e4567-e89b-12d3-a456-426614174064",
+    "name": "Alice",
+    "category": "m365",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "last_backup_at": null,
+    "is_retired": false,
+    "protected_data_bytes": 0,
+    "status": "no_backups",
+    "backup_progress": null,
+    "items_backed_up": null,
+    "backup_server": null,
+    "backup_copy_destination": null,
+    "backup_copy_data_bytes": 0,
+    "workload_type": "chat",
+    "tenant_id": "tenant-001",
+    "info": {
+      "user_principal_name": "alice@contoso.com",
+      "label": "alice@contoso.com",
+      "kind": "user"
+    },
+    "is_backing_up": false,
+    "plan_name": "M365 Daily",
+    "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+    "info_label": "alice@contoso.com"
+  }
+]
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+
+=== yaml
+$ synology-apm-cli m365 chat list -o yaml
+exit code: 0
+--- stdout
+- workload_id: 123e4567-e89b-12d3-a456-426614174062
+  name: Alice
+  category: m365
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  last_backup_at: '2026-04-22T03:15:30+05:30'
+  is_retired: false
+  protected_data_bytes: 104857600
+  status: backing_up
+  backup_progress: null
+  items_backed_up: 321
+  backup_server:
+    is_remote_storage: false
+    identifier: 123e4567-e89b-12d3-a456-426614174001
+    name: apm-server-01
+    endpoint: 192.0.2.1
+    vault: null
+  backup_copy_destination:
+    is_remote_storage: true
+    identifier: 123e4567-e89b-12d3-a456-426614174002
+    name: DSM-Storage
+    endpoint: 192.0.2.20:8444
+    vault: MyVault
+  backup_copy_data_bytes: 2147483648
+  workload_type: chat
+  tenant_id: tenant-001
+  info:
+    user_principal_name: alice@contoso.com
+    label: alice@contoso.com
+    kind: user
+  is_backing_up: true
+  plan_name: Daily Backup
+  plan_id: 123e4567-e89b-12d3-a456-426614174010
+  info_label: alice@contoso.com
+- workload_id: 123e4567-e89b-12d3-a456-426614174064
+  name: Alice
+  category: m365
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  last_backup_at: null
+  is_retired: false
+  protected_data_bytes: 0
+  status: no_backups
+  backup_progress: null
+  items_backed_up: null
+  backup_server: null
+  backup_copy_destination: null
+  backup_copy_data_bytes: 0
+  workload_type: chat
+  tenant_id: tenant-001
+  info:
+    user_principal_name: alice@contoso.com
+    label: alice@contoso.com
+    kind: user
+  is_backing_up: false
+  plan_name: M365 Daily
+  plan_id: 123e4567-e89b-12d3-a456-426614174011
+  info_label: alice@contoso.com
+
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+
+=== csv
+$ synology-apm-cli m365 chat list -o csv
+exit code: 0
+--- stdout
+name,info_label,status,last_backup_at,protected_data_bytes,backup_copy_data_bytes,plan_name,plan_id,backup_server_name,copy_destination_name,copy_destination_vault,workload_id,namespace
+Alice,alice@contoso.com,backing_up,2026-04-22T03:15:30+05:30,104857600,2147483648,Daily Backup,123e4567-e89b-12d3-a456-426614174010,apm-server-01,DSM-Storage,MyVault,123e4567-e89b-12d3-a456-426614174062,123e4567-e89b-12d3-a456-426614174003
+Alice,alice@contoso.com,no_backups,,0,0,M365 Daily,123e4567-e89b-12d3-a456-426614174011,,,,123e4567-e89b-12d3-a456-426614174064,123e4567-e89b-12d3-a456-426614174003
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+
+=== verbose
+$ synology-apm-cli m365 chat list --verbose
+exit code: 0
+--- stdout
+Tenant: Contoso (contoso.onmicrosoft.com)
+
+ Name             ┃ UPN                  ┃ Status                   ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan ┃ Backup Server ┃ Copy Destination      ┃ Workload ID                          ┃ Namespace                            ┃ Plan ID                              
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ Alice            │ alice@contoso.com    │ ⠸ Backing up (321 items) │ 2026-04-22 03:15:30 │ 100.0 MB       │ 2.0 GB    │ Daily Backup    │ apm-server-01 │ DSM-Storage (MyVault) │ 123e4567-e89b-12d3-a456-426614174062 │ 123e4567-e89b-12d3-a456-426614174003 │ 123e4567-e89b-12d3-a456-426614174010 
+ Alice            │ alice@contoso.com    │ — No Backups             │ -                   │ 0 B            │ -         │ M365 Daily      │ -             │ -                     │ 123e4567-e89b-12d3-a456-426614174064 │ 123e4567-e89b-12d3-a456-426614174003 │ 123e4567-e89b-12d3-a456-426614174011 
+Showing 2 of 2
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+
+=== retired
+$ synology-apm-cli m365 chat list --retired
+exit code: 0
+--- stdout
+Tenant: Contoso (contoso.onmicrosoft.com)
+
+ Name             ┃ UPN                  ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan      ┃ Backup Server ┃ Copy Destination      
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━
+ Alice            │ alice@contoso.com    │ 2026-04-22 03:15:30 │ 100.0 MB       │ 2.0 GB    │ Compliance Retention │ apm-server-01 │ DSM-Storage (MyVault) 
+Showing 1 of 1
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+
+=== retired verbose
+$ synology-apm-cli m365 chat list --retired --verbose
+exit code: 0
+--- stdout
+Tenant: Contoso (contoso.onmicrosoft.com)
+
+ Name             ┃ UPN                  ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan      ┃ Backup Server ┃ Copy Destination      ┃ Workload ID                          ┃ Namespace                            ┃ Plan ID                              
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ Alice            │ alice@contoso.com    │ 2026-04-22 03:15:30 │ 100.0 MB       │ 2.0 GB    │ Compliance Retention │ apm-server-01 │ DSM-Storage (MyVault) │ 123e4567-e89b-12d3-a456-426614174065 │ 123e4567-e89b-12d3-a456-426614174003 │ 123e4567-e89b-12d3-a456-426614174015 
+Showing 1 of 1
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+
+=== page-all table
+$ synology-apm-cli m365 chat list --limit 1 --page-all -o table
+exit code: 0
+--- stdout
+Tenant: Contoso (contoso.onmicrosoft.com)
+
+ Name             ┃ UPN                  ┃ Status                   ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan ┃ Backup Server ┃ Copy Destination      
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━
+ Alice            │ alice@contoso.com    │ ⠸ Backing up (321 items) │ 2026-04-22 03:15:30 │ 100.0 MB       │ 2.0 GB    │ Daily Backup    │ apm-server-01 │ DSM-Storage (MyVault) 
+ Alice            │ alice@contoso.com    │ — No Backups             │ -                   │ 0 B            │ -         │ M365 Daily      │ -             │ -                     
+Showing 2 of 2
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+
+=== page-all json
+$ synology-apm-cli m365 chat list --limit 1 --page-all -o json
+exit code: 0
+--- stdout
+{"workload_id":"123e4567-e89b-12d3-a456-426614174062","name":"Alice","category":"m365","namespace":"123e4567-e89b-12d3-a456-426614174003","last_backup_at":"2026-04-22T03:15:30+05:30","is_retired":false,"protected_data_bytes":104857600,"status":"backing_up","backup_progress":null,"items_backed_up":321,"backup_server":{"is_remote_storage":false,"identifier":"123e4567-e89b-12d3-a456-426614174001","name":"apm-server-01","endpoint":"192.0.2.1","vault":null},"backup_copy_destination":{"is_remote_storage":true,"identifier":"123e4567-e89b-12d3-a456-426614174002","name":"DSM-Storage","endpoint":"192.0.2.20:8444","vault":"MyVault"},"backup_copy_data_bytes":2147483648,"workload_type":"chat","tenant_id":"tenant-001","info":{"user_principal_name":"alice@contoso.com","label":"alice@contoso.com","kind":"user"},"is_backing_up":true,"plan_name":"Daily Backup","plan_id":"123e4567-e89b-12d3-a456-426614174010","info_label":"alice@contoso.com"}
+{"workload_id":"123e4567-e89b-12d3-a456-426614174064","name":"Alice","category":"m365","namespace":"123e4567-e89b-12d3-a456-426614174003","last_backup_at":null,"is_retired":false,"protected_data_bytes":0,"status":"no_backups","backup_progress":null,"items_backed_up":null,"backup_server":null,"backup_copy_destination":null,"backup_copy_data_bytes":0,"workload_type":"chat","tenant_id":"tenant-001","info":{"user_principal_name":"alice@contoso.com","label":"alice@contoso.com","kind":"user"},"is_backing_up":false,"plan_name":"M365 Daily","plan_id":"123e4567-e89b-12d3-a456-426614174011","info_label":"alice@contoso.com"}
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+
+=== page-all yaml
+$ synology-apm-cli m365 chat list --limit 1 --page-all -o yaml
+exit code: 0
+--- stdout
+---
+- workload_id: 123e4567-e89b-12d3-a456-426614174062
+  name: Alice
+  category: m365
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  last_backup_at: '2026-04-22T03:15:30+05:30'
+  is_retired: false
+  protected_data_bytes: 104857600
+  status: backing_up
+  backup_progress: null
+  items_backed_up: 321
+  backup_server:
+    is_remote_storage: false
+    identifier: 123e4567-e89b-12d3-a456-426614174001
+    name: apm-server-01
+    endpoint: 192.0.2.1
+    vault: null
+  backup_copy_destination:
+    is_remote_storage: true
+    identifier: 123e4567-e89b-12d3-a456-426614174002
+    name: DSM-Storage
+    endpoint: 192.0.2.20:8444
+    vault: MyVault
+  backup_copy_data_bytes: 2147483648
+  workload_type: chat
+  tenant_id: tenant-001
+  info:
+    user_principal_name: alice@contoso.com
+    label: alice@contoso.com
+    kind: user
+  is_backing_up: true
+  plan_name: Daily Backup
+  plan_id: 123e4567-e89b-12d3-a456-426614174010
+  info_label: alice@contoso.com
+
+---
+- workload_id: 123e4567-e89b-12d3-a456-426614174064
+  name: Alice
+  category: m365
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  last_backup_at: null
+  is_retired: false
+  protected_data_bytes: 0
+  status: no_backups
+  backup_progress: null
+  items_backed_up: null
+  backup_server: null
+  backup_copy_destination: null
+  backup_copy_data_bytes: 0
+  workload_type: chat
+  tenant_id: tenant-001
+  info:
+    user_principal_name: alice@contoso.com
+    label: alice@contoso.com
+    kind: user
+  is_backing_up: false
+  plan_name: M365 Daily
+  plan_id: 123e4567-e89b-12d3-a456-426614174011
+  info_label: alice@contoso.com
+
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+
+=== page-all csv
+$ synology-apm-cli m365 chat list --limit 1 --page-all -o csv
+exit code: 0
+--- stdout
+name,info_label,status,last_backup_at,protected_data_bytes,backup_copy_data_bytes,plan_name,plan_id,backup_server_name,copy_destination_name,copy_destination_vault,workload_id,namespace
+Alice,alice@contoso.com,backing_up,2026-04-22T03:15:30+05:30,104857600,2147483648,Daily Backup,123e4567-e89b-12d3-a456-426614174010,apm-server-01,DSM-Storage,MyVault,123e4567-e89b-12d3-a456-426614174062,123e4567-e89b-12d3-a456-426614174003
+Alice,alice@contoso.com,no_backups,,0,0,M365 Daily,123e4567-e89b-12d3-a456-426614174011,,,,123e4567-e89b-12d3-a456-426614174064,123e4567-e89b-12d3-a456-426614174003
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+
+=== second page
+$ synology-apm-cli m365 chat list --limit 1 --offset 1
+exit code: 0
+--- stdout
+Tenant: Contoso (contoso.onmicrosoft.com)
+
+ Name             ┃ UPN                  ┃ Status       ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan ┃ Backup Server ┃ Copy Destination 
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━
+ Alice            │ alice@contoso.com    │ — No Backups │ -                   │ 0 B            │ -         │ M365 Daily      │ -             │ -                
+Showing 2–2 of 2
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+
+=== no items
+$ synology-apm-cli m365 chat list --tenant-id example
+exit code: 0
+--- stdout
+Tenant: Contoso (contoso.onmicrosoft.com)
+
+ Name             ┃ UPN                  ┃ Status       ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan ┃ Backup Server ┃ Copy Destination 
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━
+Showing 0 of 0
+
+=== every label
+$ synology-apm-cli m365 chat list --limit 100
+exit code: 0
+--- stdout
+Tenant: Contoso (contoso.onmicrosoft.com)
+
+ Name             ┃ UPN                  ┃ Status               ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan ┃ Backup Server ┃ Copy Destination      
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━
+ Alice            │ alice@contoso.com    │ ⠸ Waiting for Backup │ 2026-04-22 03:15:30 │ 100.0 MB       │ 2.0 GB    │ Daily Backup    │ apm-server-01 │ DSM-Storage (MyVault) 
+ Alice            │ alice@contoso.com    │ ⠸ Backing up         │ 2026-04-22 03:15:30 │ 100.0 MB       │ 2.0 GB    │ Daily Backup    │ apm-server-01 │ DSM-Storage (MyVault) 
+ Alice            │ alice@contoso.com    │ ✓ Success            │ 2026-04-22 03:15:30 │ 100.0 MB       │ 2.0 GB    │ Daily Backup    │ apm-server-01 │ DSM-Storage (MyVault) 
+ Alice            │ alice@contoso.com    │ ✗ Failed             │ 2026-04-22 03:15:30 │ 100.0 MB       │ 2.0 GB    │ Daily Backup    │ apm-server-01 │ DSM-Storage (MyVault) 
+ Alice            │ alice@contoso.com    │ ⚠ Partial            │ 2026-04-22 03:15:30 │ 100.0 MB       │ 2.0 GB    │ Daily Backup    │ apm-server-01 │ DSM-Storage (MyVault) 
+ Alice            │ alice@contoso.com    │ ⊘ Canceled           │ 2026-04-22 03:15:30 │ 100.0 MB       │ 2.0 GB    │ Daily Backup    │ apm-server-01 │ DSM-Storage (MyVault) 
+ Alice            │ alice@contoso.com    │ — No Backups         │ 2026-04-22 03:15:30 │ 100.0 MB       │ 2.0 GB    │ Daily Backup    │ apm-server-01 │ DSM-Storage (MyVault) 
+ Alice            │ alice@contoso.com    │ ⟳ Deleting           │ 2026-04-22 03:15:30 │ 100.0 MB       │ 2.0 GB    │ Daily Backup    │ apm-server-01 │ DSM-Storage (MyVault) 
+ Alice            │ alice@contoso.com    │ — Retired            │ 2026-04-22 03:15:30 │ 100.0 MB       │ 2.0 GB    │ Daily Backup    │ apm-server-01 │ DSM-Storage (MyVault) 
+Showing 9 of 9
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)

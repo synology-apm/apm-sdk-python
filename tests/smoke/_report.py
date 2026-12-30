@@ -80,7 +80,7 @@ def write_index(
         lines.append(f"| | Step | Result | {detail_header} |")
         lines.append("|---|---|---|---|")
         for r in results:
-            icon = "✓" if (r.ok and not r.skipped) else ("−" if r.skipped else "✗")
+            icon = "✓" if (r.ok and not r.skipped) else ("−" if r.skipped else "✗")  # noqa: RUF001 -- an icon
             result_cell = r.label + (f" — {r.note}" if r.note else "")
             detail_cell = f"[→]({domain}.md#{step_slug(r.step)})" if r.has_detail else ""
             lines.append(f"| {icon} | `{r.step}` | {result_cell} | {detail_cell} |")

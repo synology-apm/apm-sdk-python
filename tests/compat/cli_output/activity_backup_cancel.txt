@@ -1,0 +1,96 @@
+=== answered yes
+$ synology-apm-cli activity backup cancel --id 123e4567-e89b-12d3-a456-426614174081
+input: "y\n"
+exit code: 0
+--- stdout
+
+  Confirm? [y/N]: y
+✓ Backup cancelled.
+--- stderr
+⚠ Confirm cancel backup activity?
+  Activity:  123e4567-e89b-12d3-a456-426614174081
+  Workload:  vm-web-01
+  Started:   2026-04-21 08:30:00
+  Progress:  40%
+
+=== answered no
+$ synology-apm-cli activity backup cancel --id 123e4567-e89b-12d3-a456-426614174081
+input: "n\n"
+exit code: 4
+--- stdout
+
+  Confirm? [y/N]: n
+--- stderr
+⚠ Confirm cancel backup activity?
+  Activity:  123e4567-e89b-12d3-a456-426614174081
+  Workload:  vm-web-01
+  Started:   2026-04-21 08:30:00
+  Progress:  40%
+
+Cancelled.
+
+=== no input
+$ synology-apm-cli --no-input activity backup cancel --id 123e4567-e89b-12d3-a456-426614174081
+exit code: 1
+--- stderr
+⚠ Confirm cancel backup activity?
+  Activity:  123e4567-e89b-12d3-a456-426614174081
+  Workload:  vm-web-01
+  Started:   2026-04-21 08:30:00
+  Progress:  40%
+✗ Confirmation is required: pass --yes when using --no-input.
+
+=== yes
+$ synology-apm-cli activity backup cancel --id 123e4567-e89b-12d3-a456-426614174081 --yes
+exit code: 0
+--- stdout
+✓ Backup cancelled.
+
+=== quiet, answered yes
+$ synology-apm-cli activity backup cancel --id 123e4567-e89b-12d3-a456-426614174081 --quiet
+input: "y\n"
+exit code: 0
+--- stdout
+
+  Confirm? [y/N]: y
+--- stderr
+⚠ Confirm cancel backup activity?
+  Activity:  123e4567-e89b-12d3-a456-426614174081
+  Workload:  vm-web-01
+  Started:   2026-04-21 08:30:00
+  Progress:  40%
+
+=== yes quiet
+$ synology-apm-cli activity backup cancel --id 123e4567-e89b-12d3-a456-426614174081 --yes --quiet
+exit code: 0
+
+=== no arguments
+$ synology-apm-cli activity backup cancel
+exit code: 2
+--- stderr
+Usage: synology-apm-cli activity backup cancel [OPTIONS]
+Try 'synology-apm-cli activity backup cancel -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing --id.                                                                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== with processed items
+$ synology-apm-cli activity backup cancel --id 123e4567-e89b-12d3-a456-426614174080
+input: "y\n"
+exit code: 0
+--- stdout
+
+  Confirm? [y/N]: y
+✓ Backup cancelled.
+--- stderr
+⚠ Confirm cancel backup activity?
+  Activity:  123e4567-e89b-12d3-a456-426614174080
+  Workload:  vm-web-01
+  Started:   2026-04-22 03:15:30
+  Progress:  123 items
+
+=== unknown activity
+$ synology-apm-cli activity backup cancel --id 123e4567-e89b-12d3-a456-426614174097
+exit code: 1
+--- stderr
+✗ Running activity not found, or it has already completed.

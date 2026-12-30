@@ -187,7 +187,7 @@ def _fake_apm(
 
 
 @pytest.mark.parametrize(
-    "verify_status_value, expected_job, expected_csv_status, expected_reason",
+    ("verify_status_value", "expected_job", "expected_csv_status", "expected_reason"),
     [
         (VerifyStatus.SUCCESS,       "job",  None,                     None),
         (None,                       None,   "silent",                 None),
@@ -280,7 +280,7 @@ async def test_classify_workload_success_dest_path_in_output_dir(
     apm = _fake_apm(latest_version=version)
     sem = asyncio.Semaphore(1)
 
-    job, skipped = await _classify_workload(apm, wl, str(tmp_path), sem)
+    job, _skipped = await _classify_workload(apm, wl, str(tmp_path), sem)
 
     assert job is not None
     assert os.path.dirname(job.dest_path) == str(tmp_path)
@@ -569,7 +569,7 @@ async def test_run_keyboard_interrupt_before_classification_force_interrupts(
 
 
 @pytest.mark.parametrize(
-    "type_filter,expected_types",
+    ("type_filter", "expected_types"),
     [
         ("ps", [MachineWorkloadType.PS]),
         ("vm", [MachineWorkloadType.VM]),

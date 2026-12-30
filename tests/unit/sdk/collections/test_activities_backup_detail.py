@@ -7,8 +7,9 @@ from typing import Any
 
 import pytest
 from aiointercept import aiointercept
+from yarl import URL
 
-from synology_apm.sdk._http import WebAPISession
+from synology_apm.sdk._transport import WebAPISession
 from synology_apm.sdk.collections.activities import BackupActivityCollection
 from synology_apm.sdk.enums import (
     ActivityWorkloadType,
@@ -27,6 +28,7 @@ from tests.unit.sdk.conftest import (
     LOGIN_URL,
     connected_session,
     make_session,
+    request_json,
 )
 
 RECENT_URL = (
@@ -34,6 +36,8 @@ RECENT_URL = (
     "?listMethod=RECENT&offset=0&limit=100"
     "&orderBy=ORDER_BY_START_TIME&orderDirection=ORDER_DIRECTION_DESC"
 )
+
+CANCEL_URL = f"{BASE_URL}/api/v1/activity/cancel/backup/activities"
 
 SAMPLE_ACTIVITY_RAW: dict[str, Any] = {
     "activity": {
@@ -62,7 +66,6 @@ SAMPLE_ACTIVITY_RAW: dict[str, Any] = {
 
 
 async def test_get_raises_resource_not_found() -> None:
-    """get() should raise ResourceNotFoundError when the activity is not found."""
     session = make_session()
     empty_list: dict[str, Any] = {"activities": []}
     async with aiointercept(mock_external_urls=True) as m:
@@ -146,7 +149,6 @@ async def test_get_without_logs_fetches_details_but_no_log() -> None:
 
 
 async def test_get_returns_none_optional_fields_when_detail_is_empty() -> None:
-    """When the detail API returns an empty body, optional fields should be None."""
     session = make_session()
 
     detail_url = re.compile(r".*/api/v1/activity/backup/activity.*")
@@ -199,7 +201,11 @@ async def test_get_survives_null_activity_and_detail_logs() -> None:
 
 
 def _make_activity(activity_id: str, namespace: str, category: WorkloadCategory) -> BackupActivity:
-    wt = ActivityWorkloadType.M365 if category == WorkloadCategory.M365 else ActivityWorkloadType.MACHINE_PC
+    wt = {
+        WorkloadCategory.MACHINE: ActivityWorkloadType.MACHINE_PC,
+        WorkloadCategory.M365: ActivityWorkloadType.M365,
+        WorkloadCategory.GWS: ActivityWorkloadType.GWS,
+    }[category]
     return BackupActivity(
         activity_id=activity_id,
         execution_id="EX_1",
@@ -219,50 +225,39 @@ def _make_activity(activity_id: str, namespace: str, category: WorkloadCategory)
     )
 
 
-async def test_cancel_m365_uses_m365_pairs() -> None:
-    """M365 activity cancel() should put the pair in m365NsUidPairs; deviceNsUidPairs should be empty."""
-    from unittest.mock import AsyncMock, patch
-    session = make_session()
-    act = _make_activity("f919fdce-0cbc-4489-ba3e-cf9716b94379", "9053e422-4154-4abc-b03a-6e3d8e17b2d5", WorkloadCategory.M365)
-
-    async with aiointercept(mock_external_urls=True) as m:
-        m.get(LOGIN_URL, payload=LOGIN_OK)
-        await session.connect()
-
-    with patch.object(session, "post", new_callable=AsyncMock) as mock_post:
-        mock_post.return_value = {}
-        collection = BackupActivityCollection(session)
-        await collection.cancel(act)
-        body = mock_post.call_args[1]["json"]
-
-    await session.disconnect()
-
-    assert body["m365NsUidPairs"] == [{"namespace": "9053e422-4154-4abc-b03a-6e3d8e17b2d5", "uid": "f919fdce-0cbc-4489-ba3e-cf9716b94379"}]
-    assert body["deviceNsUidPairs"] == []
-    assert body["gwNsUidPairs"] == []
+async def _cancel_and_capture_body(activity: BackupActivity) -> dict[str, Any]:
+    """Cancel ``activity`` and return the JSON body of the single request it sends."""
+    async with connected_session() as (session, m):
+        m.post(CANCEL_URL, payload={})
+        await BackupActivityCollection(session).cancel(activity)
+        return request_json(m, ("POST", URL(CANCEL_URL)))
 
 
-async def test_cancel_machine_body_format() -> None:
-    """Machine activity cancel() body should use deviceNsUidPairs (verified via direct mock)."""
-    from unittest.mock import AsyncMock, patch
-    session = make_session()
-    act = _make_activity("act-uid-002", "ns-abc", WorkloadCategory.MACHINE)
+async def test_cancel_machine_sends_pair_in_device_list_only() -> None:
+    body = await _cancel_and_capture_body(_make_activity("act-uid-001", "ns-abc", WorkloadCategory.MACHINE))
+    assert body == {
+        "deviceNsUidPairs": [{"namespace": "ns-abc", "uid": "act-uid-001"}],
+        "m365NsUidPairs": [],
+        "gwNsUidPairs": [],
+    }
 
-    async with aiointercept(mock_external_urls=True) as m:
-        m.get(LOGIN_URL, payload=LOGIN_OK)
-        await session.connect()
 
-    with patch.object(session, "post", new_callable=AsyncMock) as mock_post:
-        mock_post.return_value = {}
-        collection = BackupActivityCollection(session)
-        await collection.cancel(act)
-        body = mock_post.call_args[1]["json"]
+async def test_cancel_m365_sends_pair_in_m365_list_only() -> None:
+    body = await _cancel_and_capture_body(_make_activity("act-uid-002", "ns-abc", WorkloadCategory.M365))
+    assert body == {
+        "deviceNsUidPairs": [],
+        "m365NsUidPairs": [{"namespace": "ns-abc", "uid": "act-uid-002"}],
+        "gwNsUidPairs": [],
+    }
 
-    await session.disconnect()
 
-    assert body["deviceNsUidPairs"] == [{"namespace": "ns-abc", "uid": "act-uid-002"}]
-    assert body["m365NsUidPairs"] == []
-    assert body["gwNsUidPairs"] == []
+async def test_cancel_gws_sends_pair_in_gws_list_only() -> None:
+    body = await _cancel_and_capture_body(_make_activity("act-uid-003", "ns-abc", WorkloadCategory.GWS))
+    assert body == {
+        "deviceNsUidPairs": [],
+        "m365NsUidPairs": [],
+        "gwNsUidPairs": [{"namespace": "ns-abc", "uid": "act-uid-003"}],
+    }
 
 
 # ── get() log-entry parsing ──────────────────────────────────────────────

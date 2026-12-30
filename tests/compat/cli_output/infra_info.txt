@@ -1,0 +1,454 @@
+=== table
+$ synology-apm-cli infra info
+exit code: 0
+--- stdout
+Site Information
+──────────────────────────────────────
+UUID:               123e4567-e89b-12d3-a456-426614174040
+Management Center:  https://apm.corp.com:8443
+Recovery Portal:    https://apm.corp.com:8443/portal
+
+Primary Management Server
+──────────────────────────────────────
+Name:            apm-server-01
+Model:           DP320
+IP:              192.0.2.1
+System Version:  APM 1.2-71845
+Serial:          SN001
+Status:          ● Healthy
+
+Secondary Management Server
+──────────────────────────────────────
+Name:            nas-server-01
+Model:           DS720+
+IP:              10.0.0.10
+System Version:  Updating...
+Serial:          SN002
+Status:          ⟳ Syncing...
+
+Data Reduction Summary
+──────────────────────────────────────
+Total Logical Backup Data:   9.0 GB
+Total Physical Backup Data:  4.0 GB
+Data Reduced:                5.0 GB (55.6%)
+
+Workload Usage Summary
+──────────────────────────────────────
+Type    Workloads       Data Size
+──────────────────────────────────────
+PC              0               -
+PS              3          7.0 GB
+VM              6         14.0 GB
+FS              9         21.0 GB
+M365           12         28.0 GB
+GWS            15         35.0 GB
+──────────────────────────────────────
+Total          45        105.0 GB
+
+=== json
+$ synology-apm-cli infra info -o json
+exit code: 0
+--- stdout
+{
+  "site_uuid": "123e4567-e89b-12d3-a456-426614174040",
+  "external_address": "apm.corp.com",
+  "port": "8443",
+  "primary_management_server": {
+    "backup_server_id": "123e4567-e89b-12d3-a456-426614174001",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "server_type": "dp",
+    "name": "apm-server-01",
+    "hostname": "192.0.2.1",
+    "model": "DP320",
+    "system_version": "APM 1.2-71845",
+    "status": "healthy",
+    "is_updating": false,
+    "serial": "SN001",
+    "storage_total_bytes": 10000000000,
+    "storage_used_bytes": 3000000000,
+    "logical_backup_data_bytes": 8000000000,
+    "physical_backup_data_bytes": 3000000000,
+    "role": "primary",
+    "description": "Head office rack 4",
+    "tiering_plan_name": "30-Day Tiering",
+    "tiering_plan_destination": {
+      "is_remote_storage": true,
+      "identifier": "123e4567-e89b-12d3-a456-426614174002",
+      "name": "DSM-Storage",
+      "endpoint": "192.0.2.20:8444",
+      "vault": "MyVault"
+    },
+    "tiering_status": {
+      "status": "retry",
+      "reason": "destination_disconnected",
+      "pending_version_count": 5,
+      "remaining_bytes": 3221225472
+    },
+    "backup_data_reduction_bytes": 5000000000,
+    "backup_data_reduction_ratio": 62.5,
+    "storage_usage_pct": 30.0
+  },
+  "secondary_management_server": {
+    "backup_server_id": "123e4567-e89b-12d3-a456-426614174004",
+    "namespace": "123e4567-e89b-12d3-a456-426614174005",
+    "server_type": "nas",
+    "name": "nas-server-01",
+    "hostname": "10.0.0.10",
+    "model": "DS720+",
+    "system_version": "APM 1.2-71845",
+    "status": "syncing",
+    "is_updating": true,
+    "serial": "SN002",
+    "storage_total_bytes": null,
+    "storage_used_bytes": null,
+    "logical_backup_data_bytes": null,
+    "physical_backup_data_bytes": null,
+    "role": "secondary",
+    "description": "",
+    "tiering_plan_name": null,
+    "tiering_plan_destination": null,
+    "tiering_status": null,
+    "backup_data_reduction_bytes": null,
+    "backup_data_reduction_ratio": null,
+    "storage_usage_pct": 0.0
+  },
+  "site_storage": {
+    "logical_backup_data_bytes": 9663676416,
+    "physical_backup_data_bytes": 4294967296,
+    "backup_data_reduction_bytes": 5368709120,
+    "backup_data_reduction_ratio": 55.6
+  },
+  "workload_usage": {
+    "by_type": [
+      {
+        "workload_type": "machine_pc",
+        "total_count": 0,
+        "protected_data_bytes": 0
+      },
+      {
+        "workload_type": "machine_ps",
+        "total_count": 3,
+        "protected_data_bytes": 7516192768
+      },
+      {
+        "workload_type": "machine_vm",
+        "total_count": 6,
+        "protected_data_bytes": 15032385536
+      },
+      {
+        "workload_type": "machine_fs",
+        "total_count": 9,
+        "protected_data_bytes": 22548578304
+      },
+      {
+        "workload_type": "m365",
+        "total_count": 12,
+        "protected_data_bytes": 30064771072
+      },
+      {
+        "workload_type": "gws",
+        "total_count": 15,
+        "protected_data_bytes": 37580963840
+      }
+    ],
+    "total_count": 45,
+    "total_protected_data_bytes": 112742891520
+  }
+}
+
+=== yaml
+$ synology-apm-cli infra info -o yaml
+exit code: 0
+--- stdout
+site_uuid: 123e4567-e89b-12d3-a456-426614174040
+external_address: apm.corp.com
+port: '8443'
+primary_management_server:
+  backup_server_id: 123e4567-e89b-12d3-a456-426614174001
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  server_type: dp
+  name: apm-server-01
+  hostname: 192.0.2.1
+  model: DP320
+  system_version: APM 1.2-71845
+  status: healthy
+  is_updating: false
+  serial: SN001
+  storage_total_bytes: 10000000000
+  storage_used_bytes: 3000000000
+  logical_backup_data_bytes: 8000000000
+  physical_backup_data_bytes: 3000000000
+  role: primary
+  description: Head office rack 4
+  tiering_plan_name: 30-Day Tiering
+  tiering_plan_destination:
+    is_remote_storage: true
+    identifier: 123e4567-e89b-12d3-a456-426614174002
+    name: DSM-Storage
+    endpoint: 192.0.2.20:8444
+    vault: MyVault
+  tiering_status:
+    status: retry
+    reason: destination_disconnected
+    pending_version_count: 5
+    remaining_bytes: 3221225472
+  backup_data_reduction_bytes: 5000000000
+  backup_data_reduction_ratio: 62.5
+  storage_usage_pct: 30.0
+secondary_management_server:
+  backup_server_id: 123e4567-e89b-12d3-a456-426614174004
+  namespace: 123e4567-e89b-12d3-a456-426614174005
+  server_type: nas
+  name: nas-server-01
+  hostname: 10.0.0.10
+  model: DS720+
+  system_version: APM 1.2-71845
+  status: syncing
+  is_updating: true
+  serial: SN002
+  storage_total_bytes: null
+  storage_used_bytes: null
+  logical_backup_data_bytes: null
+  physical_backup_data_bytes: null
+  role: secondary
+  description: ''
+  tiering_plan_name: null
+  tiering_plan_destination: null
+  tiering_status: null
+  backup_data_reduction_bytes: null
+  backup_data_reduction_ratio: null
+  storage_usage_pct: 0.0
+site_storage:
+  logical_backup_data_bytes: 9663676416
+  physical_backup_data_bytes: 4294967296
+  backup_data_reduction_bytes: 5368709120
+  backup_data_reduction_ratio: 55.6
+workload_usage:
+  by_type:
+  - workload_type: machine_pc
+    total_count: 0
+    protected_data_bytes: 0
+  - workload_type: machine_ps
+    total_count: 3
+    protected_data_bytes: 7516192768
+  - workload_type: machine_vm
+    total_count: 6
+    protected_data_bytes: 15032385536
+  - workload_type: machine_fs
+    total_count: 9
+    protected_data_bytes: 22548578304
+  - workload_type: m365
+    total_count: 12
+    protected_data_bytes: 30064771072
+  - workload_type: gws
+    total_count: 15
+    protected_data_bytes: 37580963840
+  total_count: 45
+  total_protected_data_bytes: 112742891520
+
+
+=== table: no servers or address
+$ synology-apm-cli infra info
+exit code: 0
+--- stdout
+Site Information
+──────────────────────────────────────
+UUID:               123e4567-e89b-12d3-a456-426614174041
+Management Center:  -
+Recovery Portal:    -
+
+Primary Management Server
+──────────────────────────────────────
+Not available
+
+Secondary Management Server
+──────────────────────────────────────
+Not configured
+
+Data Reduction Summary
+──────────────────────────────────────
+Total Logical Backup Data:   0 B
+Total Physical Backup Data:  0 B
+Data Reduced:                0 B (0.0%)
+
+Workload Usage Summary
+──────────────────────────────────────
+Type    Workloads       Data Size
+──────────────────────────────────────
+──────────────────────────────────────
+Total           0               -
+
+=== json: no servers or address
+$ synology-apm-cli infra info -o json
+exit code: 0
+--- stdout
+{
+  "site_uuid": "123e4567-e89b-12d3-a456-426614174041",
+  "external_address": "",
+  "port": "",
+  "primary_management_server": null,
+  "secondary_management_server": null,
+  "site_storage": {
+    "logical_backup_data_bytes": 0,
+    "physical_backup_data_bytes": 0,
+    "backup_data_reduction_bytes": 0,
+    "backup_data_reduction_ratio": 0.0
+  },
+  "workload_usage": {
+    "by_type": [],
+    "total_count": 0,
+    "total_protected_data_bytes": 0
+  }
+}
+
+=== table: primary without version, default port
+$ synology-apm-cli infra info
+exit code: 0
+--- stdout
+Site Information
+──────────────────────────────────────
+UUID:               123e4567-e89b-12d3-a456-426614174042
+Management Center:  https://apm2.corp.com
+Recovery Portal:    https://apm2.corp.com/portal
+
+Primary Management Server
+──────────────────────────────────────
+Name:            nas-server-01
+Model:           DS720+
+IP:              10.0.0.10
+System Version:  Updating...
+Serial:          SN002
+Status:          ⟳ Syncing...
+
+Secondary Management Server
+──────────────────────────────────────
+Name:            apm-server-03
+Model:           DP320
+IP:              192.0.2.3
+System Version:  -
+Serial:          SN003
+Status:          ⚠ Warning
+
+Data Reduction Summary
+──────────────────────────────────────
+Total Logical Backup Data:   9.0 GB
+Total Physical Backup Data:  4.0 GB
+Data Reduced:                5.0 GB (55.6%)
+
+Workload Usage Summary
+──────────────────────────────────────
+Type    Workloads       Data Size
+──────────────────────────────────────
+PC              0               -
+PS              3          7.0 GB
+VM              6         14.0 GB
+FS              9         21.0 GB
+M365           12         28.0 GB
+GWS            15         35.0 GB
+──────────────────────────────────────
+Total          45        105.0 GB
+
+=== json: primary without version, default port
+$ synology-apm-cli infra info -o json
+exit code: 0
+--- stdout
+{
+  "site_uuid": "123e4567-e89b-12d3-a456-426614174042",
+  "external_address": "apm2.corp.com",
+  "port": "443",
+  "primary_management_server": {
+    "backup_server_id": "123e4567-e89b-12d3-a456-426614174004",
+    "namespace": "123e4567-e89b-12d3-a456-426614174005",
+    "server_type": "nas",
+    "name": "nas-server-01",
+    "hostname": "10.0.0.10",
+    "model": "DS720+",
+    "system_version": "APM 1.2-71845",
+    "status": "syncing",
+    "is_updating": true,
+    "serial": "SN002",
+    "storage_total_bytes": null,
+    "storage_used_bytes": null,
+    "logical_backup_data_bytes": null,
+    "physical_backup_data_bytes": null,
+    "role": "secondary",
+    "description": "",
+    "tiering_plan_name": null,
+    "tiering_plan_destination": null,
+    "tiering_status": null,
+    "backup_data_reduction_bytes": null,
+    "backup_data_reduction_ratio": null,
+    "storage_usage_pct": 0.0
+  },
+  "secondary_management_server": {
+    "backup_server_id": "123e4567-e89b-12d3-a456-426614174006",
+    "namespace": "123e4567-e89b-12d3-a456-426614174007",
+    "server_type": "dp",
+    "name": "apm-server-03",
+    "hostname": "192.0.2.3",
+    "model": "DP320",
+    "system_version": "",
+    "status": "warning",
+    "is_updating": false,
+    "serial": "SN003",
+    "storage_total_bytes": 10000000000,
+    "storage_used_bytes": 9500000000,
+    "logical_backup_data_bytes": 0,
+    "physical_backup_data_bytes": 3000000000,
+    "role": null,
+    "description": "",
+    "tiering_plan_name": "Unused Tiering",
+    "tiering_plan_destination": null,
+    "tiering_status": {
+      "status": "not_enabled",
+      "reason": null,
+      "pending_version_count": 0,
+      "remaining_bytes": null
+    },
+    "backup_data_reduction_bytes": 0,
+    "backup_data_reduction_ratio": 0.0,
+    "storage_usage_pct": 95.0
+  },
+  "site_storage": {
+    "logical_backup_data_bytes": 9663676416,
+    "physical_backup_data_bytes": 4294967296,
+    "backup_data_reduction_bytes": 5368709120,
+    "backup_data_reduction_ratio": 55.6
+  },
+  "workload_usage": {
+    "by_type": [
+      {
+        "workload_type": "machine_pc",
+        "total_count": 0,
+        "protected_data_bytes": 0
+      },
+      {
+        "workload_type": "machine_ps",
+        "total_count": 3,
+        "protected_data_bytes": 7516192768
+      },
+      {
+        "workload_type": "machine_vm",
+        "total_count": 6,
+        "protected_data_bytes": 15032385536
+      },
+      {
+        "workload_type": "machine_fs",
+        "total_count": 9,
+        "protected_data_bytes": 22548578304
+      },
+      {
+        "workload_type": "m365",
+        "total_count": 12,
+        "protected_data_bytes": 30064771072
+      },
+      {
+        "workload_type": "gws",
+        "total_count": 15,
+        "protected_data_bytes": 37580963840
+      }
+    ],
+    "total_count": 45,
+    "total_protected_data_bytes": 112742891520
+  }
+}

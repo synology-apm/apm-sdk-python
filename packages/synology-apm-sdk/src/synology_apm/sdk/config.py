@@ -18,8 +18,6 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 
-import keyring
-import keyring.errors
 import tomli_w
 
 from .exceptions import KeyringUnavailableError
@@ -42,7 +40,8 @@ CONFIG_FILE = CONFIG_DIR / "config.toml"
 DEFAULT_PROFILE = "default"
 
 # Stable keyring "service" naming prefix, shared by the CLI and MCP server. Changing it
-# would orphan credentials already stored in the keyring.
+# would orphan credentials already stored in the keyring. The functions below import the keyring
+# package themselves: most runs never use it.
 KEYRING_SERVICE_PREFIX = "synology-apm-cli"
 
 
@@ -70,6 +69,8 @@ def set_keyring_password(profile: str, username: str, password: str) -> None:
     Raises:
         KeyringUnavailableError: When the OS keyring backend is unavailable or the write fails.
     """
+    import keyring.errors
+
     try:
         keyring.set_password(_keyring_service(profile), username, password)
     except keyring.errors.KeyringError as exc:
@@ -82,6 +83,8 @@ def get_keyring_password(profile: str, username: str) -> str | None:
     Raises:
         KeyringUnavailableError: When the OS keyring backend is unavailable or the read fails.
     """
+    import keyring.errors
+
     try:
         return keyring.get_password(_keyring_service(profile), username)
     except keyring.errors.KeyringError as exc:
@@ -95,6 +98,8 @@ def delete_keyring_password(profile: str, username: str) -> bool:
     exist); False when the keyring backend failed and a stored credential may
     remain.
     """
+    import keyring.errors
+
     try:
         keyring.delete_password(_keyring_service(profile), username)
     except keyring.errors.PasswordDeleteError:
@@ -158,7 +163,7 @@ def load_config() -> AppConfig:
             if storage_raw is not None:
                 storage = PasswordStorage(storage_raw)
             elif stored_password:
-                # Pre-existing config file written before password_storage existed.
+                # A file may hold a password without saying how it is stored.
                 storage = PasswordStorage.PLAINTEXT
             else:
                 storage = PasswordStorage.NONE
@@ -287,18 +292,15 @@ def resolve_connection(
         A :class:`ResolvedConnection`. Its ``password`` may be an empty string
         (caller must handle this separately).
     """
-    # 1. Determine which profile to use
     effective_profile = (
         profile
         or os.environ.get("APM_PROFILE", "")
         or DEFAULT_PROFILE
     )
 
-    # 2. Load the profile base from the config file
     cfg = load_config()
     file_profile = cfg.get_profile(effective_profile)
 
-    # 3. Merge settings from all layers (higher priority overrides lower)
     effective_host = (
         host
         or os.environ.get("APM_HOST", "")
@@ -324,9 +326,6 @@ def resolve_connection(
         file_profile.no_verify_ssl
     )
 
-    # A device token only ever applies to the host/account it was registered for — if a
-    # caller-supplied/env-overridden host or username diverges from what's on file for this
-    # profile, the profile's device_id must not be carried over to that different identity.
     effective_device_id = (
         file_profile.device_id
         if effective_host == file_profile.host and effective_username == file_profile.username

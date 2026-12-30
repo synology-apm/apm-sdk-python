@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from synology_apm.sdk.collections._shared import _is_terminating
+from synology_apm.sdk.collections._auto_backup_rules import _is_terminating
 from synology_apm.sdk.collections.gws_auto_backup_rule import (
     GWSAutoBackupRuleCollection,
     _parse_rule,

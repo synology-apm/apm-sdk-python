@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 from dotenv import load_dotenv
 
+from .._env import env_no_verify_ssl
+
 
 @dataclass(frozen=True)
 class SdkEnv:
@@ -22,7 +24,6 @@ def load_sdk_env() -> SdkEnv:
     host = os.environ.get("APM_HOST", "").strip()
     username = os.environ.get("APM_USERNAME", "").strip()
     password = os.environ.get("APM_PASSWORD", "").strip()
-    no_verify_ssl = os.environ.get("APM_NO_VERIFY_SSL", "").strip()
 
     if "://" in host:
         host = host.split("://", 1)[1]
@@ -30,4 +31,4 @@ def load_sdk_env() -> SdkEnv:
     if not host or not username or not password:
         raise RuntimeError("APM_HOST / APM_USERNAME / APM_PASSWORD must be set in .env")
 
-    return SdkEnv(host=host, username=username, password=password, verify_ssl=not no_verify_ssl)
+    return SdkEnv(host=host, username=username, password=password, verify_ssl=not env_no_verify_ssl())

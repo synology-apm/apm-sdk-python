@@ -1,0 +1,26 @@
+=== $ apm_import_export.py import config.yaml --dry-run --type gws-auto-backup-rule
+exit code 0
+=== stdout
+=== stderr
+Using auto-detected FS credentials: config.fs-credentials.csv
+Using auto-detected storage credentials: config.storage-credentials.csv
+Fetching index...
+Checking for existing plans...
+Checking existing GWS auto-backup rules...
+
+Name                          Type                         Action
+----------------------------  ---------------------------  ------
+gwsdemo.example.com:server-2  gws_user_rule                skip  
+gwsdemo.example.com           gws_shared_drive             skip  
+gwsdemo.example.com           gws_protected_account_types  skip  
+
+0 to create, 0 to overwrite, 3 to skip, 0 errors.
+=== reads
+backup_servers.list(limit=500, offset=0)
+gws.auto_backup_rules.list(domain='gwsdemo.example.com')
+gws.plans.list(limit=500, offset=0)
+m365.plans.list(limit=500, offset=0)
+machine.plans.list(limit=500, offset=0)
+machine.workloads.list(workload_types=[MachineWorkloadType.FS], limit=500, offset=0)
+remote_storages.list()
+=== writes

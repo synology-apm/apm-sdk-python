@@ -1,9 +1,8 @@
-"""Response parsers and API string maps for backup/restore activity collections.
+"""Response parsers and enum codecs for backup/restore activity collections.
 
 Private module backing collections/activities.py; converts raw activity API response
-objects into SDK models. The API↔enum string maps defined here (status filters, workload
-subtype, restore type, cancel-request type) are also the source of truth for the collection classes'
-list()/cancel() request-body construction.
+objects into SDK models. The codecs defined here also give the collection classes the filter
+and workload type values their list() and cancel() requests send.
 """
 from __future__ import annotations
 
@@ -11,13 +10,12 @@ import json
 from datetime import datetime
 from typing import Any
 
+from .._codec import EnumCodec, FallbackEnumCodec
 from ..enums import (
     ActivityWorkloadType,
     BackupActivityStatus,
     BackupScope,
     GWSWorkloadType,
-    HypervisorType,
-    LogLevel,
     M365WorkloadType,
     MachineWorkloadType,
     RestoreActivityStatus,
@@ -28,17 +26,19 @@ from ..enums import (
 from ..models.activity import ActivityLogEntry, BackupActivity, RestoreActivity
 from ..models.hypervisor import Hypervisor
 from ..models.location import LocationInfo
-from ._shared import _parse_int_or_none, _parse_ts_optional, _parse_ts_or_now, _parse_verify_status_core
-from .hypervisors import _HOST_TYPE_MAP
+from ._copy_status import _parse_verify_status_core
+from ._fields import _parse_int_or_none, _parse_ts_optional, _parse_ts_or_now
+from .hypervisors import _HOST_TYPE_CODEC
+from .logs import _LOG_LEVEL_CODEC
 
-_BACKUP_SCOPE_MAP: dict[str, BackupScope] = {
+_BACKUP_SCOPE_CODEC = EnumCodec({
     "ENTIRE_DEVICE_WITH_EXT_DRIVES": BackupScope.ENTIRE_DEVICE_WITH_EXT_DRIVES,
     "ENTIRE_DEVICE":                 BackupScope.ENTIRE_DEVICE,
     "VOLUME":                        BackupScope.VOLUME,
     "FILE":                          BackupScope.FILE,
-}
+})
 
-_BACKUP_STATUS_MAP: dict[str, BackupActivityStatus] = {
+_BACKUP_STATUS_CODEC = FallbackEnumCodec({
     "QUEUING":           BackupActivityStatus.QUEUING,
     "BACKUPING":         BackupActivityStatus.BACKING_UP,
     "CANCELING":         BackupActivityStatus.CANCELING,
@@ -49,20 +49,12 @@ _BACKUP_STATUS_MAP: dict[str, BackupActivityStatus] = {
     "WARNING":           BackupActivityStatus.PARTIAL,
     "CANCELED":          BackupActivityStatus.CANCELED,
     "NOT_BACKED_UP_YET": BackupActivityStatus.QUEUING,
-}
+}, filters={
+    # The backupStatus filter takes no "FAILED".
+    BackupActivityStatus.FAILED: ("ERROR", "UNKNOWN"),
+}, fallback=BackupActivityStatus.BACKING_UP)
 
-# SDK BackupActivityStatus → API backupStatus values (one-to-many)
-_BACKUP_STATUS_TO_API: dict[BackupActivityStatus, list[str]] = {
-    BackupActivityStatus.QUEUING:    ["QUEUING", "NOT_BACKED_UP_YET"],
-    BackupActivityStatus.BACKING_UP: ["BACKUPING"],
-    BackupActivityStatus.CANCELING:  ["CANCELING"],
-    BackupActivityStatus.SUCCESS:    ["SUCCESS"],
-    BackupActivityStatus.FAILED:     ["ERROR", "UNKNOWN"],
-    BackupActivityStatus.PARTIAL:    ["WARNING"],
-    BackupActivityStatus.CANCELED:   ["CANCELED"],
-}
-
-_RESTORE_STATUS_MAP: dict[str, RestoreActivityStatus] = {
+_RESTORE_STATUS_CODEC = FallbackEnumCodec({
     "PREPARING":           RestoreActivityStatus.PREPARING,
     "RESTORING":           RestoreActivityStatus.RESTORING,
     "CANCELING":           RestoreActivityStatus.CANCELING,
@@ -77,24 +69,15 @@ _RESTORE_STATUS_MAP: dict[str, RestoreActivityStatus] = {
     "WARNING":             RestoreActivityStatus.PARTIAL,
     "PARTIAL_SUCCESS":     RestoreActivityStatus.PARTIAL,
     "CANCELED":            RestoreActivityStatus.CANCELED,
-}
+}, filters={
+    # The restoreStatus filter takes no "ERROR".
+    RestoreActivityStatus.FAILED: ("FAILED", "DEVICE_MISSING", "MIGRATE_FAILED"),
+}, aliases={
+    # Told apart from READY_FOR_MIGRATE by the restore type; see _parse_restore_activity().
+    RestoreActivityStatus.SANDBOX_READY: "READY_FOR_MIGRATE",
+}, fallback=RestoreActivityStatus.RESTORING)
 
-# SDK RestoreActivityStatus → API restoreStatus values (one-to-many)
-_RESTORE_STATUS_TO_API: dict[RestoreActivityStatus, list[str]] = {
-    RestoreActivityStatus.PREPARING:           ["PREPARING"],
-    RestoreActivityStatus.RESTORING:           ["RESTORING"],
-    RestoreActivityStatus.CANCELING:           ["CANCELING"],
-    RestoreActivityStatus.SANDBOX_READY:       ["READY_FOR_MIGRATE"],
-    RestoreActivityStatus.READY_FOR_MIGRATE:   ["READY_FOR_MIGRATE"],
-    RestoreActivityStatus.MIGRATE_VM_MANUALLY: ["MIGRATE_VM_MANUALLY"],
-    RestoreActivityStatus.MIGRATING:           ["MIGRATING"],
-    RestoreActivityStatus.SUCCESS:             ["SUCCESS"],
-    RestoreActivityStatus.FAILED:              ["FAILED", "DEVICE_MISSING", "MIGRATE_FAILED"],
-    RestoreActivityStatus.PARTIAL:             ["WARNING", "PARTIAL_SUCCESS"],
-    RestoreActivityStatus.CANCELED:            ["CANCELED"],
-}
-
-_RESTORE_TYPE_MAP: dict[str, RestoreType] = {
+_RESTORE_TYPE_CODEC = FallbackEnumCodec({
     "FILE_LEVEL_RESTORE":         RestoreType.FILE_LEVEL,
     "FULL_RESTORE":               RestoreType.FULL,
     "RESTORE_SYSTEM_VOLUME":      RestoreType.SYSTEM_VOLUME,
@@ -107,9 +90,7 @@ _RESTORE_TYPE_MAP: dict[str, RestoreType] = {
     "MSSQL_DATABASE_RESTORE":     RestoreType.MSSQL_DATABASE,
     "INSTANT_RESTORE_NUTANIX":    RestoreType.INSTANT_NUTANIX,
     "INSTANT_RESTORE_PROXMOX":    RestoreType.INSTANT_PROXMOX,
-}
-
-_RESTORE_TYPE_TO_API: dict[RestoreType, str] = {t: raw for raw, t in _RESTORE_TYPE_MAP.items()}
+}, fallback=RestoreType.UNKNOWN)
 
 
 def _restore_type_filter(
@@ -127,16 +108,18 @@ def _restore_type_filter(
             or RestoreType.UNKNOWN in restore_types.
     """
     requested = list(dict.fromkeys(status or []))
-    status_api = list(dict.fromkeys(api for s in requested for api in _RESTORE_STATUS_TO_API.get(s, [])))
+    status_api = list(dict.fromkeys(api for s in requested for api in _RESTORE_STATUS_CODEC.filter_values(s)))
     if RestoreType.UNKNOWN in (restore_types or []):
         raise ValueError("restore_types: unknown is not a restore type that can be filtered on.")
-    type_api = list(dict.fromkeys(_RESTORE_TYPE_TO_API[t] for t in restore_types or []))
+    type_api = list(dict.fromkeys(
+        api for t in restore_types or [] for api in _RESTORE_TYPE_CODEC.filter_values(t)
+    ))
     if (
         RestoreActivityStatus.SANDBOX_READY not in requested
         or RestoreActivityStatus.READY_FOR_MIGRATE in requested
     ):
         return status_api, type_api
-    sandbox_api = _RESTORE_TYPE_TO_API[RestoreType.INSTANT_SANDBOX]
+    sandbox_api = _RESTORE_TYPE_CODEC.encode(RestoreType.INSTANT_SANDBOX)
     if restore_types is None:
         if len(requested) > 1:
             raise ValueError(
@@ -152,32 +135,34 @@ def _restore_type_filter(
     return status_api, type_api
 
 
-_MACHINE_TYPE_TO_CATEGORY_SERVICE: dict[MachineWorkloadType, str] = {
-    MachineWorkloadType.PC: "MACHINE_PC",
-    MachineWorkloadType.PS: "MACHINE_PS",
-    MachineWorkloadType.VM: "MACHINE_VM",
-    MachineWorkloadType.FS: "MACHINE_FS",
-}
+# The backup activity list filters by workload sub-type through two params: categoryService
+# for devices, saasServiceType for M365 and GWS.
+_CATEGORY_SERVICE_CODEC = EnumCodec({
+    "MACHINE_PC": MachineWorkloadType.PC,
+    "MACHINE_PS": MachineWorkloadType.PS,
+    "MACHINE_VM": MachineWorkloadType.VM,
+    "MACHINE_FS": MachineWorkloadType.FS,
+})
 
-_M365_TYPE_TO_SAAS_SERVICE: dict[M365WorkloadType, str] = {
-    M365WorkloadType.EXCHANGE:   "M365_USER_EXCHANGE",
-    M365WorkloadType.ONEDRIVE:   "M365_USER_DRIVE",
-    M365WorkloadType.CHAT:       "M365_USER_CHAT",
-    M365WorkloadType.SHAREPOINT: "M365_SITE",
-    M365WorkloadType.TEAMS:      "M365_TEAMS",
-    M365WorkloadType.GROUP:      "M365_GROUP_EXCHANGE",
-}
+_M365_SAAS_SERVICE_CODEC = EnumCodec({
+    "M365_USER_EXCHANGE":  M365WorkloadType.EXCHANGE,
+    "M365_USER_DRIVE":     M365WorkloadType.ONEDRIVE,
+    "M365_USER_CHAT":      M365WorkloadType.CHAT,
+    "M365_SITE":           M365WorkloadType.SHAREPOINT,
+    "M365_TEAMS":          M365WorkloadType.TEAMS,
+    "M365_GROUP_EXCHANGE": M365WorkloadType.GROUP,
+})
 
-_GWS_TYPE_TO_SAAS_SERVICE: dict[GWSWorkloadType, str] = {
-    GWSWorkloadType.DRIVE:        "GW_DRIVE",
-    GWSWorkloadType.MAIL:         "GW_MAIL",
-    GWSWorkloadType.CONTACT:      "GW_CONTACT",
-    GWSWorkloadType.CALENDAR:     "GW_CALENDAR",
-    GWSWorkloadType.SHARED_DRIVE: "GW_TEAM_DRIVE",
-}
+_GWS_SAAS_SERVICE_CODEC = EnumCodec({
+    "GW_DRIVE":      GWSWorkloadType.DRIVE,
+    "GW_MAIL":       GWSWorkloadType.MAIL,
+    "GW_CONTACT":    GWSWorkloadType.CONTACT,
+    "GW_CALENDAR":   GWSWorkloadType.CALENDAR,
+    "GW_TEAM_DRIVE": GWSWorkloadType.SHARED_DRIVE,
+})
 
-# API workloadType raw string → ActivityWorkloadType enum
-_RAW_TO_SUBTYPE: dict[str, ActivityWorkloadType] = {
+# spec.workloadType of an activity, and workloadType of a restore cancel request.
+_ACTIVITY_WORKLOAD_TYPE_CODEC = FallbackEnumCodec({
     "MACHINE_PC":         ActivityWorkloadType.MACHINE_PC,
     "MACHINE_PS":         ActivityWorkloadType.MACHINE_PS,
     "MACHINE_VM":         ActivityWorkloadType.MACHINE_VM,
@@ -187,7 +172,7 @@ _RAW_TO_SUBTYPE: dict[str, ActivityWorkloadType] = {
     "APPLICATION_GW":     ActivityWorkloadType.GWS,
     "APPLICATION_ORACLE": ActivityWorkloadType.ORACLE,
     "APPLICATION_MSSQL":  ActivityWorkloadType.MSSQL,
-}
+}, fallback=ActivityWorkloadType.UNKNOWN)
 
 # ActivityWorkloadType → WorkloadCategory
 _ACTIVITY_TYPE_TO_CATEGORY: dict[ActivityWorkloadType, WorkloadCategory] = {
@@ -203,19 +188,6 @@ _ACTIVITY_TYPE_TO_CATEGORY: dict[ActivityWorkloadType, WorkloadCategory] = {
     ActivityWorkloadType.UNKNOWN:         WorkloadCategory.MACHINE,
 }
 
-# ActivityWorkloadType → API workloadType string for restore cancel requests
-_SUBTYPE_TO_CANCEL_TYPE: dict[ActivityWorkloadType, str] = {
-    ActivityWorkloadType.MACHINE_PC:      "MACHINE_PC",
-    ActivityWorkloadType.MACHINE_PS:      "MACHINE_PS",
-    ActivityWorkloadType.MACHINE_VM:      "MACHINE_VM",
-    ActivityWorkloadType.MACHINE_FS:      "MACHINE_FS",
-    ActivityWorkloadType.MACHINE_CLOUDVM: "MACHINE_CLOUDVM",
-    ActivityWorkloadType.M365:            "APPLICATION_M365",
-    ActivityWorkloadType.GWS:             "APPLICATION_GW",
-    ActivityWorkloadType.ORACLE:          "APPLICATION_ORACLE",
-    ActivityWorkloadType.MSSQL:           "APPLICATION_MSSQL",
-}
-
 # Subtypes whose activities track per-item processed counts (FS, M365, and GWS)
 _ITEM_BASED_SUBTYPES: frozenset[ActivityWorkloadType] = frozenset({
     ActivityWorkloadType.MACHINE_FS,
@@ -229,13 +201,6 @@ _VERIFY_SUPPORTED_SUBTYPES: frozenset[ActivityWorkloadType] = frozenset({
     ActivityWorkloadType.MACHINE_VM,
 })
 
-_LOG_LEVEL_MAP: dict[str, LogLevel] = {
-    "LEVEL_INFORMATION": LogLevel.INFO,
-    "LEVEL_WARNING":     LogLevel.WARNING,
-    "LEVEL_ERROR":       LogLevel.ERROR,
-}
-
-
 def _parse_data_sizes(status: dict[str, Any]) -> tuple[int | None, int | None]:
     """Parse changeDataSize / dedupedDataSize. "-1" becomes None; 0 and positive values are kept as-is."""
     return (
@@ -248,7 +213,7 @@ def _parse_log_entries(raw_logs: list[dict[str, Any]]) -> tuple[ActivityLogEntry
     entries = []
     for log in raw_logs:
         dt = _parse_ts_or_now(log.get("timestamp"))
-        level = _LOG_LEVEL_MAP.get(log.get("level") or "", LogLevel.INFO)
+        level = _LOG_LEVEL_CODEC.decode(log.get("level"))
         entries.append(ActivityLogEntry(timestamp=dt, level=level, message=log.get("description") or ""))
     return tuple(entries)
 
@@ -274,7 +239,7 @@ def _parse_destination_inventory(machine_info: dict[str, Any] | None) -> Hypervi
     """Build a Hypervisor from spec.machineInfo.additionalInfo (a JSON-encoded string).
 
     Only hostname, address, and host_type are populated (from inventory_name,
-    inventory_addr, inventory_type via the existing _HOST_TYPE_MAP); the
+    inventory_addr, inventory_type via the existing _HOST_TYPE_CODEC); the
     remaining Hypervisor fields have no equivalent in additionalInfo and are
     left empty/zero. Returns None when machineInfo/additionalInfo is missing,
     not valid JSON, or inventory_name is empty.
@@ -297,7 +262,7 @@ def _parse_destination_inventory(machine_info: dict[str, Any] | None) -> Hypervi
         hypervisor_id="",
         hostname=name,
         address=info.get("inventory_addr") or "",
-        host_type=_HOST_TYPE_MAP.get(info.get("inventory_type") or "", HypervisorType.UNKNOWN),
+        host_type=_HOST_TYPE_CODEC.decode(info.get("inventory_type")),
         account="",
         description="",
         port=0,
@@ -310,7 +275,7 @@ def _parse_activity_common(raw: dict[str, Any]) -> dict[str, Any]:
     spec: dict[str, Any] = raw.get("spec") or {}
     status_raw: dict[str, Any] = raw.get("status") or {}
 
-    subtype = _RAW_TO_SUBTYPE.get(spec.get("workloadType") or "", ActivityWorkloadType.UNKNOWN)
+    subtype = _ACTIVITY_WORKLOAD_TYPE_CODEC.decode(spec.get("workloadType"))
     workload_ref = spec.get("workload") or {}
 
     processed_success_count = processed_warning_count = processed_error_count = None
@@ -357,12 +322,9 @@ def _parse_restore_activity(raw: dict[str, Any]) -> RestoreActivity:
     else:
         duration_seconds = None
 
-    restore_status = status_raw.get("restoreStatus") or ""
-    status = _RESTORE_STATUS_MAP.get(restore_status, RestoreActivityStatus.RESTORING)
-    restore_type = (
-        _RESTORE_TYPE_MAP.get(spec.get("restoreType") or "", RestoreType.UNKNOWN)
-        if spec.get("restoreType") else None
-    )
+    status = _RESTORE_STATUS_CODEC.decode(status_raw.get("restoreStatus"))
+    raw_restore_type = spec.get("restoreType")
+    restore_type = _RESTORE_TYPE_CODEC.decode(raw_restore_type) if raw_restore_type else None
     sandbox_vm_id: str | None = None
     if restore_type == RestoreType.INSTANT_SANDBOX:
         sandbox_vm_id = (spec.get("machineInfo") or {}).get("vmmGuestId") or None
@@ -396,8 +358,6 @@ def _parse_backup_activity(raw: dict[str, Any]) -> BackupActivity:
 
     data_change, data_deduped = _parse_data_sizes(status_raw)
 
-    backup_status = status_raw.get("backupStatus") or ""
-
     machine_status_info: dict[str, Any] | None = status_raw.get("machineStatusInfo")
     verify_status: VerifyStatus | None = None
     if machine_status_info is not None:
@@ -409,7 +369,7 @@ def _parse_backup_activity(raw: dict[str, Any]) -> BackupActivity:
     return BackupActivity(
         **common,
         execution_id=status_raw.get("executionId") or "",
-        status=_BACKUP_STATUS_MAP.get(backup_status, BackupActivityStatus.BACKING_UP),
+        status=_BACKUP_STATUS_CODEC.decode(status_raw.get("backupStatus")),
         duration_seconds=duration_seconds,
         data_transferred_bytes=_parse_int_or_none(status_raw.get("transferredDataSize")),
         verify_status=verify_status,

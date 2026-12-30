@@ -1,0 +1,159 @@
+=== answered yes
+$ synology-apm-cli machine retire vm-web-01 --plan 'Compliance Retention'
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm retire? [y/N]: y
+✓ Workload retired: vm-web-01
+--- stderr
+⚠ Warning: this action is irreversible!
+
+  Workload:     vm-web-01 (Virtual Machine)
+  Retirement Plan: Compliance Retention (123e4567-e89b-12d3-a456-426614174015)
+  Retention:    365 days + latest
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+
+=== answered no
+$ synology-apm-cli machine retire vm-web-01 --plan 'Compliance Retention'
+input: "n\n"
+exit code: 4
+--- stdout
+  Confirm retire? [y/N]: n
+--- stderr
+⚠ Warning: this action is irreversible!
+
+  Workload:     vm-web-01 (Virtual Machine)
+  Retirement Plan: Compliance Retention (123e4567-e89b-12d3-a456-426614174015)
+  Retention:    365 days + latest
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+
+Cancelled.
+
+=== no input
+$ synology-apm-cli --no-input machine retire vm-web-01 --plan 'Compliance Retention'
+exit code: 1
+--- stderr
+⚠ Warning: this action is irreversible!
+
+  Workload:     vm-web-01 (Virtual Machine)
+  Retirement Plan: Compliance Retention (123e4567-e89b-12d3-a456-426614174015)
+  Retention:    365 days + latest
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+✗ Confirmation is required: pass --yes when using --no-input.
+
+=== yes
+$ synology-apm-cli machine retire vm-web-01 --plan 'Compliance Retention' --yes
+exit code: 0
+--- stdout
+✓ Workload retired: vm-web-01
+--- stderr
+⚠ Warning: this action is irreversible!
+
+  Workload:     vm-web-01 (Virtual Machine)
+  Retirement Plan: Compliance Retention (123e4567-e89b-12d3-a456-426614174015)
+  Retention:    365 days + latest
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+
+=== quiet, answered yes
+$ synology-apm-cli machine retire vm-web-01 --plan 'Compliance Retention' --quiet
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm retire? [y/N]: y
+--- stderr
+⚠ Warning: this action is irreversible!
+
+  Workload:     vm-web-01 (Virtual Machine)
+  Retirement Plan: Compliance Retention (123e4567-e89b-12d3-a456-426614174015)
+  Retention:    365 days + latest
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+
+=== yes quiet
+$ synology-apm-cli machine retire vm-web-01 --plan 'Compliance Retention' --yes --quiet
+exit code: 0
+--- stderr
+⚠ Warning: this action is irreversible!
+
+  Workload:     vm-web-01 (Virtual Machine)
+  Retirement Plan: Compliance Retention (123e4567-e89b-12d3-a456-426614174015)
+  Retention:    365 days + latest
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+
+=== direct
+$ synology-apm-cli machine retire --id 'never backed up pc' --namespace 123e4567-e89b-12d3-a456-426614174003 --plan 123e4567-e89b-12d3-a456-426614174016
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm retire? [y/N]: y
+✓ Workload retired: CORP-PC-001
+--- stderr
+⚠ Warning: this action is irreversible!
+
+  Workload:     CORP-PC-001 (PC/Mac)
+  Retirement Plan: Keep Forever (123e4567-e89b-12d3-a456-426614174016)
+  Retention:    Keep all
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+
+=== no arguments
+$ synology-apm-cli machine retire
+exit code: 2
+--- stderr
+Usage: synology-apm-cli machine retire [OPTIONS] [name]
+Try 'synology-apm-cli machine retire -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --id.                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli machine retire vm-web-01 --id vm --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ <name> cannot be used with --id / --namespace
+
+=== id without namespace
+$ synology-apm-cli machine retire --id vm
+exit code: 2
+--- stderr
+✗ --id requires --namespace
+
+=== namespace without id
+$ synology-apm-cli machine retire --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ --namespace requires --id
+
+=== no plan
+$ synology-apm-cli machine retire vm-web-01
+exit code: 2
+--- stderr
+Usage: synology-apm-cli machine retire [OPTIONS] [name]
+Try 'synology-apm-cli machine retire -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing --plan.                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== already retired
+$ synology-apm-cli machine retire vm-web-01 --plan 'Compliance Retention'
+exit code: 1
+--- stderr
+✗ Workload 'old-laptop' is already retired.
+
+=== unknown workload
+$ synology-apm-cli machine retire vm-web-01 --plan 'Compliance Retention'
+exit code: 1
+--- stderr
+✗ Workload not found: vm-web-01

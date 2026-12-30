@@ -12,10 +12,9 @@ See [apm-mcp-conventions](../apm-mcp-conventions/SKILL.md) for shared convention
 relies on (list vs. get field completeness, pagination, permission modes).
 
 1. Collect all configuration objects in parallel:
-   - `apm://site` — site info, external address (equivalent to calling `get_site_info` directly;
-     prefer the resource when the client supports it)
+   - `apm://site` — site info, external address
    - `apm://servers` — all backup servers
-   - `apm://plans/protection` — all protection plans (machine + M365 + GWS): name/category/retention
+   - `apm://plans/protection` — all protection plans (machine + M365 + GWS)
    - `apm://plans/retirement` — all retirement plans
    - `apm://plans/tiering` — all tiering plans
    - `list_remote_storages` — remote storage destinations
@@ -25,6 +24,9 @@ relies on (list vs. get field completeness, pagination, permission modes).
    - `list_m365_auto_backup_rules` for each tenant — M365 auto-backup rules and collab settings
    - `list_gws_auto_backup_rules` for each domain — GWS auto-backup rules, collab settings, and
      protected-account-types setting
+
+   If the client cannot read resources, use `get_site_info` and the matching `list_*` tools. A
+   resource holds at most 500 items: with `"truncated": true`, get the rest from the list tool.
 
 2. Organize the output as a configuration document with sections:
    ```
@@ -43,30 +45,31 @@ relies on (list vs. get field completeness, pagination, permission modes).
    ## GWS Auto-Backup Rules (N)
    ```
 
-3. For each section, include the key fields:
-   - Backup servers: name, model, role (primary/secondary), status, tiering plan
-   - Plans: name, category, retention policy — all available from the `apm://plans/protection`
-     list. Schedule frequency is **not** included there and isn't fetched by default (see
-     `apm-mcp-conventions` for the list-vs-get caveat and when the extra per-plan calls are
-     worth it).
-   - Remote storage: name, type, endpoint, vault, encryption status
-   - File server workloads: name, connection type, backup server, plan
+3. For each section, include the key fields. Give every object's id beside its name, also where one
+   object refers to another, because names are not unique:
+   - Backup servers: `name`, `namespace`, `server_type`, `model`, `role` (`null` for a server that is
+     not a management server), `status`, `tiering_plan_name`
+   - Remote storage: `storage_type`, `endpoint`, `vault_name`, `account_name`, `client_id`,
+     `encryption_enabled`
+   - Hypervisors: `hostname`, `address`, `port`, `host_type`, `account`
+   - Protection plans: name, `category`, `policy`, `is_immutable`, `backup_copy_policy`. For a snapshot
+     meant to be provisioned again, add the description, `run_schedule_by_controller_time` and a machine
+     plan's `tasks`, `backup_window`, `vm_config`, `pc_config`, `ps_config` and `db_config`.
+   - Retirement plans: name, description, `retention`, `run_schedule_by_controller_time`
+   - Tiering plans: name, description, `tiering_after_days`, `daily_check_time`, `destination`,
+     `run_schedule_by_controller_time`
+   - File server workloads: name, `fs_config`, backup server, plan
    - M365 auto-backup rules: tenant, rule scope (Exchange/OneDrive/Teams Chat), included
      group IDs, collab settings
    - GWS auto-backup rules: domain, rule scope (Mail/Calendar/Contact/Drive), included group
      IDs, Shared Drive collab setting, protected-account-types setting
 
-4. The export describes configuration, not backup data. Sensitive fields (passwords, tokens)
-   are never included in API responses.
-
-   If the user wants more detail on one specific tenant, domain, or hypervisor than the
-   list-level fields above provide, `get_m365_tenant`/`get_gws_domain`/`get_hypervisor` fetch
-   that single record's full state (see `apm-mcp-conventions` for the list-vs-get caveat) — not
-   needed for a full-environment export, only when drilling into one item.
+4. End the document with what it leaves out:
+   - The credentials to supply again, since the tools never return them: the keys of each remote
+     storage (for the `azure_blob` types also `tenant_id`), the encryption key of an encrypted one, and
+     the password of each file server and hypervisor.
+   - Workloads other than file servers, with their plan assignments, and all backup data.
 
 5. Present the export as a structured markdown document the user can save or share.
-   Note the export timestamp so readers know when it was captured.
-
-## See also
-
-- [provision-apm-config](../provision-apm-config/SKILL.md) — the create/import counterpart; re-provision this same configuration on another APM server
+   Note the export timestamp so readers know when it was captured. This document is the config
+   description that [provision-apm-config](../provision-apm-config/SKILL.md) takes as input.

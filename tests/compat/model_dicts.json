@@ -1,0 +1,4103 @@
+{
+  "APIError": {
+    "every attribute": {
+      "message": "Something failed."
+    }
+  },
+  "APMActivityLog": {
+    "every field": {
+      "level": "warning",
+      "log_type": "protection",
+      "timestamp": "2026-04-21T21:45:30+00:00",
+      "username": "admin",
+      "description": "Plan [Daily Backup] was changed."
+    },
+    "no type": {
+      "level": "info",
+      "log_type": null,
+      "timestamp": "2026-04-21T03:00:00+00:00",
+      "username": "SYSTEM",
+      "description": "Backup started."
+    }
+  },
+  "APMError": {
+    "every attribute": {
+      "message": "Something failed."
+    }
+  },
+  "Activity": {
+    "finished": {
+      "activity_id": "123e4567-e89b-12d3-a456-426614174094",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "category": "machine",
+      "workload_type": "machine_vm",
+      "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+      "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "workload_name": "vm-web-01",
+      "plan_name": "Daily Backup",
+      "started_at": "2026-04-21T21:45:30+00:00",
+      "finished_at": "2026-04-21T22:50:35+00:00",
+      "duration_seconds": 3905,
+      "data_transferred_bytes": 2147483648,
+      "progress": 100,
+      "log_entries": [
+        {
+          "timestamp": "2026-04-21T21:45:00+00:00",
+          "level": "info",
+          "message": "Message at level info [step 0]."
+        },
+        {
+          "timestamp": "2026-04-21T21:45:01+00:00",
+          "level": "warning",
+          "message": "Message at level warning [step 1]."
+        },
+        {
+          "timestamp": "2026-04-21T21:45:02+00:00",
+          "level": "error",
+          "message": "Message at level error [step 2]."
+        }
+      ],
+      "processed_success_count": 120,
+      "processed_warning_count": 2,
+      "processed_error_count": 1,
+      "items_processed": 123
+    },
+    "ongoing": {
+      "activity_id": "123e4567-e89b-12d3-a456-426614174095",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "category": "machine",
+      "workload_type": "machine_vm",
+      "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+      "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "workload_name": "vm-web-01",
+      "plan_name": "",
+      "started_at": "2026-04-21T03:00:00+00:00",
+      "finished_at": null,
+      "duration_seconds": null,
+      "data_transferred_bytes": null,
+      "progress": 40,
+      "log_entries": null,
+      "processed_success_count": null,
+      "processed_warning_count": null,
+      "processed_error_count": null,
+      "items_processed": null
+    }
+  },
+  "ActivityLogEntry": {
+    "1": {
+      "timestamp": "2026-04-21T21:45:00+00:00",
+      "level": "info",
+      "message": "Message at level info [step 0]."
+    },
+    "2": {
+      "timestamp": "2026-04-21T21:45:01+00:00",
+      "level": "warning",
+      "message": "Message at level warning [step 1]."
+    },
+    "3": {
+      "timestamp": "2026-04-21T21:45:02+00:00",
+      "level": "error",
+      "message": "Message at level error [step 2]."
+    }
+  },
+  "AuthenticationError": {
+    "every attribute": {
+      "message": "Something failed."
+    }
+  },
+  "BackupActivity": {
+    "finished": {
+      "activity_id": "123e4567-e89b-12d3-a456-426614174080",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "category": "machine",
+      "workload_type": "machine_vm",
+      "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+      "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "workload_name": "vm-web-01",
+      "plan_name": "Daily Backup",
+      "started_at": "2026-04-21T21:45:30+00:00",
+      "finished_at": "2026-04-21T22:50:35+00:00",
+      "duration_seconds": 3905,
+      "data_transferred_bytes": 2147483648,
+      "progress": 100,
+      "log_entries": [
+        {
+          "timestamp": "2026-04-21T21:45:00+00:00",
+          "level": "info",
+          "message": "Message at level info [step 0]."
+        },
+        {
+          "timestamp": "2026-04-21T21:45:01+00:00",
+          "level": "warning",
+          "message": "Message at level warning [step 1]."
+        },
+        {
+          "timestamp": "2026-04-21T21:45:02+00:00",
+          "level": "error",
+          "message": "Message at level error [step 2]."
+        }
+      ],
+      "processed_success_count": 120,
+      "processed_warning_count": 2,
+      "processed_error_count": 1,
+      "status": "partial",
+      "verify_status": "success",
+      "data_change_bytes": 3221225472,
+      "data_deduped_bytes": 1073741824,
+      "backup_scope": "entire_device_with_ext_drives",
+      "items_processed": 123
+    },
+    "ongoing": {
+      "activity_id": "123e4567-e89b-12d3-a456-426614174081",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "category": "machine",
+      "workload_type": "machine_vm",
+      "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+      "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "workload_name": "vm-web-01",
+      "plan_name": "",
+      "started_at": "2026-04-21T03:00:00+00:00",
+      "finished_at": null,
+      "duration_seconds": null,
+      "data_transferred_bytes": null,
+      "progress": 40,
+      "log_entries": null,
+      "processed_success_count": null,
+      "processed_warning_count": null,
+      "processed_error_count": null,
+      "status": "backing_up",
+      "verify_status": null,
+      "data_change_bytes": null,
+      "data_deduped_bytes": null,
+      "backup_scope": null,
+      "items_processed": null
+    }
+  },
+  "BackupCopyPolicy": {
+    "appliance": {
+      "destination": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "retention": {
+        "retention_type": "keep_days",
+        "days": 30,
+        "versions": null,
+        "gfs": null
+      },
+      "schedule": {
+        "frequency": "after_backup",
+        "weekdays": [],
+        "start_time": null
+      }
+    },
+    "vault": {
+      "destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "retention": {
+        "retention_type": "keep_advanced",
+        "days": 14,
+        "versions": 3,
+        "gfs": {
+          "daily_versions": 7,
+          "weekly_versions": 4,
+          "monthly_versions": 12,
+          "yearly_versions": 1
+        }
+      },
+      "schedule": {
+        "frequency": "weekly",
+        "weekdays": [
+          "sunday",
+          "wednesday",
+          "saturday"
+        ],
+        "start_time": "22:05"
+      }
+    }
+  },
+  "BackupServer": {
+    "nearly full without version or role": {
+      "backup_server_id": "123e4567-e89b-12d3-a456-426614174006",
+      "namespace": "123e4567-e89b-12d3-a456-426614174007",
+      "server_type": "dp",
+      "name": "apm-server-03",
+      "hostname": "192.0.2.3",
+      "model": "DP320",
+      "system_version": "",
+      "status": "warning",
+      "is_updating": false,
+      "serial": "SN003",
+      "storage_total_bytes": 10000000000,
+      "storage_used_bytes": 9500000000,
+      "logical_backup_data_bytes": 0,
+      "physical_backup_data_bytes": 3000000000,
+      "role": null,
+      "description": "",
+      "tiering_plan_name": "Unused Tiering",
+      "tiering_plan_destination": null,
+      "tiering_status": {
+        "status": "not_enabled",
+        "reason": null,
+        "pending_version_count": 0,
+        "remaining_bytes": null
+      },
+      "backup_data_reduction_bytes": 0,
+      "backup_data_reduction_ratio": 0.0,
+      "storage_usage_pct": 95.0
+    },
+    "primary with tiering plan": {
+      "backup_server_id": "123e4567-e89b-12d3-a456-426614174001",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "server_type": "dp",
+      "name": "apm-server-01",
+      "hostname": "192.0.2.1",
+      "model": "DP320",
+      "system_version": "APM 1.2-71845",
+      "status": "healthy",
+      "is_updating": false,
+      "serial": "SN001",
+      "storage_total_bytes": 10000000000,
+      "storage_used_bytes": 3000000000,
+      "logical_backup_data_bytes": 8000000000,
+      "physical_backup_data_bytes": 3000000000,
+      "role": "primary",
+      "description": "Head office rack 4",
+      "tiering_plan_name": "30-Day Tiering",
+      "tiering_plan_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "tiering_status": {
+        "status": "retry",
+        "reason": "destination_disconnected",
+        "pending_version_count": 5,
+        "remaining_bytes": 3221225472
+      },
+      "backup_data_reduction_bytes": 5000000000,
+      "backup_data_reduction_ratio": 62.5,
+      "storage_usage_pct": 30.0
+    },
+    "updating secondary nas without storage data": {
+      "backup_server_id": "123e4567-e89b-12d3-a456-426614174004",
+      "namespace": "123e4567-e89b-12d3-a456-426614174005",
+      "server_type": "nas",
+      "name": "nas-server-01",
+      "hostname": "10.0.0.10",
+      "model": "DS720+",
+      "system_version": "APM 1.2-71845",
+      "status": "syncing",
+      "is_updating": true,
+      "serial": "SN002",
+      "storage_total_bytes": null,
+      "storage_used_bytes": null,
+      "logical_backup_data_bytes": null,
+      "physical_backup_data_bytes": null,
+      "role": "secondary",
+      "description": "",
+      "tiering_plan_name": null,
+      "tiering_plan_destination": null,
+      "tiering_status": null,
+      "backup_data_reduction_bytes": null,
+      "backup_data_reduction_ratio": null,
+      "storage_usage_pct": 0.0
+    }
+  },
+  "BackupServerDisconnectedError": {
+    "every attribute": {
+      "message": "Something failed."
+    }
+  },
+  "ConnectionLog": {
+    "every field": {
+      "level": "warning",
+      "timestamp": "2026-04-21T21:45:30+00:00",
+      "username": "admin",
+      "description": "Sign-in failed from [192.0.2.60]."
+    },
+    "info": {
+      "level": "info",
+      "timestamp": "2026-04-21T03:00:00+00:00",
+      "username": "admin",
+      "description": "Signed in from 192.0.2.60."
+    }
+  },
+  "ConnectionTimeoutError": {
+    "every attribute": {
+      "message": "Something failed."
+    }
+  },
+  "DriveLog": {
+    "every field": {
+      "level": "error",
+      "timestamp": "2026-04-21T21:45:30+00:00",
+      "description": "Bad sector found.",
+      "server_name": "apm-server-01",
+      "model": "HAT5300-4T",
+      "location": "Drive 1",
+      "serial": "SN100"
+    },
+    "not applicable": {
+      "level": "info",
+      "timestamp": "2026-04-21T03:00:00+00:00",
+      "description": "Drive check finished.",
+      "server_name": "-",
+      "model": "-",
+      "location": "-",
+      "serial": "-"
+    }
+  },
+  "DuplicateWorkloadError": {
+    "every attribute": {
+      "message": "Something failed.",
+      "resource_type": "Workload",
+      "resource_id": "123e4567-e89b-12d3-a456-426614174050"
+    }
+  },
+  "EventTriggerConfig": {
+    "default interval": {
+      "on_sign_out": false,
+      "on_lock": false,
+      "on_startup": true,
+      "min_interval_seconds": 3600
+    },
+    "every event": {
+      "on_sign_out": true,
+      "on_lock": true,
+      "on_startup": true,
+      "min_interval_seconds": 9000
+    },
+    "one event": {
+      "on_sign_out": false,
+      "on_lock": true,
+      "on_startup": false,
+      "min_interval_seconds": 2700
+    }
+  },
+  "FileServerConfig": {
+    "every field": {
+      "host_ip": "10.0.0.20",
+      "host_port": 445,
+      "server_type": "smb",
+      "login_user": "admin",
+      "enable_vss": true,
+      "connection_timeout_seconds": 180,
+      "selectors": [
+        {
+          "path": "/Corp Share",
+          "excluded_paths": [
+            "/Corp Share/tmp",
+            "/Corp Share/cache"
+          ]
+        },
+        {
+          "path": "",
+          "excluded_paths": []
+        }
+      ]
+    }
+  },
+  "FileServerPathSelector": {
+    "whole server": {
+      "path": "",
+      "excluded_paths": []
+    },
+    "with exclusions": {
+      "path": "/Corp Share",
+      "excluded_paths": [
+        "/Corp Share/tmp",
+        "/Corp Share/cache"
+      ]
+    }
+  },
+  "GFSRetention": {
+    "every field": {
+      "daily_versions": 7,
+      "weekly_versions": 4,
+      "monthly_versions": 12,
+      "yearly_versions": 1
+    }
+  },
+  "GWSAutoBackupRule": {
+    "every field": {
+      "uid": "123e4567-e89b-12d3-a456-426614174093",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "domain": "gwsdemo.example.com",
+      "plan_id": "123e4567-e89b-12d3-a456-426614174012",
+      "mail_group_ids": [
+        "group-1",
+        "group-2"
+      ],
+      "calendar_group_ids": [
+        "group-3"
+      ],
+      "contact_group_ids": [
+        "group-4"
+      ],
+      "drive_group_ids": [
+        "group-5"
+      ]
+    }
+  },
+  "GWSAutoBackupRuleListResult": {
+    "every field": {
+      "rules": [
+        {
+          "uid": "123e4567-e89b-12d3-a456-426614174093",
+          "namespace": "123e4567-e89b-12d3-a456-426614174003",
+          "domain": "gwsdemo.example.com",
+          "plan_id": "123e4567-e89b-12d3-a456-426614174012",
+          "mail_group_ids": [
+            "group-1",
+            "group-2"
+          ],
+          "calendar_group_ids": [
+            "group-3"
+          ],
+          "contact_group_ids": [
+            "group-4"
+          ],
+          "drive_group_ids": [
+            "group-5"
+          ]
+        }
+      ],
+      "include_unlicensed_accounts": true,
+      "include_archived_accounts": true,
+      "shared_drive_setting": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174012",
+        "namespace": "123e4567-e89b-12d3-a456-426614174003",
+        "backup_user_id": "user-1",
+        "enabled": true
+      }
+    },
+    "never configured": {
+      "rules": [],
+      "include_unlicensed_accounts": false,
+      "include_archived_accounts": false,
+      "shared_drive_setting": null
+    }
+  },
+  "GWSDomainInfo": {
+    "every field": {
+      "name": "gwsdemo.example.com",
+      "category": "gws",
+      "protected_data_bytes": 5000000000,
+      "domain": "gwsdemo.example.com",
+      "domain_admin": "evelyn.test@gwsdemo.example.com"
+    }
+  },
+  "GWSSharedDriveInfo": {
+    "every field": {
+      "drive_id": "drive-001",
+      "drive_name": "Marketing Drive",
+      "label": "Marketing Drive",
+      "kind": "shared_drive"
+    }
+  },
+  "GWSSharedDriveSetting": {
+    "disabled": {
+      "plan_id": "",
+      "namespace": "",
+      "backup_user_id": "",
+      "enabled": false
+    },
+    "enabled": {
+      "plan_id": "123e4567-e89b-12d3-a456-426614174012",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "backup_user_id": "user-1",
+      "enabled": true
+    }
+  },
+  "GWSUserInfo": {
+    "every field": {
+      "email": "alice@gwsdemo.example.com",
+      "label": "alice@gwsdemo.example.com",
+      "kind": "user"
+    }
+  },
+  "GWSWorkload": {
+    "calendar backing up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174063",
+      "name": "Alice",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 104857600,
+      "status": "backing_up",
+      "backup_progress": null,
+      "items_backed_up": 321,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "calendar",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "email": "alice@gwsdemo.example.com",
+        "label": "alice@gwsdemo.example.com",
+        "kind": "user"
+      },
+      "backup_user": null,
+      "is_anomaly": false,
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "calendar never backed up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174064",
+      "name": "Alice",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": null,
+      "is_retired": false,
+      "protected_data_bytes": 0,
+      "status": "no_backups",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": null,
+      "backup_copy_destination": null,
+      "backup_copy_data_bytes": 0,
+      "workload_type": "calendar",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "email": "alice@gwsdemo.example.com",
+        "label": "alice@gwsdemo.example.com",
+        "kind": "user"
+      },
+      "backup_user": null,
+      "is_anomaly": false,
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+        "name": "M365 Daily",
+        "kind": "protection"
+      }
+    },
+    "calendar retired": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174065",
+      "name": "Alice",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": true,
+      "protected_data_bytes": 104857600,
+      "status": "retired",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "calendar",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "email": "alice@gwsdemo.example.com",
+        "label": "alice@gwsdemo.example.com",
+        "kind": "user"
+      },
+      "backup_user": null,
+      "is_anomaly": false,
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+        "name": "Compliance Retention",
+        "kind": "retirement"
+      }
+    },
+    "contact backing up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174063",
+      "name": "Alice",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 104857600,
+      "status": "backing_up",
+      "backup_progress": null,
+      "items_backed_up": 321,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "contact",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "email": "alice@gwsdemo.example.com",
+        "label": "alice@gwsdemo.example.com",
+        "kind": "user"
+      },
+      "backup_user": null,
+      "is_anomaly": false,
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "contact never backed up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174064",
+      "name": "Alice",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": null,
+      "is_retired": false,
+      "protected_data_bytes": 0,
+      "status": "no_backups",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": null,
+      "backup_copy_destination": null,
+      "backup_copy_data_bytes": 0,
+      "workload_type": "contact",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "email": "alice@gwsdemo.example.com",
+        "label": "alice@gwsdemo.example.com",
+        "kind": "user"
+      },
+      "backup_user": null,
+      "is_anomaly": false,
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+        "name": "M365 Daily",
+        "kind": "protection"
+      }
+    },
+    "contact retired": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174065",
+      "name": "Alice",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": true,
+      "protected_data_bytes": 104857600,
+      "status": "retired",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "contact",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "email": "alice@gwsdemo.example.com",
+        "label": "alice@gwsdemo.example.com",
+        "kind": "user"
+      },
+      "backup_user": null,
+      "is_anomaly": false,
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+        "name": "Compliance Retention",
+        "kind": "retirement"
+      }
+    },
+    "drive backing up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174063",
+      "name": "Alice",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 104857600,
+      "status": "backing_up",
+      "backup_progress": null,
+      "items_backed_up": 321,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "drive",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "email": "alice@gwsdemo.example.com",
+        "label": "alice@gwsdemo.example.com",
+        "kind": "user"
+      },
+      "backup_user": null,
+      "is_anomaly": false,
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "drive never backed up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174064",
+      "name": "Alice",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": null,
+      "is_retired": false,
+      "protected_data_bytes": 0,
+      "status": "no_backups",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": null,
+      "backup_copy_destination": null,
+      "backup_copy_data_bytes": 0,
+      "workload_type": "drive",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "email": "alice@gwsdemo.example.com",
+        "label": "alice@gwsdemo.example.com",
+        "kind": "user"
+      },
+      "backup_user": null,
+      "is_anomaly": false,
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+        "name": "M365 Daily",
+        "kind": "protection"
+      }
+    },
+    "drive retired": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174065",
+      "name": "Alice",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": true,
+      "protected_data_bytes": 104857600,
+      "status": "retired",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "drive",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "email": "alice@gwsdemo.example.com",
+        "label": "alice@gwsdemo.example.com",
+        "kind": "user"
+      },
+      "backup_user": null,
+      "is_anomaly": false,
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+        "name": "Compliance Retention",
+        "kind": "retirement"
+      }
+    },
+    "mail backing up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174063",
+      "name": "Alice",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 104857600,
+      "status": "backing_up",
+      "backup_progress": null,
+      "items_backed_up": 321,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "mail",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "email": "alice@gwsdemo.example.com",
+        "label": "alice@gwsdemo.example.com",
+        "kind": "user"
+      },
+      "backup_user": null,
+      "is_anomaly": false,
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "mail never backed up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174064",
+      "name": "Alice",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": null,
+      "is_retired": false,
+      "protected_data_bytes": 0,
+      "status": "no_backups",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": null,
+      "backup_copy_destination": null,
+      "backup_copy_data_bytes": 0,
+      "workload_type": "mail",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "email": "alice@gwsdemo.example.com",
+        "label": "alice@gwsdemo.example.com",
+        "kind": "user"
+      },
+      "backup_user": null,
+      "is_anomaly": false,
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+        "name": "M365 Daily",
+        "kind": "protection"
+      }
+    },
+    "mail retired": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174065",
+      "name": "Alice",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": true,
+      "protected_data_bytes": 104857600,
+      "status": "retired",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "mail",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "email": "alice@gwsdemo.example.com",
+        "label": "alice@gwsdemo.example.com",
+        "kind": "user"
+      },
+      "backup_user": null,
+      "is_anomaly": false,
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+        "name": "Compliance Retention",
+        "kind": "retirement"
+      }
+    },
+    "percentage": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174063",
+      "name": "Alice",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 104857600,
+      "status": "backing_up",
+      "backup_progress": 45,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "mail",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "email": "alice@gwsdemo.example.com",
+        "label": "alice@gwsdemo.example.com",
+        "kind": "user"
+      },
+      "backup_user": null,
+      "is_anomaly": false,
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "shared_drive backing up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174063",
+      "name": "Marketing Drive",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 104857600,
+      "status": "backing_up",
+      "backup_progress": null,
+      "items_backed_up": 321,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "shared_drive",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "drive_id": "drive-001",
+        "drive_name": "Marketing Drive",
+        "label": "Marketing Drive",
+        "kind": "shared_drive"
+      },
+      "backup_user": "evelyn.test@gwsdemo.example.com",
+      "is_anomaly": true,
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "shared_drive never backed up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174064",
+      "name": "Marketing Drive",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": null,
+      "is_retired": false,
+      "protected_data_bytes": 0,
+      "status": "no_backups",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": null,
+      "backup_copy_destination": null,
+      "backup_copy_data_bytes": 0,
+      "workload_type": "shared_drive",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "drive_id": "drive-001",
+        "drive_name": "Marketing Drive",
+        "label": "Marketing Drive",
+        "kind": "shared_drive"
+      },
+      "backup_user": null,
+      "is_anomaly": false,
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+        "name": "M365 Daily",
+        "kind": "protection"
+      }
+    },
+    "shared_drive retired": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174065",
+      "name": "Marketing Drive",
+      "category": "gws",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": true,
+      "protected_data_bytes": 104857600,
+      "status": "retired",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "shared_drive",
+      "domain": "gwsdemo.example.com",
+      "info": {
+        "drive_id": "drive-001",
+        "drive_name": "Marketing Drive",
+        "label": "Marketing Drive",
+        "kind": "shared_drive"
+      },
+      "backup_user": "evelyn.test@gwsdemo.example.com",
+      "is_anomaly": true,
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+        "name": "Compliance Retention",
+        "kind": "retirement"
+      }
+    }
+  },
+  "Hypervisor": {
+    "cloud inventory": {
+      "hypervisor_id": "123e4567-e89b-12d3-a456-426614174036",
+      "hostname": "aws-account-01",
+      "address": "",
+      "host_type": "aws",
+      "account": "",
+      "description": "",
+      "port": 0,
+      "version": ""
+    },
+    "every field": {
+      "hypervisor_id": "123e4567-e89b-12d3-a456-426614174035",
+      "hostname": "esxi1.example.com",
+      "address": "192.0.2.40",
+      "host_type": "vsphere_esxi",
+      "account": "root",
+      "description": "Head office",
+      "port": 443,
+      "version": "7.0.0"
+    }
+  },
+  "InvalidOperationError": {
+    "every attribute": {
+      "message": "Something failed.",
+      "resource_type": "Workload",
+      "resource_id": "123e4567-e89b-12d3-a456-426614174050"
+    }
+  },
+  "LocationInfo": {
+    "appliance": {
+      "is_remote_storage": false,
+      "identifier": "123e4567-e89b-12d3-a456-426614174001",
+      "name": "apm-server-01",
+      "endpoint": "192.0.2.1",
+      "vault": null
+    },
+    "vault": {
+      "is_remote_storage": true,
+      "identifier": "123e4567-e89b-12d3-a456-426614174002",
+      "name": "DSM-Storage",
+      "endpoint": "192.0.2.20:8444",
+      "vault": "MyVault"
+    }
+  },
+  "M365AutoBackupRule": {
+    "every field": {
+      "uid": "123e4567-e89b-12d3-a456-426614174091",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "tenant_id": "123e4567-e89b-12d3-a456-426614174092",
+      "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+      "exchange_group_ids": [
+        "group-1",
+        "group-2"
+      ],
+      "onedrive_group_ids": [
+        "group-3"
+      ],
+      "chat_group_ids": [
+        "group-4"
+      ]
+    }
+  },
+  "M365AutoBackupRuleListResult": {
+    "every field": {
+      "rules": [
+        {
+          "uid": "123e4567-e89b-12d3-a456-426614174091",
+          "namespace": "123e4567-e89b-12d3-a456-426614174003",
+          "tenant_id": "123e4567-e89b-12d3-a456-426614174092",
+          "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+          "exchange_group_ids": [
+            "group-1",
+            "group-2"
+          ],
+          "onedrive_group_ids": [
+            "group-3"
+          ],
+          "chat_group_ids": [
+            "group-4"
+          ]
+        }
+      ],
+      "collab_settings": {
+        "group_exchange": {
+          "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+          "namespace": "123e4567-e89b-12d3-a456-426614174003",
+          "enabled": true
+        },
+        "mysite": {
+          "plan_id": "",
+          "namespace": "",
+          "enabled": false
+        },
+        "sharepoint": {
+          "plan_id": "123e4567-e89b-12d3-a456-426614174096",
+          "namespace": "123e4567-e89b-12d3-a456-426614174005",
+          "enabled": true
+        },
+        "teams": {
+          "plan_id": "123e4567-e89b-12d3-a456-426614174097",
+          "namespace": "123e4567-e89b-12d3-a456-426614174007",
+          "enabled": true
+        }
+      }
+    }
+  },
+  "M365CollabServiceSetting": {
+    "disabled": {
+      "plan_id": "",
+      "namespace": "",
+      "enabled": false
+    },
+    "enabled": {
+      "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "enabled": true
+    }
+  },
+  "M365ExportActivity": {
+    "finished": {
+      "activity_id": "123e4567-e89b-12d3-a456-426614174086",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "workload_id": "123e4567-e89b-12d3-a456-426614174062",
+      "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "source_name": "alice_archive.pst",
+      "is_archive_mail": true,
+      "status": "ready_to_download",
+      "started_at": "2026-04-21T21:45:30+00:00",
+      "finished_at": "2026-04-21T22:00:00+00:00",
+      "version_timestamp": "2026-04-21T02:00:00+00:00"
+    },
+    "not started": {
+      "activity_id": "123e4567-e89b-12d3-a456-426614174088",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "workload_id": "123e4567-e89b-12d3-a456-426614174062",
+      "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "source_name": "alice.pst",
+      "is_archive_mail": false,
+      "status": "preparing",
+      "started_at": null,
+      "finished_at": null,
+      "version_timestamp": null
+    }
+  },
+  "M365ExportStartResult": {
+    "ready": {
+      "ready_to_download": true,
+      "export_name": "alice.pst",
+      "workload_id": "123e4567-e89b-12d3-a456-426614174062",
+      "version_id": "123e4567-e89b-12d3-a456-426614174073"
+    }
+  },
+  "M365GroupInfo": {
+    "every field": {
+      "group_id": "123e4567-e89b-12d3-a456-426614174060",
+      "display_name": "Marketing",
+      "mail": "marketing@contoso.com",
+      "label": "marketing@contoso.com",
+      "kind": "group"
+    }
+  },
+  "M365SiteInfo": {
+    "every field": {
+      "site_url": "https://contoso.sharepoint.com/sites/Marketing",
+      "site_name": "Marketing",
+      "label": "https://contoso.sharepoint.com/sites/Marketing",
+      "kind": "site"
+    }
+  },
+  "M365TeamInfo": {
+    "every field": {
+      "team_id": "123e4567-e89b-12d3-a456-426614174061",
+      "team_name": "Engineering",
+      "web_url": "https://teams.example.com/l/team/engineering",
+      "label": "https://teams.example.com/l/team/engineering",
+      "kind": "team"
+    }
+  },
+  "M365TenantInfo": {
+    "every field": {
+      "name": "Contoso",
+      "category": "m365",
+      "protected_data_bytes": 5000000000,
+      "tenant_id": "123e4567-e89b-12d3-a456-426614174092",
+      "domain": "contoso.onmicrosoft.com"
+    }
+  },
+  "M365UserInfo": {
+    "every field": {
+      "user_principal_name": "alice@contoso.com",
+      "label": "alice@contoso.com",
+      "kind": "user"
+    }
+  },
+  "M365Workload": {
+    "chat backing up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174062",
+      "name": "Alice",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 104857600,
+      "status": "backing_up",
+      "backup_progress": null,
+      "items_backed_up": 321,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "chat",
+      "tenant_id": "tenant-001",
+      "info": {
+        "user_principal_name": "alice@contoso.com",
+        "label": "alice@contoso.com",
+        "kind": "user"
+      },
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "chat never backed up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174064",
+      "name": "Alice",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": null,
+      "is_retired": false,
+      "protected_data_bytes": 0,
+      "status": "no_backups",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": null,
+      "backup_copy_destination": null,
+      "backup_copy_data_bytes": 0,
+      "workload_type": "chat",
+      "tenant_id": "tenant-001",
+      "info": {
+        "user_principal_name": "alice@contoso.com",
+        "label": "alice@contoso.com",
+        "kind": "user"
+      },
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+        "name": "M365 Daily",
+        "kind": "protection"
+      }
+    },
+    "chat retired": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174065",
+      "name": "Alice",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": true,
+      "protected_data_bytes": 104857600,
+      "status": "retired",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "chat",
+      "tenant_id": "tenant-001",
+      "info": {
+        "user_principal_name": "alice@contoso.com",
+        "label": "alice@contoso.com",
+        "kind": "user"
+      },
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+        "name": "Compliance Retention",
+        "kind": "retirement"
+      }
+    },
+    "exchange backing up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174062",
+      "name": "Alice",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 104857600,
+      "status": "backing_up",
+      "backup_progress": null,
+      "items_backed_up": 321,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "exchange",
+      "tenant_id": "tenant-001",
+      "info": {
+        "user_principal_name": "alice@contoso.com",
+        "label": "alice@contoso.com",
+        "kind": "user"
+      },
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "exchange never backed up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174064",
+      "name": "Alice",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": null,
+      "is_retired": false,
+      "protected_data_bytes": 0,
+      "status": "no_backups",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": null,
+      "backup_copy_destination": null,
+      "backup_copy_data_bytes": 0,
+      "workload_type": "exchange",
+      "tenant_id": "tenant-001",
+      "info": {
+        "user_principal_name": "alice@contoso.com",
+        "label": "alice@contoso.com",
+        "kind": "user"
+      },
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+        "name": "M365 Daily",
+        "kind": "protection"
+      }
+    },
+    "exchange retired": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174065",
+      "name": "Alice",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": true,
+      "protected_data_bytes": 104857600,
+      "status": "retired",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "exchange",
+      "tenant_id": "tenant-001",
+      "info": {
+        "user_principal_name": "alice@contoso.com",
+        "label": "alice@contoso.com",
+        "kind": "user"
+      },
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+        "name": "Compliance Retention",
+        "kind": "retirement"
+      }
+    },
+    "group backing up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174062",
+      "name": "Marketing",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 104857600,
+      "status": "backing_up",
+      "backup_progress": null,
+      "items_backed_up": 321,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "group",
+      "tenant_id": "tenant-001",
+      "info": {
+        "group_id": "123e4567-e89b-12d3-a456-426614174060",
+        "display_name": "Marketing",
+        "mail": "marketing@contoso.com",
+        "label": "marketing@contoso.com",
+        "kind": "group"
+      },
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "group never backed up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174064",
+      "name": "Marketing",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": null,
+      "is_retired": false,
+      "protected_data_bytes": 0,
+      "status": "no_backups",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": null,
+      "backup_copy_destination": null,
+      "backup_copy_data_bytes": 0,
+      "workload_type": "group",
+      "tenant_id": "tenant-001",
+      "info": {
+        "group_id": "123e4567-e89b-12d3-a456-426614174060",
+        "display_name": "Marketing",
+        "mail": "marketing@contoso.com",
+        "label": "marketing@contoso.com",
+        "kind": "group"
+      },
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+        "name": "M365 Daily",
+        "kind": "protection"
+      }
+    },
+    "group retired": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174065",
+      "name": "Marketing",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": true,
+      "protected_data_bytes": 104857600,
+      "status": "retired",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "group",
+      "tenant_id": "tenant-001",
+      "info": {
+        "group_id": "123e4567-e89b-12d3-a456-426614174060",
+        "display_name": "Marketing",
+        "mail": "marketing@contoso.com",
+        "label": "marketing@contoso.com",
+        "kind": "group"
+      },
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+        "name": "Compliance Retention",
+        "kind": "retirement"
+      }
+    },
+    "onedrive backing up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174062",
+      "name": "Alice",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 104857600,
+      "status": "backing_up",
+      "backup_progress": null,
+      "items_backed_up": 321,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "onedrive",
+      "tenant_id": "tenant-001",
+      "info": {
+        "user_principal_name": "alice@contoso.com",
+        "label": "alice@contoso.com",
+        "kind": "user"
+      },
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "onedrive never backed up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174064",
+      "name": "Alice",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": null,
+      "is_retired": false,
+      "protected_data_bytes": 0,
+      "status": "no_backups",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": null,
+      "backup_copy_destination": null,
+      "backup_copy_data_bytes": 0,
+      "workload_type": "onedrive",
+      "tenant_id": "tenant-001",
+      "info": {
+        "user_principal_name": "alice@contoso.com",
+        "label": "alice@contoso.com",
+        "kind": "user"
+      },
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+        "name": "M365 Daily",
+        "kind": "protection"
+      }
+    },
+    "onedrive retired": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174065",
+      "name": "Alice",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": true,
+      "protected_data_bytes": 104857600,
+      "status": "retired",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "onedrive",
+      "tenant_id": "tenant-001",
+      "info": {
+        "user_principal_name": "alice@contoso.com",
+        "label": "alice@contoso.com",
+        "kind": "user"
+      },
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+        "name": "Compliance Retention",
+        "kind": "retirement"
+      }
+    },
+    "percentage": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174062",
+      "name": "Alice",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 104857600,
+      "status": "backing_up",
+      "backup_progress": 45,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "exchange",
+      "tenant_id": "tenant-001",
+      "info": {
+        "user_principal_name": "alice@contoso.com",
+        "label": "alice@contoso.com",
+        "kind": "user"
+      },
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "sharepoint backing up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174062",
+      "name": "Marketing",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 104857600,
+      "status": "backing_up",
+      "backup_progress": null,
+      "items_backed_up": 321,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "sharepoint",
+      "tenant_id": "tenant-001",
+      "info": {
+        "site_url": "https://contoso.sharepoint.com/sites/Marketing",
+        "site_name": "Marketing",
+        "label": "https://contoso.sharepoint.com/sites/Marketing",
+        "kind": "site"
+      },
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "sharepoint never backed up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174064",
+      "name": "Marketing",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": null,
+      "is_retired": false,
+      "protected_data_bytes": 0,
+      "status": "no_backups",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": null,
+      "backup_copy_destination": null,
+      "backup_copy_data_bytes": 0,
+      "workload_type": "sharepoint",
+      "tenant_id": "tenant-001",
+      "info": {
+        "site_url": "https://contoso.sharepoint.com/sites/Marketing",
+        "site_name": "Marketing",
+        "label": "https://contoso.sharepoint.com/sites/Marketing",
+        "kind": "site"
+      },
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+        "name": "M365 Daily",
+        "kind": "protection"
+      }
+    },
+    "sharepoint retired": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174065",
+      "name": "Marketing",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": true,
+      "protected_data_bytes": 104857600,
+      "status": "retired",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "sharepoint",
+      "tenant_id": "tenant-001",
+      "info": {
+        "site_url": "https://contoso.sharepoint.com/sites/Marketing",
+        "site_name": "Marketing",
+        "label": "https://contoso.sharepoint.com/sites/Marketing",
+        "kind": "site"
+      },
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+        "name": "Compliance Retention",
+        "kind": "retirement"
+      }
+    },
+    "teams backing up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174062",
+      "name": "Engineering",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 104857600,
+      "status": "backing_up",
+      "backup_progress": null,
+      "items_backed_up": 321,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "teams",
+      "tenant_id": "tenant-001",
+      "info": {
+        "team_id": "123e4567-e89b-12d3-a456-426614174061",
+        "team_name": "Engineering",
+        "web_url": "https://teams.example.com/l/team/engineering",
+        "label": "https://teams.example.com/l/team/engineering",
+        "kind": "team"
+      },
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "teams never backed up": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174064",
+      "name": "Engineering",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": null,
+      "is_retired": false,
+      "protected_data_bytes": 0,
+      "status": "no_backups",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": null,
+      "backup_copy_destination": null,
+      "backup_copy_data_bytes": 0,
+      "workload_type": "teams",
+      "tenant_id": "tenant-001",
+      "info": {
+        "team_id": "123e4567-e89b-12d3-a456-426614174061",
+        "team_name": "Engineering",
+        "web_url": "https://teams.example.com/l/team/engineering",
+        "label": "https://teams.example.com/l/team/engineering",
+        "kind": "team"
+      },
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+        "name": "M365 Daily",
+        "kind": "protection"
+      }
+    },
+    "teams retired": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174065",
+      "name": "Engineering",
+      "category": "m365",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": true,
+      "protected_data_bytes": 104857600,
+      "status": "retired",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "teams",
+      "tenant_id": "tenant-001",
+      "info": {
+        "team_id": "123e4567-e89b-12d3-a456-426614174061",
+        "team_name": "Engineering",
+        "web_url": "https://teams.example.com/l/team/engineering",
+        "label": "https://teams.example.com/l/team/engineering",
+        "kind": "team"
+      },
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+        "name": "Compliance Retention",
+        "kind": "retirement"
+      }
+    }
+  },
+  "MachineBackupWindow": {
+    "restricted": {
+      "enabled": true,
+      "allowed_hours": {
+        "sunday": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23
+        ],
+        "monday": [
+          9
+        ],
+        "friday": [
+          0,
+          1,
+          2,
+          12,
+          22,
+          23
+        ]
+      }
+    },
+    "unrestricted": {
+      "enabled": false,
+      "allowed_hours": {}
+    }
+  },
+  "MachineDbConfig": {
+    "defaults": {
+      "action_on_error": "continue",
+      "mssql_log_setting": "do_not_truncate",
+      "oracle_log_setting": "do_not_delete"
+    },
+    "every field": {
+      "action_on_error": "stop",
+      "mssql_log_setting": "truncate",
+      "oracle_log_setting": "delete"
+    }
+  },
+  "MachinePcConfig": {
+    "defaults": {
+      "shutdown_after_backup": false,
+      "wake_for_backup": false,
+      "prevent_sleep_during_backup": false
+    },
+    "every field": {
+      "shutdown_after_backup": true,
+      "wake_for_backup": true,
+      "prevent_sleep_during_backup": true
+    }
+  },
+  "MachinePsConfig": {
+    "defaults": {
+      "enable_app_aware_bkp": true,
+      "enable_verification": false,
+      "verification_video_duration_seconds": 120,
+      "shutdown_after_backup": false,
+      "wake_for_backup": false,
+      "prevent_sleep_during_backup": false
+    },
+    "every field": {
+      "enable_app_aware_bkp": false,
+      "enable_verification": true,
+      "verification_video_duration_seconds": 60,
+      "shutdown_after_backup": true,
+      "wake_for_backup": true,
+      "prevent_sleep_during_backup": true
+    }
+  },
+  "MachineTaskConfig": {
+    "custom volume without boot partition": {
+      "workload_type": "pc",
+      "os_type": "mac",
+      "scope": "custom_volume",
+      "custom_volumes": [
+        "$System_Volume"
+      ],
+      "include_external_drives": false,
+      "include_boot_partition": false,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": null,
+        "event_trigger": {
+          "on_sign_out": false,
+          "on_lock": true,
+          "on_startup": false,
+          "min_interval_seconds": 2700
+        }
+      }
+    },
+    "custom volumes": {
+      "workload_type": "pc",
+      "os_type": "windows",
+      "scope": "custom_volume",
+      "custom_volumes": [
+        "C:",
+        "Volume_1"
+      ],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": {
+          "frequency": "weekly",
+          "weekdays": [
+            "sunday",
+            "wednesday",
+            "saturday"
+          ],
+          "start_time": "22:05"
+        },
+        "event_trigger": {
+          "on_sign_out": true,
+          "on_lock": true,
+          "on_startup": true,
+          "min_interval_seconds": 9000
+        }
+      }
+    },
+    "entire machine": {
+      "workload_type": "pc",
+      "os_type": "mac",
+      "scope": "entire_machine",
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": null,
+        "event_trigger": {
+          "on_sign_out": false,
+          "on_lock": false,
+          "on_startup": true,
+          "min_interval_seconds": 3600
+        }
+      }
+    },
+    "entire machine with external drives": {
+      "workload_type": "ps",
+      "os_type": "windows",
+      "scope": "entire_machine",
+      "custom_volumes": [],
+      "include_external_drives": true,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": {
+          "frequency": "hourly",
+          "weekdays": [],
+          "start_time": "00:15"
+        },
+        "event_trigger": null
+      }
+    },
+    "file server": {
+      "workload_type": "fs",
+      "os_type": "none",
+      "scope": null,
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": true,
+      "schedule": null
+    },
+    "no scope": {
+      "workload_type": "vm",
+      "os_type": "none",
+      "scope": null,
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": true,
+      "schedule": null
+    },
+    "system volume": {
+      "workload_type": "ps",
+      "os_type": "linux",
+      "scope": "system_volume",
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": null,
+        "event_trigger": null
+      }
+    }
+  },
+  "MachineTaskSchedule": {
+    "both": {
+      "time_schedule": {
+        "frequency": "weekly",
+        "weekdays": [
+          "sunday",
+          "wednesday",
+          "saturday"
+        ],
+        "start_time": "22:05"
+      },
+      "event_trigger": {
+        "on_sign_out": true,
+        "on_lock": true,
+        "on_startup": true,
+        "min_interval_seconds": 9000
+      }
+    },
+    "events only": {
+      "time_schedule": null,
+      "event_trigger": {
+        "on_sign_out": false,
+        "on_lock": true,
+        "on_startup": false,
+        "min_interval_seconds": 2700
+      }
+    },
+    "on demand": {
+      "time_schedule": null,
+      "event_trigger": null
+    },
+    "time only": {
+      "time_schedule": {
+        "frequency": "hourly",
+        "weekdays": [],
+        "start_time": "00:15"
+      },
+      "event_trigger": null
+    }
+  },
+  "MachineVmConfig": {
+    "defaults": {
+      "enable_app_aware_bkp": true,
+      "enable_verification": false,
+      "verification_video_duration_seconds": 120,
+      "enable_datastore_usage_detection": false,
+      "datastore_min_free_space_percent": 10
+    },
+    "every field": {
+      "enable_app_aware_bkp": false,
+      "enable_verification": true,
+      "verification_video_duration_seconds": 300,
+      "enable_datastore_usage_detection": true,
+      "datastore_min_free_space_percent": 25
+    }
+  },
+  "MachineWorkload": {
+    "file server": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174054",
+      "name": "Corp Share",
+      "category": "machine",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T03:00:00+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 700,
+      "status": "backing_up",
+      "backup_progress": null,
+      "items_backed_up": 1234,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_data_bytes": 0,
+      "workload_type": "fs",
+      "agent_version": null,
+      "verify_status": null,
+      "device_uuid": null,
+      "ip_address": null,
+      "inventory_name": null,
+      "inventory_type": null,
+      "fs_config": {
+        "host_ip": "10.0.0.20",
+        "host_port": 445,
+        "server_type": "smb",
+        "login_user": "admin",
+        "enable_vss": true,
+        "connection_timeout_seconds": 180,
+        "selectors": [
+          {
+            "path": "/Corp Share",
+            "excluded_paths": [
+              "/Corp Share/tmp",
+              "/Corp Share/cache"
+            ]
+          },
+          {
+            "path": "",
+            "excluded_paths": []
+          }
+        ]
+      },
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "never backed up pc": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174052",
+      "name": "CORP-PC-001",
+      "category": "machine",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": null,
+      "is_retired": false,
+      "protected_data_bytes": 0,
+      "status": "no_backups",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": null,
+      "backup_copy_destination": null,
+      "backup_copy_data_bytes": 0,
+      "workload_type": "pc",
+      "agent_version": "1.2.0-1234",
+      "verify_status": null,
+      "device_uuid": "123e4567-e89b-12d3-a456-426614174053",
+      "ip_address": "192.0.2.50",
+      "inventory_name": null,
+      "inventory_type": null,
+      "fs_config": null,
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+        "name": "M365 Daily",
+        "kind": "protection"
+      }
+    },
+    "retired": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174055",
+      "name": "old-laptop",
+      "category": "machine",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-01T08:30:00+00:00",
+      "is_retired": true,
+      "protected_data_bytes": 3221225472,
+      "status": "retired",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "ps",
+      "agent_version": "1.0.0-1000",
+      "verify_status": "failed",
+      "device_uuid": null,
+      "ip_address": "192.0.2.51",
+      "inventory_name": null,
+      "inventory_type": null,
+      "fs_config": null,
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+        "name": "Compliance Retention",
+        "kind": "retirement"
+      }
+    },
+    "vm": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+      "name": "vm-web-01",
+      "category": "machine",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 53687091200,
+      "status": "backing_up",
+      "backup_progress": 45,
+      "items_backed_up": null,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "workload_type": "vm",
+      "agent_version": null,
+      "verify_status": "success",
+      "device_uuid": "123e4567-e89b-12d3-a456-426614174051",
+      "ip_address": null,
+      "inventory_name": "esxi1.example.com",
+      "inventory_type": "vsphere_esxi",
+      "fs_config": null,
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    }
+  },
+  "NotManagementServerError": {
+    "every attribute": {
+      "message": "Something failed."
+    }
+  },
+  "NotSupportedError": {
+    "every attribute": {
+      "message": "Something failed."
+    }
+  },
+  "OTPIncorrectError": {
+    "every attribute": {
+      "message": "Something failed."
+    }
+  },
+  "OTPRequiredError": {
+    "every attribute": {
+      "message": "Something failed."
+    }
+  },
+  "PermissionDeniedError": {
+    "every attribute": {
+      "message": "Something failed."
+    }
+  },
+  "PlanBackupCopyStatus": {
+    "failed": {
+      "status": "failed",
+      "reason": "storage_full",
+      "pending_version_count": 3,
+      "remaining_bytes": 5368709120,
+      "skipped_workload_count": 1
+    },
+    "not enabled": {
+      "status": "not_enabled",
+      "reason": null,
+      "pending_version_count": 0,
+      "remaining_bytes": null,
+      "skipped_workload_count": 0
+    },
+    "nothing to copy": {
+      "status": "completed",
+      "reason": "no_versions_to_copy",
+      "pending_version_count": 0,
+      "remaining_bytes": null,
+      "skipped_workload_count": 0
+    },
+    "skipped": {
+      "status": "skipped",
+      "reason": "skipped_nas_encrypted",
+      "pending_version_count": 0,
+      "remaining_bytes": null,
+      "skipped_workload_count": 2
+    },
+    "waiting": {
+      "status": "waiting",
+      "reason": null,
+      "pending_version_count": 4,
+      "remaining_bytes": null,
+      "skipped_workload_count": 0
+    }
+  },
+  "PlanInUseError": {
+    "every attribute": {
+      "message": "Still in use.",
+      "resource_type": "ProtectionPlan",
+      "resource_id": "123e4567-e89b-12d3-a456-426614174010",
+      "has_workloads": true,
+      "has_server_template": true,
+      "has_backup_servers": true
+    },
+    "no flags": {
+      "message": "Still in use.",
+      "resource_type": "ProtectionPlan",
+      "resource_id": "123e4567-e89b-12d3-a456-426614174010",
+      "has_workloads": false,
+      "has_server_template": false,
+      "has_backup_servers": false
+    }
+  },
+  "PlanNameConflictError": {
+    "every attribute": {
+      "message": "Something failed.",
+      "resource_type": "Workload",
+      "resource_id": "123e4567-e89b-12d3-a456-426614174050"
+    }
+  },
+  "ProtectionPlan": {
+    "machine with backup copy": {
+      "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+      "name": "Daily Backup",
+      "category": "machine",
+      "policy": {
+        "retention": {
+          "retention_type": "keep_days",
+          "days": 30,
+          "versions": null,
+          "gfs": null
+        },
+        "schedule": {
+          "frequency": "weekly",
+          "weekdays": [
+            "sunday",
+            "wednesday",
+            "saturday"
+          ],
+          "start_time": "22:05"
+        }
+      },
+      "workload_count": 12,
+      "description": "Default Machine Plan",
+      "successful_workload_count": 9,
+      "unsuccessful_workload_count": 3,
+      "is_immutable": true,
+      "backup_copy_policy": {
+        "destination": {
+          "is_remote_storage": true,
+          "identifier": "123e4567-e89b-12d3-a456-426614174002",
+          "name": "DSM-Storage",
+          "endpoint": "192.0.2.20:8444",
+          "vault": "MyVault"
+        },
+        "retention": {
+          "retention_type": "keep_advanced",
+          "days": 14,
+          "versions": 3,
+          "gfs": {
+            "daily_versions": 7,
+            "weekly_versions": 4,
+            "monthly_versions": 12,
+            "yearly_versions": 1
+          }
+        },
+        "schedule": {
+          "frequency": "weekly",
+          "weekdays": [
+            "sunday",
+            "wednesday",
+            "saturday"
+          ],
+          "start_time": "22:05"
+        }
+      },
+      "backup_copy_status": {
+        "status": "failed",
+        "reason": "storage_full",
+        "pending_version_count": 3,
+        "remaining_bytes": 5368709120,
+        "skipped_workload_count": 1
+      },
+      "run_schedule_by_controller_time": true,
+      "vm_config": {
+        "enable_app_aware_bkp": false,
+        "enable_verification": true,
+        "verification_video_duration_seconds": 300,
+        "enable_datastore_usage_detection": true,
+        "datastore_min_free_space_percent": 25
+      },
+      "pc_config": {
+        "shutdown_after_backup": true,
+        "wake_for_backup": true,
+        "prevent_sleep_during_backup": true
+      },
+      "ps_config": {
+        "enable_app_aware_bkp": false,
+        "enable_verification": true,
+        "verification_video_duration_seconds": 60,
+        "shutdown_after_backup": true,
+        "wake_for_backup": true,
+        "prevent_sleep_during_backup": true
+      },
+      "db_config": {
+        "action_on_error": "stop",
+        "mssql_log_setting": "truncate",
+        "oracle_log_setting": "delete"
+      },
+      "backup_window": {
+        "enabled": true,
+        "allowed_hours": {
+          "sunday": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23
+          ],
+          "monday": [
+            9
+          ],
+          "friday": [
+            0,
+            1,
+            2,
+            12,
+            22,
+            23
+          ]
+        }
+      },
+      "tasks": [
+        {
+          "workload_type": "pc",
+          "os_type": "windows",
+          "scope": "custom_volume",
+          "custom_volumes": [
+            "C:",
+            "Volume_1"
+          ],
+          "include_external_drives": false,
+          "include_boot_partition": true,
+          "use_main_schedule": false,
+          "schedule": {
+            "time_schedule": {
+              "frequency": "weekly",
+              "weekdays": [
+                "sunday",
+                "wednesday",
+                "saturday"
+              ],
+              "start_time": "22:05"
+            },
+            "event_trigger": {
+              "on_sign_out": true,
+              "on_lock": true,
+              "on_startup": true,
+              "min_interval_seconds": 9000
+            }
+          }
+        },
+        {
+          "workload_type": "pc",
+          "os_type": "mac",
+          "scope": "custom_volume",
+          "custom_volumes": [
+            "$System_Volume"
+          ],
+          "include_external_drives": false,
+          "include_boot_partition": false,
+          "use_main_schedule": false,
+          "schedule": {
+            "time_schedule": null,
+            "event_trigger": {
+              "on_sign_out": false,
+              "on_lock": true,
+              "on_startup": false,
+              "min_interval_seconds": 2700
+            }
+          }
+        },
+        {
+          "workload_type": "ps",
+          "os_type": "windows",
+          "scope": "entire_machine",
+          "custom_volumes": [],
+          "include_external_drives": true,
+          "include_boot_partition": true,
+          "use_main_schedule": false,
+          "schedule": {
+            "time_schedule": {
+              "frequency": "hourly",
+              "weekdays": [],
+              "start_time": "00:15"
+            },
+            "event_trigger": null
+          }
+        },
+        {
+          "workload_type": "ps",
+          "os_type": "linux",
+          "scope": "system_volume",
+          "custom_volumes": [],
+          "include_external_drives": false,
+          "include_boot_partition": true,
+          "use_main_schedule": false,
+          "schedule": {
+            "time_schedule": null,
+            "event_trigger": null
+          }
+        },
+        {
+          "workload_type": "pc",
+          "os_type": "mac",
+          "scope": "entire_machine",
+          "custom_volumes": [],
+          "include_external_drives": false,
+          "include_boot_partition": true,
+          "use_main_schedule": false,
+          "schedule": {
+            "time_schedule": null,
+            "event_trigger": {
+              "on_sign_out": false,
+              "on_lock": false,
+              "on_startup": true,
+              "min_interval_seconds": 3600
+            }
+          }
+        },
+        {
+          "workload_type": "vm",
+          "os_type": "none",
+          "scope": null,
+          "custom_volumes": [],
+          "include_external_drives": false,
+          "include_boot_partition": true,
+          "use_main_schedule": true,
+          "schedule": null
+        },
+        {
+          "workload_type": "fs",
+          "os_type": "none",
+          "scope": null,
+          "custom_volumes": [],
+          "include_external_drives": false,
+          "include_boot_partition": true,
+          "use_main_schedule": true,
+          "schedule": null
+        }
+      ]
+    },
+    "only id and name": {
+      "plan_id": "123e4567-e89b-12d3-a456-426614174013",
+      "name": "Reference",
+      "category": "machine",
+      "policy": null,
+      "workload_count": null,
+      "description": "",
+      "successful_workload_count": 0,
+      "unsuccessful_workload_count": 0,
+      "is_immutable": false,
+      "backup_copy_policy": null,
+      "backup_copy_status": null,
+      "run_schedule_by_controller_time": false,
+      "vm_config": null,
+      "pc_config": null,
+      "ps_config": null,
+      "db_config": null,
+      "backup_window": null,
+      "tasks": null
+    },
+    "saas without backup copy": {
+      "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+      "name": "M365 Daily",
+      "category": "m365",
+      "policy": {
+        "retention": {
+          "retention_type": "keep_advanced",
+          "days": 14,
+          "versions": 3,
+          "gfs": {
+            "daily_versions": 7,
+            "weekly_versions": 4,
+            "monthly_versions": 12,
+            "yearly_versions": 1
+          }
+        },
+        "schedule": null
+      },
+      "workload_count": 0,
+      "description": "",
+      "successful_workload_count": 0,
+      "unsuccessful_workload_count": 0,
+      "is_immutable": false,
+      "backup_copy_policy": null,
+      "backup_copy_status": null,
+      "run_schedule_by_controller_time": false,
+      "vm_config": null,
+      "pc_config": null,
+      "ps_config": null,
+      "db_config": null,
+      "backup_window": null,
+      "tasks": null
+    },
+    "skipped copy to an appliance": {
+      "plan_id": "123e4567-e89b-12d3-a456-426614174012",
+      "name": "Copied Backup",
+      "category": "gws",
+      "policy": {
+        "retention": {
+          "retention_type": "keep_versions",
+          "days": null,
+          "versions": 10,
+          "gfs": null
+        },
+        "schedule": {
+          "frequency": "hourly",
+          "weekdays": [],
+          "start_time": "00:15"
+        }
+      },
+      "workload_count": 2,
+      "description": "",
+      "successful_workload_count": 2,
+      "unsuccessful_workload_count": 0,
+      "is_immutable": false,
+      "backup_copy_policy": {
+        "destination": {
+          "is_remote_storage": false,
+          "identifier": "123e4567-e89b-12d3-a456-426614174001",
+          "name": "apm-server-01",
+          "endpoint": "192.0.2.1",
+          "vault": null
+        },
+        "retention": {
+          "retention_type": "keep_days",
+          "days": 30,
+          "versions": null,
+          "gfs": null
+        },
+        "schedule": {
+          "frequency": "after_backup",
+          "weekdays": [],
+          "start_time": null
+        }
+      },
+      "backup_copy_status": {
+        "status": "skipped",
+        "reason": "skipped_nas_encrypted",
+        "pending_version_count": 0,
+        "remaining_bytes": null,
+        "skipped_workload_count": 2
+      },
+      "run_schedule_by_controller_time": false,
+      "vm_config": null,
+      "pc_config": null,
+      "ps_config": null,
+      "db_config": null,
+      "backup_window": {
+        "enabled": false,
+        "allowed_hours": {}
+      },
+      "tasks": null
+    }
+  },
+  "ProtectionPlanPolicy": {
+    "no schedule": {
+      "retention": {
+        "retention_type": "keep_all",
+        "days": null,
+        "versions": null,
+        "gfs": null
+      },
+      "schedule": null
+    },
+    "scheduled": {
+      "retention": {
+        "retention_type": "keep_advanced",
+        "days": 14,
+        "versions": 3,
+        "gfs": {
+          "daily_versions": 7,
+          "weekly_versions": 4,
+          "monthly_versions": 12,
+          "yearly_versions": 1
+        }
+      },
+      "schedule": {
+        "frequency": "daily",
+        "weekdays": [],
+        "start_time": "02:00"
+      }
+    }
+  },
+  "ProtectionRetentionPolicy": {
+    "advanced": {
+      "retention_type": "keep_advanced",
+      "days": 14,
+      "versions": 3,
+      "gfs": {
+        "daily_versions": 7,
+        "weekly_versions": 4,
+        "monthly_versions": 12,
+        "yearly_versions": 1
+      }
+    },
+    "all": {
+      "retention_type": "keep_all",
+      "days": null,
+      "versions": null,
+      "gfs": null
+    },
+    "days": {
+      "retention_type": "keep_days",
+      "days": 30,
+      "versions": null,
+      "gfs": null
+    },
+    "none": {
+      "retention_type": "none",
+      "days": null,
+      "versions": null,
+      "gfs": null
+    },
+    "one day": {
+      "retention_type": "keep_days",
+      "days": 1,
+      "versions": null,
+      "gfs": null
+    },
+    "versions": {
+      "retention_type": "keep_versions",
+      "days": null,
+      "versions": 10,
+      "gfs": null
+    }
+  },
+  "ProtectionSchedule": {
+    "after backup": {
+      "frequency": "after_backup",
+      "weekdays": [],
+      "start_time": null
+    },
+    "daily": {
+      "frequency": "daily",
+      "weekdays": [],
+      "start_time": "02:00"
+    },
+    "every weekday": {
+      "frequency": "weekly",
+      "weekdays": [
+        "sunday",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday"
+      ],
+      "start_time": "06:30"
+    },
+    "hourly": {
+      "frequency": "hourly",
+      "weekdays": [],
+      "start_time": "00:15"
+    },
+    "manual": {
+      "frequency": "manual",
+      "weekdays": [],
+      "start_time": null
+    },
+    "weekly": {
+      "frequency": "weekly",
+      "weekdays": [
+        "sunday",
+        "wednesday",
+        "saturday"
+      ],
+      "start_time": "22:05"
+    }
+  },
+  "RemoteStorage": {
+    "encrypted azure": {
+      "storage_id": "123e4567-e89b-12d3-a456-426614174030",
+      "name": "my-container",
+      "storage_type": "azure_blob",
+      "device_model": "",
+      "endpoint": "azurestorage01.blob.example.com:443",
+      "status": "connected",
+      "used_bytes": 1000000000,
+      "remaining_bytes": 9000000000,
+      "encryption_enabled": true,
+      "vault_name": "my-container",
+      "account_name": "azurestorage01",
+      "client_id": "123e4567-e89b-12d3-a456-426614174031"
+    },
+    "unknown remaining space": {
+      "storage_id": "123e4567-e89b-12d3-a456-426614174033",
+      "name": "DSM-Storage",
+      "storage_type": "s3_compatible",
+      "device_model": "DS720+",
+      "endpoint": "192.0.2.20:8444",
+      "status": "connected",
+      "used_bytes": 1000000000,
+      "remaining_bytes": null,
+      "encryption_enabled": false,
+      "vault_name": "MyVault",
+      "account_name": "",
+      "client_id": ""
+    },
+    "vault without usage": {
+      "storage_id": "123e4567-e89b-12d3-a456-426614174032",
+      "name": "APV Vault",
+      "storage_type": "active_protect_vault",
+      "device_model": "DP320",
+      "endpoint": "apv.example.com",
+      "status": "auth_failed",
+      "used_bytes": null,
+      "remaining_bytes": null,
+      "encryption_enabled": false,
+      "vault_name": "my-bucket",
+      "account_name": "",
+      "client_id": ""
+    }
+  },
+  "RemoteStorageAddResult": {
+    "every field": {
+      "storage": {
+        "storage_id": "123e4567-e89b-12d3-a456-426614174030",
+        "name": "my-container",
+        "storage_type": "azure_blob",
+        "device_model": "",
+        "endpoint": "azurestorage01.blob.example.com:443",
+        "status": "connected",
+        "used_bytes": 1000000000,
+        "remaining_bytes": 9000000000,
+        "encryption_enabled": true,
+        "vault_name": "my-container",
+        "account_name": "azurestorage01",
+        "client_id": "123e4567-e89b-12d3-a456-426614174031"
+      },
+      "encryption_key": "example-key",
+      "relink_warning": "Relinking failed."
+    },
+    "not encrypted": {
+      "storage": {
+        "storage_id": "123e4567-e89b-12d3-a456-426614174032",
+        "name": "APV Vault",
+        "storage_type": "active_protect_vault",
+        "device_model": "DP320",
+        "endpoint": "apv.example.com",
+        "status": "auth_failed",
+        "used_bytes": null,
+        "remaining_bytes": null,
+        "encryption_enabled": false,
+        "vault_name": "my-bucket",
+        "account_name": "",
+        "client_id": ""
+      },
+      "encryption_key": null,
+      "relink_warning": null
+    }
+  },
+  "RemoteStorageAuthenticationError": {
+    "every attribute": {
+      "message": "Something failed.",
+      "resource_type": "Workload",
+      "resource_id": "123e4567-e89b-12d3-a456-426614174050"
+    }
+  },
+  "RemoteStorageConflictError": {
+    "every attribute": {
+      "message": "Something failed.",
+      "resource_type": "Workload",
+      "resource_id": "123e4567-e89b-12d3-a456-426614174050"
+    }
+  },
+  "RemoteStorageEncryptionMismatchError": {
+    "every attribute": {
+      "message": "Something failed.",
+      "resource_type": "Workload",
+      "resource_id": "123e4567-e89b-12d3-a456-426614174050"
+    }
+  },
+  "RemoteStorageInUseError": {
+    "every attribute": {
+      "message": "Something failed.",
+      "resource_type": "Workload",
+      "resource_id": "123e4567-e89b-12d3-a456-426614174050"
+    }
+  },
+  "RemoteStorageUnmanagedCatalogError": {
+    "every attribute": {
+      "message": "Unmanaged catalogs found.",
+      "vault_name": "my-bucket",
+      "catalog_count": 3
+    }
+  },
+  "ResourceNotFoundError": {
+    "every attribute": {
+      "message": "Something failed.",
+      "resource_type": "Workload",
+      "resource_id": "123e4567-e89b-12d3-a456-426614174050"
+    }
+  },
+  "ResourceNotReadyError": {
+    "every attribute": {
+      "message": "Something failed."
+    }
+  },
+  "RestoreActivity": {
+    "finished": {
+      "activity_id": "123e4567-e89b-12d3-a456-426614174082",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "category": "machine",
+      "workload_type": "machine_vm",
+      "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+      "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "workload_name": "vm-web-01",
+      "plan_name": "Daily Backup",
+      "started_at": "2026-04-21T21:45:30+00:00",
+      "finished_at": "2026-04-21T22:50:35+00:00",
+      "duration_seconds": 3905,
+      "data_transferred_bytes": 2147483648,
+      "progress": 100,
+      "log_entries": [
+        {
+          "timestamp": "2026-04-21T21:45:00+00:00",
+          "level": "info",
+          "message": "Message at level info [step 0]."
+        },
+        {
+          "timestamp": "2026-04-21T21:45:01+00:00",
+          "level": "warning",
+          "message": "Message at level warning [step 1]."
+        },
+        {
+          "timestamp": "2026-04-21T21:45:02+00:00",
+          "level": "error",
+          "message": "Message at level error [step 2]."
+        }
+      ],
+      "processed_success_count": 120,
+      "processed_warning_count": 2,
+      "processed_error_count": 1,
+      "status": "success",
+      "restore_type": "vm_full",
+      "restore_destination": "vm-web-01-restored",
+      "operator": "admin",
+      "version_timestamp": "2026-04-20T02:00:00+00:00",
+      "restore_from_info": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "destination_path": "/restore/vm-web-01",
+      "destination_inventory": {
+        "hypervisor_id": "123e4567-e89b-12d3-a456-426614174035",
+        "hostname": "esxi1.example.com",
+        "address": "192.0.2.40",
+        "host_type": "vsphere_esxi",
+        "account": "root",
+        "description": "Head office",
+        "port": 443,
+        "version": "7.0.0"
+      },
+      "items_processed": 123
+    },
+    "ongoing": {
+      "activity_id": "123e4567-e89b-12d3-a456-426614174084",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "category": "machine",
+      "workload_type": "machine_vm",
+      "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+      "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "workload_name": "vm-web-01",
+      "plan_name": "",
+      "started_at": "2026-04-21T03:00:00+00:00",
+      "finished_at": null,
+      "duration_seconds": null,
+      "data_transferred_bytes": null,
+      "progress": 40,
+      "log_entries": null,
+      "processed_success_count": null,
+      "processed_warning_count": null,
+      "processed_error_count": null,
+      "status": "restoring",
+      "restore_type": null,
+      "restore_destination": null,
+      "operator": null,
+      "version_timestamp": null,
+      "restore_from_info": null,
+      "destination_path": null,
+      "destination_inventory": null,
+      "items_processed": null
+    },
+    "sandbox": {
+      "activity_id": "rst-uid-001",
+      "namespace": "123e4567-e89b-12d3-a456-426614174021",
+      "category": "machine",
+      "workload_type": "machine_ps",
+      "workload_id": "123e4567-e89b-12d3-a456-426614174001",
+      "workload_namespace": "123e4567-e89b-12d3-a456-426614174002",
+      "workload_name": "prod-server-01",
+      "plan_name": "",
+      "started_at": "2026-04-25T01:00:00+00:00",
+      "finished_at": null,
+      "duration_seconds": null,
+      "data_transferred_bytes": null,
+      "progress": 0,
+      "log_entries": null,
+      "processed_success_count": null,
+      "processed_warning_count": null,
+      "processed_error_count": null,
+      "status": "sandbox_ready",
+      "restore_type": "instant_sandbox",
+      "restore_destination": "drill-01",
+      "operator": null,
+      "version_timestamp": null,
+      "restore_from_info": null,
+      "destination_path": null,
+      "destination_inventory": null,
+      "items_processed": null
+    },
+    "to an inventory without address": {
+      "activity_id": "123e4567-e89b-12d3-a456-426614174085",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "category": "machine",
+      "workload_type": "machine_vm",
+      "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+      "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "workload_name": "vm-web-01",
+      "plan_name": "",
+      "started_at": "2026-04-21T03:00:00+00:00",
+      "finished_at": null,
+      "duration_seconds": null,
+      "data_transferred_bytes": null,
+      "progress": 40,
+      "log_entries": null,
+      "processed_success_count": null,
+      "processed_warning_count": null,
+      "processed_error_count": null,
+      "status": "migrating",
+      "restore_type": "instant_vmware",
+      "restore_destination": null,
+      "operator": null,
+      "version_timestamp": null,
+      "restore_from_info": null,
+      "destination_path": null,
+      "destination_inventory": {
+        "hypervisor_id": "123e4567-e89b-12d3-a456-426614174036",
+        "hostname": "aws-account-01",
+        "address": "",
+        "host_type": "aws",
+        "account": "",
+        "description": "",
+        "port": 0,
+        "version": ""
+      },
+      "items_processed": null
+    }
+  },
+  "RetirementPlan": {
+    "every field": {
+      "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+      "name": "Compliance Retention",
+      "description": "Kept for audits",
+      "retention": {
+        "days": 365,
+        "keep_latest_version": true
+      },
+      "workload_count": 2,
+      "run_schedule_by_controller_time": true
+    },
+    "keep all": {
+      "plan_id": "123e4567-e89b-12d3-a456-426614174016",
+      "name": "Keep Forever",
+      "description": "",
+      "retention": {
+        "days": null,
+        "keep_latest_version": false
+      },
+      "workload_count": 0,
+      "run_schedule_by_controller_time": false
+    },
+    "only id and name": {
+      "plan_id": "123e4567-e89b-12d3-a456-426614174017",
+      "name": "Reference",
+      "description": "",
+      "retention": null,
+      "workload_count": null,
+      "run_schedule_by_controller_time": false
+    }
+  },
+  "RetirementRetentionPolicy": {
+    "every field": {
+      "days": 365,
+      "keep_latest_version": true
+    },
+    "keep all": {
+      "days": null,
+      "keep_latest_version": false
+    }
+  },
+  "SaasApplication": {
+    "every field": {
+      "name": "Contoso",
+      "category": "m365",
+      "protected_data_bytes": 5368709120
+    }
+  },
+  "SandboxDisk": {
+    "1": {
+      "controller": "sata",
+      "space_reclamation": false
+    },
+    "2": {
+      "controller": "scsi",
+      "space_reclamation": true
+    }
+  },
+  "SandboxLocation": {
+    "with networks": {
+      "location_id": "123e4567-e89b-12d3-a456-426614174010",
+      "name": "apm-server-03",
+      "max_cpu_count": 8,
+      "min_memory_mb": 128,
+      "max_memory_mb": 16384,
+      "networks": [
+        {
+          "network_id": "net-1",
+          "name": "Default VM Network",
+          "supports_sriov": false
+        },
+        {
+          "network_id": "net-2",
+          "name": "SR-IOV Network",
+          "supports_sriov": true
+        }
+      ]
+    },
+    "without networks": {
+      "location_id": "123e4567-e89b-12d3-a456-426614174090",
+      "name": "apm-server-02",
+      "max_cpu_count": 8,
+      "min_memory_mb": 128,
+      "max_memory_mb": 16384,
+      "networks": []
+    }
+  },
+  "SandboxNetwork": {
+    "1": {
+      "network_id": "net-1",
+      "name": "Default VM Network",
+      "supports_sriov": false
+    },
+    "2": {
+      "network_id": "net-2",
+      "name": "SR-IOV Network",
+      "supports_sriov": true
+    }
+  },
+  "SandboxNetworkAdapter": {
+    "1": {
+      "network_id": "net-1",
+      "model": "rtl8139",
+      "sriov": false
+    },
+    "2": {
+      "network_id": "net-2",
+      "model": "virtio",
+      "sriov": true
+    }
+  },
+  "SandboxResources": {
+    "two locations": {
+      "locations": [
+        {
+          "location_id": "123e4567-e89b-12d3-a456-426614174010",
+          "name": "apm-server-03",
+          "max_cpu_count": 8,
+          "min_memory_mb": 128,
+          "max_memory_mb": 16384,
+          "networks": [
+            {
+              "network_id": "net-1",
+              "name": "Default VM Network",
+              "supports_sriov": false
+            },
+            {
+              "network_id": "net-2",
+              "name": "SR-IOV Network",
+              "supports_sriov": true
+            }
+          ]
+        },
+        {
+          "location_id": "123e4567-e89b-12d3-a456-426614174090",
+          "name": "apm-server-02",
+          "max_cpu_count": 8,
+          "min_memory_mb": 128,
+          "max_memory_mb": 16384,
+          "networks": []
+        }
+      ]
+    }
+  },
+  "SandboxSettings": {
+    "adapters and disks": {
+      "location_id": "123e4567-e89b-12d3-a456-426614174010",
+      "name": "drill-01",
+      "cpu_count": 4,
+      "memory_mb": 4096,
+      "cpu_compatibility_mode": false,
+      "hyperv_enlightenments": true,
+      "video_card": "vga",
+      "machine_type": "q35",
+      "network_adapters": [
+        {
+          "network_id": "net-1",
+          "model": "rtl8139",
+          "sriov": false
+        },
+        {
+          "network_id": "net-2",
+          "model": "virtio",
+          "sriov": true
+        }
+      ],
+      "disks": [
+        {
+          "controller": "sata",
+          "space_reclamation": false
+        },
+        {
+          "controller": "scsi",
+          "space_reclamation": true
+        }
+      ]
+    },
+    "compatibility mode without network": {
+      "location_id": "123e4567-e89b-12d3-a456-426614174010",
+      "name": "drill-01",
+      "cpu_count": 4,
+      "memory_mb": 4096,
+      "cpu_compatibility_mode": true,
+      "hyperv_enlightenments": false,
+      "video_card": "vmvga",
+      "machine_type": "pc",
+      "network_adapters": [],
+      "disks": [
+        {
+          "controller": "ide",
+          "space_reclamation": true
+        }
+      ]
+    }
+  },
+  "SandboxSettingsError": {
+    "conflicting fields": {
+      "message": "disks: the IDE controller is not available.",
+      "field": "disks",
+      "other_field": "machine_type"
+    },
+    "one field": {
+      "message": "name must not be empty.",
+      "field": "name",
+      "other_field": null
+    }
+  },
+  "SandboxVncEndpoint": {
+    "every field": {
+      "host": "127.0.0.1",
+      "port": 5900,
+      "url": "vnc://127.0.0.1:5900"
+    }
+  },
+  "SiteInfo": {
+    "every field": {
+      "site_uuid": "123e4567-e89b-12d3-a456-426614174040",
+      "external_address": "apm.corp.com",
+      "port": "8443",
+      "primary_management_server": {
+        "backup_server_id": "123e4567-e89b-12d3-a456-426614174001",
+        "namespace": "123e4567-e89b-12d3-a456-426614174003",
+        "server_type": "dp",
+        "name": "apm-server-01",
+        "hostname": "192.0.2.1",
+        "model": "DP320",
+        "system_version": "APM 1.2-71845",
+        "status": "healthy",
+        "is_updating": false,
+        "serial": "SN001",
+        "storage_total_bytes": 10000000000,
+        "storage_used_bytes": 3000000000,
+        "logical_backup_data_bytes": 8000000000,
+        "physical_backup_data_bytes": 3000000000,
+        "role": "primary",
+        "description": "Head office rack 4",
+        "tiering_plan_name": "30-Day Tiering",
+        "tiering_plan_destination": {
+          "is_remote_storage": true,
+          "identifier": "123e4567-e89b-12d3-a456-426614174002",
+          "name": "DSM-Storage",
+          "endpoint": "192.0.2.20:8444",
+          "vault": "MyVault"
+        },
+        "tiering_status": {
+          "status": "retry",
+          "reason": "destination_disconnected",
+          "pending_version_count": 5,
+          "remaining_bytes": 3221225472
+        },
+        "backup_data_reduction_bytes": 5000000000,
+        "backup_data_reduction_ratio": 62.5,
+        "storage_usage_pct": 30.0
+      },
+      "secondary_management_server": {
+        "backup_server_id": "123e4567-e89b-12d3-a456-426614174004",
+        "namespace": "123e4567-e89b-12d3-a456-426614174005",
+        "server_type": "nas",
+        "name": "nas-server-01",
+        "hostname": "10.0.0.10",
+        "model": "DS720+",
+        "system_version": "APM 1.2-71845",
+        "status": "syncing",
+        "is_updating": true,
+        "serial": "SN002",
+        "storage_total_bytes": null,
+        "storage_used_bytes": null,
+        "logical_backup_data_bytes": null,
+        "physical_backup_data_bytes": null,
+        "role": "secondary",
+        "description": "",
+        "tiering_plan_name": null,
+        "tiering_plan_destination": null,
+        "tiering_status": null,
+        "backup_data_reduction_bytes": null,
+        "backup_data_reduction_ratio": null,
+        "storage_usage_pct": 0.0
+      },
+      "site_storage": {
+        "logical_backup_data_bytes": 9663676416,
+        "physical_backup_data_bytes": 4294967296,
+        "backup_data_reduction_bytes": 5368709120,
+        "backup_data_reduction_ratio": 55.6
+      },
+      "workload_usage": {
+        "by_type": [
+          {
+            "workload_type": "machine_pc",
+            "total_count": 0,
+            "protected_data_bytes": 0
+          },
+          {
+            "workload_type": "machine_ps",
+            "total_count": 3,
+            "protected_data_bytes": 7516192768
+          },
+          {
+            "workload_type": "machine_vm",
+            "total_count": 6,
+            "protected_data_bytes": 15032385536
+          },
+          {
+            "workload_type": "machine_fs",
+            "total_count": 9,
+            "protected_data_bytes": 22548578304
+          },
+          {
+            "workload_type": "m365",
+            "total_count": 12,
+            "protected_data_bytes": 30064771072
+          },
+          {
+            "workload_type": "gws",
+            "total_count": 15,
+            "protected_data_bytes": 37580963840
+          }
+        ],
+        "total_count": 45,
+        "total_protected_data_bytes": 112742891520
+      }
+    },
+    "no servers or address": {
+      "site_uuid": "123e4567-e89b-12d3-a456-426614174041",
+      "external_address": "",
+      "port": "",
+      "primary_management_server": null,
+      "secondary_management_server": null,
+      "site_storage": {
+        "logical_backup_data_bytes": 0,
+        "physical_backup_data_bytes": 0,
+        "backup_data_reduction_bytes": 0,
+        "backup_data_reduction_ratio": 0.0
+      },
+      "workload_usage": {
+        "by_type": [],
+        "total_count": 0,
+        "total_protected_data_bytes": 0
+      }
+    },
+    "primary without version, default port": {
+      "site_uuid": "123e4567-e89b-12d3-a456-426614174042",
+      "external_address": "apm2.corp.com",
+      "port": "443",
+      "primary_management_server": {
+        "backup_server_id": "123e4567-e89b-12d3-a456-426614174004",
+        "namespace": "123e4567-e89b-12d3-a456-426614174005",
+        "server_type": "nas",
+        "name": "nas-server-01",
+        "hostname": "10.0.0.10",
+        "model": "DS720+",
+        "system_version": "APM 1.2-71845",
+        "status": "syncing",
+        "is_updating": true,
+        "serial": "SN002",
+        "storage_total_bytes": null,
+        "storage_used_bytes": null,
+        "logical_backup_data_bytes": null,
+        "physical_backup_data_bytes": null,
+        "role": "secondary",
+        "description": "",
+        "tiering_plan_name": null,
+        "tiering_plan_destination": null,
+        "tiering_status": null,
+        "backup_data_reduction_bytes": null,
+        "backup_data_reduction_ratio": null,
+        "storage_usage_pct": 0.0
+      },
+      "secondary_management_server": {
+        "backup_server_id": "123e4567-e89b-12d3-a456-426614174006",
+        "namespace": "123e4567-e89b-12d3-a456-426614174007",
+        "server_type": "dp",
+        "name": "apm-server-03",
+        "hostname": "192.0.2.3",
+        "model": "DP320",
+        "system_version": "",
+        "status": "warning",
+        "is_updating": false,
+        "serial": "SN003",
+        "storage_total_bytes": 10000000000,
+        "storage_used_bytes": 9500000000,
+        "logical_backup_data_bytes": 0,
+        "physical_backup_data_bytes": 3000000000,
+        "role": null,
+        "description": "",
+        "tiering_plan_name": "Unused Tiering",
+        "tiering_plan_destination": null,
+        "tiering_status": {
+          "status": "not_enabled",
+          "reason": null,
+          "pending_version_count": 0,
+          "remaining_bytes": null
+        },
+        "backup_data_reduction_bytes": 0,
+        "backup_data_reduction_ratio": 0.0,
+        "storage_usage_pct": 95.0
+      },
+      "site_storage": {
+        "logical_backup_data_bytes": 9663676416,
+        "physical_backup_data_bytes": 4294967296,
+        "backup_data_reduction_bytes": 5368709120,
+        "backup_data_reduction_ratio": 55.6
+      },
+      "workload_usage": {
+        "by_type": [
+          {
+            "workload_type": "machine_pc",
+            "total_count": 0,
+            "protected_data_bytes": 0
+          },
+          {
+            "workload_type": "machine_ps",
+            "total_count": 3,
+            "protected_data_bytes": 7516192768
+          },
+          {
+            "workload_type": "machine_vm",
+            "total_count": 6,
+            "protected_data_bytes": 15032385536
+          },
+          {
+            "workload_type": "machine_fs",
+            "total_count": 9,
+            "protected_data_bytes": 22548578304
+          },
+          {
+            "workload_type": "m365",
+            "total_count": 12,
+            "protected_data_bytes": 30064771072
+          },
+          {
+            "workload_type": "gws",
+            "total_count": 15,
+            "protected_data_bytes": 37580963840
+          }
+        ],
+        "total_count": 45,
+        "total_protected_data_bytes": 112742891520
+      }
+    }
+  },
+  "SiteStorageStats": {
+    "empty": {
+      "logical_backup_data_bytes": 0,
+      "physical_backup_data_bytes": 0,
+      "backup_data_reduction_bytes": 0,
+      "backup_data_reduction_ratio": 0.0
+    },
+    "reduced": {
+      "logical_backup_data_bytes": 9663676416,
+      "physical_backup_data_bytes": 4294967296,
+      "backup_data_reduction_bytes": 5368709120,
+      "backup_data_reduction_ratio": 55.6
+    }
+  },
+  "SystemLog": {
+    "every field": {
+      "level": "error",
+      "timestamp": "2026-04-21T21:45:30+00:00",
+      "username": "SYSTEM",
+      "description": "Service stopped."
+    },
+    "info": {
+      "level": "info",
+      "timestamp": "2026-04-21T03:00:00+00:00",
+      "username": "SYSTEM",
+      "description": "Service started."
+    }
+  },
+  "TieringPlan": {
+    "every field": {
+      "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+      "name": "30-Day Tiering",
+      "description": "Move old versions to the vault",
+      "tiering_after_days": 30,
+      "destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "server_count": 2,
+      "tiering_status": {
+        "status": "retry",
+        "reason": "destination_disconnected",
+        "pending_version_count": 5,
+        "remaining_bytes": 3221225472
+      },
+      "run_schedule_by_controller_time": true,
+      "daily_check_time": "01:30"
+    },
+    "no destination or status": {
+      "plan_id": "123e4567-e89b-12d3-a456-426614174021",
+      "name": "Unused Tiering",
+      "description": "",
+      "tiering_after_days": 90,
+      "destination": null,
+      "server_count": 0,
+      "tiering_status": null,
+      "run_schedule_by_controller_time": false,
+      "daily_check_time": "20:00"
+    },
+    "nothing to copy": {
+      "plan_id": "123e4567-e89b-12d3-a456-426614174022",
+      "name": "Quiet Tiering",
+      "description": "",
+      "tiering_after_days": 7,
+      "destination": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "server_count": 1,
+      "tiering_status": {
+        "status": "completed",
+        "reason": "no_versions_to_copy",
+        "pending_version_count": 0,
+        "remaining_bytes": null
+      },
+      "run_schedule_by_controller_time": false,
+      "daily_check_time": "00:00"
+    }
+  },
+  "TieringStatus": {
+    "in progress": {
+      "status": "in_progress",
+      "reason": null,
+      "pending_version_count": 1,
+      "remaining_bytes": null
+    },
+    "not enabled": {
+      "status": "not_enabled",
+      "reason": null,
+      "pending_version_count": 0,
+      "remaining_bytes": null
+    },
+    "nothing to copy": {
+      "status": "completed",
+      "reason": "no_versions_to_copy",
+      "pending_version_count": 0,
+      "remaining_bytes": null
+    },
+    "retry": {
+      "status": "retry",
+      "reason": "destination_disconnected",
+      "pending_version_count": 5,
+      "remaining_bytes": 3221225472
+    }
+  },
+  "VersionLocation": {
+    "appliance": {
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "location_info": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "location_id": "123e4567-e89b-12d3-a456-426614174070",
+      "connection_id": null
+    },
+    "vault": {
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "location_info": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "location_id": "123e4567-e89b-12d3-a456-426614174071",
+      "connection_id": "123e4567-e89b-12d3-a456-426614174072"
+    }
+  },
+  "Workload": {
+    "percentage": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174098",
+      "name": "MyPC",
+      "category": "machine",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": "2026-04-21T21:45:30+00:00",
+      "is_retired": false,
+      "protected_data_bytes": 1073741824,
+      "status": "backing_up",
+      "backup_progress": 45,
+      "items_backed_up": 7,
+      "backup_server": {
+        "is_remote_storage": false,
+        "identifier": "123e4567-e89b-12d3-a456-426614174001",
+        "name": "apm-server-01",
+        "endpoint": "192.0.2.1",
+        "vault": null
+      },
+      "backup_copy_destination": {
+        "is_remote_storage": true,
+        "identifier": "123e4567-e89b-12d3-a456-426614174002",
+        "name": "DSM-Storage",
+        "endpoint": "192.0.2.20:8444",
+        "vault": "MyVault"
+      },
+      "backup_copy_data_bytes": 2147483648,
+      "is_backing_up": true,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+        "name": "Daily Backup",
+        "kind": "protection"
+      }
+    },
+    "retired": {
+      "workload_id": "123e4567-e89b-12d3-a456-426614174099",
+      "name": "MyPC",
+      "category": "machine",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "last_backup_at": null,
+      "is_retired": true,
+      "protected_data_bytes": 0,
+      "status": "retired",
+      "backup_progress": null,
+      "items_backed_up": null,
+      "backup_server": null,
+      "backup_copy_destination": null,
+      "backup_copy_data_bytes": 0,
+      "is_backing_up": false,
+      "plan": {
+        "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+        "name": "Compliance Retention",
+        "kind": "retirement"
+      }
+    }
+  },
+  "WorkloadTypeStat": {
+    "gws": {
+      "workload_type": "gws",
+      "total_count": 15,
+      "protected_data_bytes": 37580963840
+    },
+    "m365": {
+      "workload_type": "m365",
+      "total_count": 12,
+      "protected_data_bytes": 30064771072
+    },
+    "machine_fs": {
+      "workload_type": "machine_fs",
+      "total_count": 9,
+      "protected_data_bytes": 22548578304
+    },
+    "machine_pc": {
+      "workload_type": "machine_pc",
+      "total_count": 0,
+      "protected_data_bytes": 0
+    },
+    "machine_ps": {
+      "workload_type": "machine_ps",
+      "total_count": 3,
+      "protected_data_bytes": 7516192768
+    },
+    "machine_vm": {
+      "workload_type": "machine_vm",
+      "total_count": 6,
+      "protected_data_bytes": 15032385536
+    }
+  },
+  "WorkloadUsageSummary": {
+    "empty": {
+      "by_type": [],
+      "total_count": 0,
+      "total_protected_data_bytes": 0
+    },
+    "every type": {
+      "by_type": [
+        {
+          "workload_type": "machine_pc",
+          "total_count": 0,
+          "protected_data_bytes": 0
+        },
+        {
+          "workload_type": "machine_ps",
+          "total_count": 3,
+          "protected_data_bytes": 7516192768
+        },
+        {
+          "workload_type": "machine_vm",
+          "total_count": 6,
+          "protected_data_bytes": 15032385536
+        },
+        {
+          "workload_type": "machine_fs",
+          "total_count": 9,
+          "protected_data_bytes": 22548578304
+        },
+        {
+          "workload_type": "m365",
+          "total_count": 12,
+          "protected_data_bytes": 30064771072
+        },
+        {
+          "workload_type": "gws",
+          "total_count": 15,
+          "protected_data_bytes": 37580963840
+        }
+      ],
+      "total_count": 45,
+      "total_protected_data_bytes": 112742891520
+    }
+  },
+  "WorkloadVersion": {
+    "failed without locations": {
+      "version_id": "123e4567-e89b-12d3-a456-426614174075",
+      "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "created_at": "2026-04-21T02:00:00+00:00",
+      "status": "failed",
+      "locked": false,
+      "changed_size_bytes": 0,
+      "portal_version_id": "",
+      "snapshot_id": "",
+      "verify_status": null,
+      "locations": [],
+      "copy_status": null,
+      "copy_reason": null
+    },
+    "locked with failed copy": {
+      "version_id": "123e4567-e89b-12d3-a456-426614174073",
+      "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "created_at": "2026-04-21T21:45:30.250000+00:00",
+      "status": "success",
+      "locked": true,
+      "changed_size_bytes": 3221225472,
+      "portal_version_id": "portal-001",
+      "snapshot_id": "snapshot-001",
+      "verify_status": "partial",
+      "locations": [
+        {
+          "namespace": "123e4567-e89b-12d3-a456-426614174003",
+          "location_info": {
+            "is_remote_storage": false,
+            "identifier": "123e4567-e89b-12d3-a456-426614174001",
+            "name": "apm-server-01",
+            "endpoint": "192.0.2.1",
+            "vault": null
+          },
+          "location_id": "123e4567-e89b-12d3-a456-426614174070",
+          "connection_id": null
+        },
+        {
+          "namespace": "123e4567-e89b-12d3-a456-426614174003",
+          "location_info": {
+            "is_remote_storage": true,
+            "identifier": "123e4567-e89b-12d3-a456-426614174002",
+            "name": "DSM-Storage",
+            "endpoint": "192.0.2.20:8444",
+            "vault": "MyVault"
+          },
+          "location_id": "123e4567-e89b-12d3-a456-426614174071",
+          "connection_id": "123e4567-e89b-12d3-a456-426614174072"
+        }
+      ],
+      "copy_status": "failed",
+      "copy_reason": "storage_full"
+    }
+  }
+}

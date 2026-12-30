@@ -12,34 +12,36 @@ from __future__ import annotations
 import dataclasses
 from datetime import UTC, datetime, time
 
-from synology_apm.cli._serializers import (
+from synology_apm.cli._columns import (
     activity_log_to_csv_row,
-    activity_log_to_dict,
-    activity_to_dict,
     backup_activity_to_csv_row,
-    connection_log_to_csv_row,
-    connection_log_to_dict,
     drive_log_to_csv_row,
-    drive_log_to_dict,
     hypervisor_to_csv_row,
     m365_export_activity_to_csv_row,
-    m365_export_activity_to_dict,
     m365_workload_to_csv_row,
-    m365_workload_to_dict,
     protection_plan_to_csv_row,
-    protection_plan_to_dict,
     restore_activity_to_csv_row,
     retirement_plan_to_csv_row,
-    retirement_plan_to_dict,
+    saas_application_to_csv_row,
     server_to_csv_row,
-    system_log_to_csv_row,
-    system_log_to_dict,
     tiering_plan_to_csv_row,
     version_to_csv_row,
-    version_to_dict,
     workload_to_csv_row,
+)
+from synology_apm.cli._columns import user_event_log_to_csv_row as connection_log_to_csv_row
+from synology_apm.cli._columns import user_event_log_to_csv_row as system_log_to_csv_row
+from synology_apm.cli._serializers import (
+    activity_log_to_dict,
+    activity_to_dict,
+    m365_export_activity_to_dict,
+    protection_plan_to_dict,
+    version_to_dict,
     workload_to_dict,
 )
+from synology_apm.cli._serializers import log_to_dict as connection_log_to_dict
+from synology_apm.cli._serializers import log_to_dict as drive_log_to_dict
+from synology_apm.cli._serializers import log_to_dict as system_log_to_dict
+from synology_apm.cli._serializers import saas_workload_to_dict as m365_workload_to_dict
 from synology_apm.sdk.enums import (
     ActivityWorkloadType,
     APMActivityLogType,
@@ -74,6 +76,7 @@ from synology_apm.sdk.models.retirement_plan import RetirementPlan, RetirementRe
 from synology_apm.sdk.models.tiering_plan import TieringPlan, TieringStatus
 from synology_apm.sdk.models.version import VersionLocation, WorkloadVersion
 from synology_apm.sdk.models.workload import M365UserInfo, M365Workload, MachineWorkload
+from tests.unit.factories import make_gws_domain_info, make_m365_tenant_info
 
 # ── Shared fixtures ───────────────────────────────────────────────────────────
 
@@ -259,10 +262,6 @@ def test_workload_to_csv_row_required_fields() -> None:
 
 
 # ── server_to_csv_row ─────────────────────────────────────────────────────────
-# server_to_dict was removed: BackupServer.to_dict() has zero CLI-specific transform
-# and is passed directly to dispatch_output/dispatch_paginated_list (see
-# tests/unit/sdk/models/test_models.py for field coverage, and
-# tests/unit/cli/commands/test_infra_backup_server.py for the JSON output wiring test).
 
 def test_server_to_csv_row_required_fields() -> None:
     row = server_to_csv_row(SAMPLE_SERVER)
@@ -310,17 +309,7 @@ def test_protection_plan_to_csv_row_required_fields() -> None:
     assert row["plan_id"] == "plan-001"
 
 
-# ── retirement_plan_to_dict ───────────────────────────────────────────────────
-
-def test_retirement_plan_to_dict_required_fields() -> None:
-    d = retirement_plan_to_dict(SAMPLE_RETIREMENT_PLAN)
-    required = {"plan_id", "name", "retention", "workload_count", "run_schedule_by_controller_time"}
-    assert required <= set(d.keys())
-    assert d["plan_id"] == "retire-001"
-    assert d["retention"]["days"] == 30
-    assert d["retention"]["keep_latest_version"] is True
-    assert d["run_schedule_by_controller_time"] is False
-
+# ── retirement_plan_to_csv_row ────────────────────────────────────────────────
 
 def test_retirement_plan_to_csv_row_required_fields() -> None:
     row = retirement_plan_to_csv_row(SAMPLE_RETIREMENT_PLAN)
@@ -331,10 +320,6 @@ def test_retirement_plan_to_csv_row_required_fields() -> None:
 
 
 # ── tiering_plan_to_csv_row ───────────────────────────────────────────────────
-# tiering_plan_to_dict was removed: TieringPlan.to_dict() has zero CLI-specific transform
-# and is passed directly to dispatch_output/dispatch_paginated_list (see
-# tests/unit/sdk/models/test_models.py for field coverage, and
-# tests/unit/cli/commands/test_plan_tiering.py for the JSON output wiring test).
 
 def test_tiering_plan_to_csv_row_required_fields() -> None:
     row = tiering_plan_to_csv_row(SAMPLE_TIERING_PLAN)
@@ -665,3 +650,27 @@ def test_protection_plan_to_dict_task_schedule_none_when_empty() -> None:
     d = protection_plan_to_dict(plan)
     assert d["tasks"] is not None
     assert d["tasks"][0]["schedule"] is None
+
+
+# ── saas_application_to_csv_row ──────────────────────────────────────────────
+
+
+def test_saas_application_to_csv_row_m365_tenant() -> None:
+    row = saas_application_to_csv_row(make_m365_tenant_info(
+        tenant_id="tenant-001", name="Contoso", domain="contoso.onmicrosoft.com", protected_data_bytes=5,
+    ))
+    assert list(row.items()) == [
+        ("name", "Contoso"), ("category", "m365"), ("protected_data_bytes", 5),
+        ("tenant_id", "tenant-001"), ("domain", "contoso.onmicrosoft.com"), ("domain_admin", ""),
+    ]
+
+
+def test_saas_application_to_csv_row_gws_domain() -> None:
+    row = saas_application_to_csv_row(make_gws_domain_info(
+        domain="gwsdemo.example.com", name="GWS Demo", domain_admin="evelyn.test@gwsdemo.example.com",
+        protected_data_bytes=0,
+    ))
+    assert list(row.items()) == [
+        ("name", "GWS Demo"), ("category", "gws"), ("protected_data_bytes", 0),
+        ("tenant_id", ""), ("domain", "gwsdemo.example.com"), ("domain_admin", "evelyn.test@gwsdemo.example.com"),
+    ]

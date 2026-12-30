@@ -1,4 +1,4 @@
-"""Unit tests for synology_apm.sdk.exceptions — APMError.to_dict() and subclasses."""
+"""Unit tests for synology_apm.sdk.exceptions — to_dict(), repr() and str() of APMError, and error codes."""
 from __future__ import annotations
 
 import itertools
@@ -64,6 +64,68 @@ def test_remote_storage_unmanaged_catalog_error_to_dict() -> None:
     }
 
 
+# ── APMError.__repr__ ──────────────────────────────────────────────────────
+
+
+def test_api_error_repr_without_response_body() -> None:
+    exc = APIError("disk full", error_code=500)
+    r = repr(exc)
+    assert "APIError" in r
+    assert "disk full" in r
+    assert "500" in r
+    assert "response_body" not in r
+
+
+def test_api_error_repr_with_response_body() -> None:
+    exc = APIError("bad request", error_code=400, response_body={"detail": "x"})
+    r = repr(exc)
+    assert "APIError" in r
+    assert "bad request" in r
+    assert "response_body" in r
+
+
+# ── APMError.__str__ with non-serializable body ────────────────────────────
+
+
+def test_api_error_str_with_non_serializable_body() -> None:
+    exc = APIError("oops", error_code=500, response_body=b"\xff\xfe")
+    s = str(exc)
+    assert "oops" in s
+    assert "Response body" in s
+
+
+def test_api_error_str_with_non_string_keys() -> None:
+    assert '"1": "x"' in str(APIError("oops", response_body={1: "x"}))
+
+
+# ── APMError.__str__ masks credentials ─────────────────────────────────────
+
+
+def test_api_error_str_masks_credentials_in_response_body() -> None:
+    """str() masks the fields debug output masks; response_body and repr() keep the real values."""
+    body = {"errorCode": 7003, "data": [{"secretKey": "SeCrEt1", "name": "MyVault"}], "url": "SeCrEt2"}
+    exc = APIError("bad request", error_code=400, response_body=body)
+
+    text = str(exc)
+    assert "SeCrEt" not in text
+    assert '"secretKey": "***"' in text
+    assert '"url": "***"' in text
+    assert '"name": "MyVault"' in text
+    assert exc.response_body == {
+        "errorCode": 7003, "data": [{"secretKey": "SeCrEt1", "name": "MyVault"}], "url": "SeCrEt2",
+    }
+    assert "SeCrEt1" in repr(exc)
+
+
+def test_api_error_str_masks_credentials_in_non_serializable_body() -> None:
+    text = str(APIError("oops", response_body={"password": "SeCrEt1", "raw": b"\xff"}))
+    assert "SeCrEt1" not in text
+    assert "xff" in text
+
+
+# ── ERROR_CODES and classify_error() ───────────────────────────────────────
+
+
 def _leaf_subclasses(cls: type[APMError]) -> set[type[APMError]]:
     """Recursively collect concrete (leaf) subclasses of cls — classes with no
     subclasses of their own. Intermediate bases like ``_ResourceError`` are excluded
@@ -84,9 +146,8 @@ def test_error_codes_covers_every_individually_classified_exception() -> None:
     fallback both consumers already handle separately) must be added here, or this
     test fails as a reminder.
 
-    Computed from the actual class hierarchy (via __subclasses__()) rather than a
-    hand-typed literal, so adding a new leaf subclass and forgetting to add it to
-    ERROR_CODES can no longer stay green by also forgetting a parallel entry here.
+    The expected set is computed from the class hierarchy, so a leaf subclass missing
+    from ERROR_CODES always fails here.
     APIError is the only leaf excluded (both consumers have their own generic
     fallback for it — see ERROR_CODES's docstring); bare APMError and intermediate
     bases like _ResourceError are excluded automatically because they are not leaves.

@@ -22,7 +22,7 @@ This project develops a Python SDK, CLI, and MCP server for **Synology ActivePro
 | `packages/synology-apm-cli/src/synology_apm/cli/README.md` (+ its companion `COMMAND_REFERENCE.md`) | **CLI command spec**: command structure and conventions in `README.md`; output format rendering, per-command behavior, and color/status rules in `COMMAND_REFERENCE.md`. Per-command SDK wiring is not duplicated here — read the command's module under `cli/commands/`. | implementation reference for CLI |
 | `packages/synology-apm-mcp/src/synology_apm/mcp/README.md` | **MCP design contract**: tool/resource registration conventions, mode gating, destructive-action preview/confirm pattern, audit logging, the SDK ↔ MCP coverage manifest, testing conventions. | implementation reference for MCP |
 | `APM_PRODUCT_OVERVIEW.md` | APM product domain knowledge — backup/recovery model, workload categories, key concepts (not the SDK itself — see `packages/synology-apm-sdk/src/synology_apm/sdk/README.md` for design rationale and interface) | background reference |
-| `CONTRIBUTING.md` | Canonical placeholder values for example data (hostnames, IPs, account/tenant names, ...) — see "Example Data Conventions" below | background reference |
+| `CONTRIBUTING.md` | Canonical placeholder values for example data (hostnames, IPs, account/tenant names, ...), commit message format, versioning contract | background reference |
 
 New details belong in the closest document, not here: implementation rationale goes in
 source docstrings/comments, SDK behavior contracts in the SDK design-contract README, CLI
@@ -70,9 +70,8 @@ canonical placeholder table.
 
 ### Documentation Style
 
-- No decorative emoji in documentation prose (this file, package READMEs, `docs/`). Use text-labeled admonitions instead: `> **Note:** ...` / `> **Warning:** ...`.
+- No decorative emoji in documentation prose (this file, package READMEs, `docs/`). Use text-labeled blockquote admonitions instead: `> **Note:** ...` / `> **Warning:** ...`.
 - Exception: the status-icon table in `packages/synology-apm-cli/src/synology_apm/cli/COMMAND_REFERENCE.md` documents the CLI's actual terminal output and is part of the design spec, not decoration — do not strip those icons.
-- Admonitions use `> **Note:**` / `> **Warning:**` blockquotes consistently across CLAUDE.md and both package READMEs.
 
 ### Three-Layer Responsibility Separation (API string → SDK Enum → CLI display)
 
@@ -99,7 +98,7 @@ Generic, non-specific references (e.g. "not supported by the API", "not currentl
 by APM") are fine — the rule targets concrete implementation details, not the word "API"
 itself.
 
-> **Note:** `_http.py` and private helpers/modules prefixed with `_` are exempt and may
+> **Note:** `_transport/` and private helpers/modules prefixed with `_` are exempt and may
 > reference raw API details in code/comments where needed for implementation clarity. The
 > package design-contract READMEs (including the SDK's companion `BEHAVIOR_REFERENCE.md`) are
 > also exempt — their "Enum Definitions and API String Mapping", "Collection Behavior Rules",
@@ -136,7 +135,7 @@ After any feature addition, refactor, or deletion, sync tests and documentation 
 
 **Run before every commit:** `make test` (see the `Makefile` for what it runs — same gate as CI).
 
-> **Note:** The `fail_under = 95` floor (`pyproject.toml`) is a shared aggregate backstop across
+> **Note:** The `fail_under` floor (`pyproject.toml`) is a shared aggregate backstop across
 > SDK/CLI/MCP/examples, not a definition of "sufficiently tested" — a small new command/tool with
 > zero direct tests can still pass it if the rest of the codebase absorbs the drop. Meet each
 > README's per-layer assertion conventions first (SDK request/response contract; CLI/MCP wiring +

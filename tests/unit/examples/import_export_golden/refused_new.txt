@@ -1,0 +1,233 @@
+=== $ apm_import_export.py import config.yaml --yes --on-conflict overwrite
+exit code 1
+=== stdout
+=== stderr
+Using auto-detected FS credentials: config.fs-credentials.csv
+Using auto-detected storage credentials: config.storage-credentials.csv
+  Warning: remote storage 'unknown-remote' (type='unknown', endpoint='https://s3.example.com:443', vault='my-bucket') has no matching row in storage-credentials file — skipping.
+Fetching index...
+Checking for existing plans...
+
+1 file server parse error:
+  [file_server] '10.0.0.10' (server-1): plan 'Daily Backup' (plan_ref='plan-1') not found on this server
+
+  [m365_user_rule] '123e4567-e89b-12d3-a456-426614174060' (server-1): plan 'M365 Daily Backup' (tenant '123e4567-e89b-12d3-a456-426614174060') not found on this server
+  [m365_collab] '123e4567-e89b-12d3-a456-426614174060': plan 'M365 Daily Backup' (tenant '123e4567-e89b-12d3-a456-426614174060' group_exchange) not found on this server; plan 'M365 Daily Backup' (tenant '123e4567-e89b-12d3-a456-426614174060' sharepoint) not found on this server
+
+  [gws_user_rule] 'gwsdemo.example.com' (server-2): plan 'GWS Hourly Backup' (domain 'gwsdemo.example.com') not found on this server
+  [gws_collab] 'gwsdemo.example.com': plan 'GWS Hourly Backup' (domain 'gwsdemo.example.com' shared_drive) not found on this server
+Checking existing M365 auto-backup rules...
+Checking existing GWS auto-backup rules...
+
+Name                                           Type                         Action   
+---------------------------------------------  ---------------------------  ---------
+Daily Backup                                   machine                      create   
+On Demand                                      machine                      create   
+M365 Daily Backup                              m365                         create   
+GWS Hourly Backup                              gws                          create   
+Compliance Retention                           retirement-plan              create   
+Keep Forever                                   retirement-plan              create   
+Tier Old Versions                              tiering-plan                 create   
+10.0.0.10                                      file_server                  error    
+APV Vault                                      remote_storage               create   
+c2_object_storage-remote                       remote_storage               create   
+amazon_s3-remote                               remote_storage               create   
+amazon_s3_china-remote                         remote_storage               create   
+wasabi-remote                                  remote_storage               create   
+azure-remote                                   remote_storage               create   
+azure-china-remote                             remote_storage               create   
+tiering-remote                                 remote_storage               create   
+123e4567-e89b-12d3-a456-426614174060:server-1  m365_user_rule               error    
+123e4567-e89b-12d3-a456-426614174060           m365_collab_services         error    
+gwsdemo.example.com:server-2                   gws_user_rule                error    
+gwsdemo.example.com                            gws_shared_drive             error    
+gwsdemo.example.com                            gws_protected_account_types  overwrite
+
+15 to create, 1 to overwrite, 0 to skip, 5 errors.
+
+Target: apm-server-01 (192.0.2.1) — APM 1.2-71845
+  [create] RS 'APV Vault'... failed: refused
+  [create] RS 'c2_object_storage-remote'... failed: refused
+  [create] RS 'amazon_s3-remote'... failed: refused
+  [create] RS 'amazon_s3_china-remote'... failed: refused
+  [create] RS 'wasabi-remote'... failed: refused
+  [create] RS 'azure-remote'... failed: refused
+  [create] RS 'azure-china-remote'... failed: refused
+  [create] RS 'tiering-remote'... failed: refused
+  [error] 'Daily Backup'... failed: backup_copy destination not found for plan 'Daily Backup' (remote_storage ref='storage-8')
+  [create] 'On Demand'... failed: refused
+  [create] 'M365 Daily Backup'... failed: refused
+  [create] 'GWS Hourly Backup'... failed: refused
+  [create] 'Compliance Retention'... failed: refused
+  [create] 'Keep Forever'... failed: refused
+  [error] 'Tier Old Versions'... failed: destination not found (remote_storage ref='storage-8')
+  [error] FS '10.0.0.10'... failed: plan 'Daily Backup' (plan_ref='plan-1') not found on this server
+  [error] M365 m365_user_rule '123e4567-e89b-12d3-a456-426614174060:server-1'... failed: plan 'M365 Daily Backup' (tenant '123e4567-e89b-12d3-a456-426614174060') not found on this server
+  [error] M365 m365_collab_services '123e4567-e89b-12d3-a456-426614174060'... failed: plan 'M365 Daily Backup' (tenant '123e4567-e89b-12d3-a456-426614174060' group_exchange) not found on this server; plan 'M365 Daily Backup' (tenant '123e4567-e89b-12d3-a456-426614174060' sharepoint) not found on this server
+  [error] GWS gws_user_rule 'gwsdemo.example.com:server-2'... failed: plan 'GWS Hourly Backup' (domain 'gwsdemo.example.com') not found on this server
+  [error] GWS gws_shared_drive 'gwsdemo.example.com'... failed: plan 'GWS Hourly Backup' (domain 'gwsdemo.example.com' shared_drive) not found on this server
+  [overwrite] GWS gws_protected_account_types 'gwsdemo.example.com'... failed: refused
+
+Name                                           Type                         Action     Result                                                                                                                                                                                                                                
+---------------------------------------------  ---------------------------  ---------  --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Daily Backup                                   machine                      error      failed: backup_copy destination not found for plan 'Daily Backup' (remote_storage ref='storage-8')                                                                                                                                    
+On Demand                                      machine                      create     failed: refused                                                                                                                                                                                                                       
+M365 Daily Backup                              m365                         create     failed: refused                                                                                                                                                                                                                       
+GWS Hourly Backup                              gws                          create     failed: refused                                                                                                                                                                                                                       
+Compliance Retention                           retirement-plan              create     failed: refused                                                                                                                                                                                                                       
+Keep Forever                                   retirement-plan              create     failed: refused                                                                                                                                                                                                                       
+Tier Old Versions                              tiering-plan                 error      failed: destination not found (remote_storage ref='storage-8')                                                                                                                                                                        
+10.0.0.10                                      file_server                  error      failed: plan 'Daily Backup' (plan_ref='plan-1') not found on this server                                                                                                                                                              
+APV Vault                                      remote_storage               create     failed: refused                                                                                                                                                                                                                       
+c2_object_storage-remote                       remote_storage               create     failed: refused                                                                                                                                                                                                                       
+amazon_s3-remote                               remote_storage               create     failed: refused                                                                                                                                                                                                                       
+amazon_s3_china-remote                         remote_storage               create     failed: refused                                                                                                                                                                                                                       
+wasabi-remote                                  remote_storage               create     failed: refused                                                                                                                                                                                                                       
+azure-remote                                   remote_storage               create     failed: refused                                                                                                                                                                                                                       
+azure-china-remote                             remote_storage               create     failed: refused                                                                                                                                                                                                                       
+tiering-remote                                 remote_storage               create     failed: refused                                                                                                                                                                                                                       
+123e4567-e89b-12d3-a456-426614174060:server-1  m365_user_rule               error      failed: plan 'M365 Daily Backup' (tenant '123e4567-e89b-12d3-a456-426614174060') not found on this server                                                                                                                             
+123e4567-e89b-12d3-a456-426614174060           m365_collab_services         error      failed: plan 'M365 Daily Backup' (tenant '123e4567-e89b-12d3-a456-426614174060' group_exchange) not found on this server; plan 'M365 Daily Backup' (tenant '123e4567-e89b-12d3-a456-426614174060' sharepoint) not found on this server
+gwsdemo.example.com:server-2                   gws_user_rule                error      failed: plan 'GWS Hourly Backup' (domain 'gwsdemo.example.com') not found on this server                                                                                                                                              
+gwsdemo.example.com                            gws_shared_drive             error      failed: plan 'GWS Hourly Backup' (domain 'gwsdemo.example.com' shared_drive) not found on this server                                                                                                                                 
+gwsdemo.example.com                            gws_protected_account_types  overwrite  failed: refused                                                                                                                                                                                                                       
+
+  0 succeeded, 21 failed.
+=== reads
+backup_servers.list(limit=500, offset=0)
+gws.auto_backup_rules.list(domain='gwsdemo.example.com')
+gws.auto_backup_rules.list(domain='gwsdemo.example.com')
+gws.plans.list(limit=500, offset=0)
+m365.auto_backup_rules.list(tenant_id='123e4567-e89b-12d3-a456-426614174060')
+m365.auto_backup_rules.list(tenant_id='123e4567-e89b-12d3-a456-426614174060')
+m365.plans.list(limit=500, offset=0)
+machine.plans.list(limit=500, offset=0)
+machine.workloads.list(workload_types=[MachineWorkloadType.FS], limit=500, offset=0)
+remote_storages.list()
+remote_storages.list()
+retirement_plans.get_by_name(name='Compliance Retention')
+retirement_plans.get_by_name(name='Keep Forever')
+tiering_plans.get_by_name(name='Tier Old Versions')
+=== writes
+remote_storages.add
+    request: APVStorageAddRequest
+        access_key: 'AK1'
+        secret_key: 'SK1'
+        endpoint: 'apv.example.com:8444'
+        encryption_enabled: False
+        relink_encryption_key: ''
+        trust_self_signed: True
+        unmanaged_retirement_plan: None
+remote_storages.add
+    request: C2ObjectStorageAddRequest
+        access_key: 'AK4'
+        secret_key: 'SK4'
+        vault_name: 'my-bucket'
+        encryption_enabled: False
+        relink_encryption_key: ''
+        unmanaged_retirement_plan: None
+remote_storages.add
+    request: AmazonS3StorageAddRequest
+        access_key: 'AK2'
+        secret_key: 'SK2'
+        vault_name: 'my-bucket'
+        encryption_enabled: False
+        relink_encryption_key: ''
+        unmanaged_retirement_plan: None
+remote_storages.add
+    request: AmazonS3ChinaStorageAddRequest
+        access_key: 'AK3'
+        secret_key: 'SK3'
+        vault_name: 'my-bucket'
+        encryption_enabled: False
+        relink_encryption_key: ''
+        unmanaged_retirement_plan: None
+remote_storages.add
+    request: WasabiCloudStorageAddRequest
+        access_key: 'AK6'
+        secret_key: 'SK6'
+        vault_name: 'my-bucket'
+        encryption_enabled: False
+        relink_encryption_key: ''
+        unmanaged_retirement_plan: None
+remote_storages.add
+    request: AzureBlobStorageAddRequest
+        tenant_id: '123e4567-e89b-12d3-a456-426614174060'
+        client_id: '123e4567-e89b-12d3-a456-426614174062'
+        secret: 'azure-secret-01'
+        account_name: 'azurestorage01'
+        vault_name: 'my-container'
+        encryption_enabled: False
+        relink_encryption_key: ''
+        unmanaged_retirement_plan: None
+remote_storages.add
+    request: AzureBlobChinaStorageAddRequest
+        tenant_id: '123e4567-e89b-12d3-a456-426614174060'
+        client_id: '123e4567-e89b-12d3-a456-426614174062'
+        secret: 'azure-secret-01'
+        account_name: 'azurestorage01'
+        vault_name: 'my-container'
+        encryption_enabled: False
+        relink_encryption_key: ''
+        unmanaged_retirement_plan: None
+remote_storages.add
+    request: GenericS3StorageAddRequest
+        access_key: 'AK5'
+        secret_key: 'SK5'
+        vault_name: 'my-bucket'
+        endpoint: 'https://s3.example.com:443'
+        encryption_enabled: True
+        relink_encryption_key: 'OLDKEY'
+        trust_self_signed: True
+        unmanaged_retirement_plan: None
+machine.plans.create
+    request: MachinePlanCreateRequest
+        name: 'On Demand'
+        retention: ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=7, versions=None, gfs=None)
+        schedule: ProtectionSchedule(frequency=ScheduleFrequency.MANUAL, start_time=None, weekdays=[])
+        description: ''
+        is_immutable: True
+        vm_config: None
+        pc_config: None
+        ps_config: None
+        db_config: None
+        backup_window: None
+        tasks: None
+        backup_copy: None
+        run_schedule_by_controller_time: False
+m365.plans.create
+    request: M365PlanCreateRequest
+        name: 'M365 Daily Backup'
+        retention: ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=90, versions=None, gfs=None)
+        schedule: ProtectionSchedule(frequency=ScheduleFrequency.DAILY, start_time=03:00:00, weekdays=[])
+        description: ''
+        is_immutable: False
+        backup_copy: BackupCopyConfig(destination=<BackupServer 123e4567-e89b-12d3-a456-426614174042>, retention=ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=14, versions=None, gfs=None), schedule=ProtectionSchedule(frequency=ScheduleFrequency.WEEKLY, start_time=04:00:00, weekdays=[WeekDay.SUNDAY]))
+        run_schedule_by_controller_time: False
+gws.plans.create
+    request: GWSPlanCreateRequest
+        name: 'GWS Hourly Backup'
+        retention: ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_ALL, days=None, versions=None, gfs=None)
+        schedule: ProtectionSchedule(frequency=ScheduleFrequency.HOURLY, start_time=00:45:00, weekdays=[])
+        description: ''
+        is_immutable: False
+        backup_copy: None
+        run_schedule_by_controller_time: False
+retirement_plans.create
+    request: RetirementPlanCreateRequest
+        name: 'Compliance Retention'
+        retention_days: 2555
+        description: 'Seven years'
+        keep_latest_version: False
+        run_schedule_by_controller_time: False
+retirement_plans.create
+    request: RetirementPlanCreateRequest
+        name: 'Keep Forever'
+        retention_days: None
+        description: ''
+        keep_latest_version: True
+        run_schedule_by_controller_time: True
+gws.auto_backup_rules.update_protected_account_types
+    domain: 'gwsdemo.example.com'
+    include_unlicensed_accounts: True
+    include_archived_accounts: False

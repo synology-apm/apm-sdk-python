@@ -22,8 +22,8 @@ from urllib.parse import quote, urlsplit
 
 import aiohttp
 
-from ._http import WebAPISession
 from ._relay import serve_relay
+from ._transport import WebAPISession
 from ._vnc import ConsoleClosedError, RfbClient
 from .enums import SandboxKey
 from .exceptions import APIError, ConnectionTimeoutError

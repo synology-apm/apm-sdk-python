@@ -1,6 +1,6 @@
-"""Regression guard for `_http.py`'s `_SENSITIVE_EXACT_KEYS` debug-log-masking allowlist.
+"""Regression guard for `_redact.py`'s `_SENSITIVE_EXACT_KEYS` masking allowlist.
 
-`_redact()` (see `_http.py`) masks a dict key only on an *exact* match against
+`_redact()` (see `_redact.py`) masks a dict key only on an *exact* match against
 `_SENSITIVE_EXACT_KEYS`, not a substring heuristic — a substring match would mask
 harmless fields like the login flags "enable_syno_token"/"enable_device_token" (plain
 "yes"/"no" values whose key merely contains "token"). That precision means a future
@@ -9,7 +9,7 @@ allowlist, and nothing else would catch it.
 
 This test uses a deliberately broader, over-inclusive substring heuristic (the opposite
 trade-off from `_redact()` itself) purely to flag every key name that is *worth a human
-decision*, across every place `collections/`/`_http.py` reference a key name (dict
+decision*, across every place `collections/`/`_transport/` reference a key name (dict
 literal, bracket assignment/access, or `.get("key")`). Every flagged key must be a
 deliberate choice: either in `_SENSITIVE_EXACT_KEYS` (masked) or in
 `_REVIEWED_NON_SECRET_KEYS` below (reviewed and confirmed not to hold a credential).
@@ -17,12 +17,11 @@ deliberate choice: either in `_SENSITIVE_EXACT_KEYS` (masked) or in
 Known blind spot this cannot close: a field that rides along inside a raw response
 dict without SDK source ever referencing its name (e.g. the login response's
 "sid"/"synotoken" — the SDK README's "Authentication Flow" section confirms only the
-`id` session cookie and `data.did` are actually used, so nothing in `_http.py` ever
+`id` session cookie and `data.did` are actually used, so nothing in `_transport/` ever
 reads "sid"/"synotoken" by name) can't be found by scanning source for key-name
 references, since the name never appears in source at all. Only endpoints whose entire
-unparsed response dict reaches `_debug_print_response` are exposed to that residual
-risk; today that's the login endpoint alone, and its known fields are already in
-`_SENSITIVE_EXACT_KEYS`.
+unparsed response dict reaches `Trace.response()` are exposed to that residual
+risk: the login endpoint, whose known fields are in `_SENSITIVE_EXACT_KEYS`.
 """
 from __future__ import annotations
 
@@ -30,11 +29,11 @@ import re
 from pathlib import Path
 
 import synology_apm.sdk.collections as _collections_pkg
-from synology_apm.sdk._http import _SENSITIVE_EXACT_KEYS
+from synology_apm.sdk._redact import _SENSITIVE_EXACT_KEYS
 
 _COLLECTIONS_DIR = Path(_collections_pkg.__file__).parent
-_HTTP_PY = _COLLECTIONS_DIR.parent / "_http.py"
-_SCANNED_FILES = [_HTTP_PY, *sorted(_COLLECTIONS_DIR.glob("*.py"))]
+_TRANSPORT_DIR = _COLLECTIONS_DIR.parent / "_transport"
+_SCANNED_FILES = [*sorted(_TRANSPORT_DIR.glob("*.py")), *sorted(_COLLECTIONS_DIR.glob("*.py"))]
 
 _KEY_REFERENCE = re.compile(
     r'"([A-Za-z_][A-Za-z0-9_]*)"\s*:'          # dict literal key
@@ -46,7 +45,7 @@ _KEY_REFERENCE = re.compile(
 _SUSPICIOUS_ROOT = re.compile(r"password|passwd|secret|token|key|otp|credential|cert|encrypt", re.I)
 _ALWAYS_REVIEW = frozenset({"device_id"})  # opaque short name no substring root would catch
 
-# Confirmed non-secret on review (see the field-by-field analysis this test guards):
+# Reviewed: none of these holds a credential.
 _REVIEWED_NON_SECRET_KEYS = frozenset({
     "MISSING_LINK_KEY", "REASON_SKIPPED_FOR_NAS_ENCRYPTED_SHARED_FOLDER",  # enum-string map keys, not request/response fields
     "cert", "certificate",                                                # server's public TLS cert, not a private key
@@ -79,7 +78,7 @@ def test_every_suspicious_key_is_masked_or_reviewed() -> None:
     }
     assert unclassified == set(), (
         "New credential-shaped key(s) with no classification — add to "
-        "_SENSITIVE_EXACT_KEYS in _http.py if secret, or to "
+        "_SENSITIVE_EXACT_KEYS in _redact.py if secret, or to "
         "_REVIEWED_NON_SECRET_KEYS in this test if confirmed safe: "
         f"{sorted(unclassified)}"
     )
@@ -93,7 +92,7 @@ def test_reviewed_non_secret_keys_are_still_present() -> None:
 
 
 def test_convention_check_actually_detects_a_new_key(tmp_path: Path) -> None:
-    """Guard the guard: confirm the scan can actually flag something, not pass vacuously."""
+    """The scan can flag something; the other tests do not pass vacuously."""
     bad_file = tmp_path / "_fake_collection.py"
     bad_file.write_text('body = {"clientApiSecretToken": value}\n')
     flagged = _flagged_keys([bad_file])

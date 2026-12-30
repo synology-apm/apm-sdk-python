@@ -52,7 +52,7 @@ from synology_apm.sdk.models.protection_plan import (
     ProtectionSchedule,
 )
 from synology_apm.sdk.models.remote_storage import RemoteStorage
-from tests.unit.sdk.conftest import BASE_URL, connected_session, request_json
+from tests.unit.sdk.conftest import BASE_URL, connected_session, make_session, patched_session, request_json
 
 PLAN_ID = "0c8f033b-fb57-4f46-9a9d-85e9d21c08ab"
 PLAN_URL = f"{BASE_URL}/api/v1/plan/backup_plan"
@@ -413,7 +413,8 @@ def test_machine_plan_after_backup_copy_is_accepted() -> None:
 
 def test_request_rejects_duplicate_fixed_count_tasks() -> None:
     """Two VM task entries violate the exactly-1 rule for fixed-count pairs."""
-    tasks = _six_tasks(MachineTaskConfig(MachineWorkloadType.PC, MachineOsType.WINDOWS)) + (
+    tasks = (
+        *_six_tasks(MachineTaskConfig(MachineWorkloadType.PC, MachineOsType.WINDOWS)),
         MachineTaskConfig(MachineWorkloadType.VM, MachineOsType.NONE, include_external_drives=True),
     )
     with pytest.raises(ValueError, match="exactly 1 entry"):
@@ -421,7 +422,6 @@ def test_request_rejects_duplicate_fixed_count_tasks() -> None:
 
 
 def test_request_rejects_custom_volumes_without_custom_scope() -> None:
-    """custom_volumes requires scope=CUSTOM_VOLUME."""
     pc_task = MachineTaskConfig(
         MachineWorkloadType.PC, MachineOsType.WINDOWS,
         scope=MachineTaskScope.ENTIRE_MACHINE,
@@ -432,7 +432,6 @@ def test_request_rejects_custom_volumes_without_custom_scope() -> None:
 
 
 def test_request_rejects_missing_schedule_when_not_using_main() -> None:
-    """use_main_schedule=False without a schedule is rejected."""
     pc_task = MachineTaskConfig(
         MachineWorkloadType.PC, MachineOsType.WINDOWS, use_main_schedule=False, schedule=None,
     )
@@ -607,6 +606,46 @@ async def test_list_ignores_backup_servers_that_are_not_copy_destinations() -> N
     assert plan.backup_copy_policy is not None
     assert plan.backup_copy_policy.destination.name == "apm-server-02"
     assert plan.backup_copy_policy.destination.identifier == COPY_DEST_NAMESPACE
+
+
+async def test_get_with_unknown_copy_destination_stops_at_an_empty_server_page() -> None:
+    """The server lookup ends at the first empty page, although the reported total promises more."""
+    plan_raw = {
+        **SAMPLE_PLAN_RESPONSE,
+        "spec": {
+            **SAMPLE_PLAN_RESPONSE["spec"],
+            "backupCopy": {
+                "enabled": True,
+                "destinationType": "APPLIANCE",
+                "destination": COPY_DEST_NAMESPACE,
+                "retention": {"keepDays": 1},
+            },
+        },
+    }
+    servers = [
+        {"id": f"bs-{i}", "namespace": f"ns-other-{i}", "status": {"hostName": f"apm-server-{i}"}}
+        for i in range(30)
+    ]
+    requested: list[tuple[str, int]] = []
+
+    async def get(path: str, params: Any = None, headers: Any = None) -> dict[str, Any]:
+        if path != "/api/v1/infra/backup_server":
+            requested.append((path, 0))
+            return plan_raw
+        requested.append((path, params["offset"]))
+        return {"backupServers": servers[params["offset"]:][:params["limit"]], "total": 100_000}
+
+    session = make_session()
+    with patched_session(session, get=get):
+        plan = await MachinePlanCollection(session).get(PLAN_ID)
+
+    assert plan.plan_id == PLAN_ID
+    assert plan.backup_copy_policy is None
+    assert requested == [
+        (f"/api/v1/plan/backup_plan/{PLAN_ID}", 0),
+        ("/api/v1/infra/backup_server", 0),
+        ("/api/v1/infra/backup_server", 3000),
+    ]
 
 
 # ── update()/delete() error re-raise paths ─────────────────────────────────

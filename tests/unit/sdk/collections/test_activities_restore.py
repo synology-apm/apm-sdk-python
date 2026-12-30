@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from aiointercept import aiointercept
 
-from synology_apm.sdk._http import WebAPISession
+from synology_apm.sdk._transport import WebAPISession
 from synology_apm.sdk.collections._activity_parsers import (
     _parse_destination_inventory,
     _parse_restore_activity,
@@ -162,7 +162,7 @@ async def test_restore_list_parses_fields() -> None:
 async def test_restore_list_running_activity_has_restoring_status() -> None:
     async with connected_session() as (session, m):
         m.get(RESTORE_RECENT_URL, payload={"activities": [SAMPLE_RESTORE_RUNNING_RAW]})
-        acts, total = await RestoreActivityCollection(session).list()
+        acts, _total = await RestoreActivityCollection(session).list()
         await session.disconnect()
 
     act = acts[0]
@@ -230,7 +230,7 @@ async def test_destination_inventory_none_when_additional_info_unusable(addition
     assert act.destination_inventory is None
 
 
-@pytest.mark.parametrize("api_status,expected", [
+@pytest.mark.parametrize(("api_status", "expected"), [
     ("PREPARING",           RestoreActivityStatus.PREPARING),
     ("CANCELING",           RestoreActivityStatus.CANCELING),
     ("READY_FOR_MIGRATE",   RestoreActivityStatus.READY_FOR_MIGRATE),
@@ -254,7 +254,7 @@ async def test_restore_status_mapping(api_status: str, expected: RestoreActivity
     }, "permission": {}}
     async with connected_session() as (session, m):
         m.get(RESTORE_RECENT_URL, payload={"activities": [raw]})
-        acts, total = await RestoreActivityCollection(session).list()
+        acts, _total = await RestoreActivityCollection(session).list()
         await session.disconnect()
     assert acts[0].status == expected
 
@@ -264,7 +264,7 @@ async def test_restore_list_status_filter_sends_restore_status_param() -> None:
     async with connected_session() as (session, m):
         pat = re.compile(r".*/api/v2/activity/restore/activities\?.*restoreStatus=SUCCESS")
         m.get(pat, payload={"activities": [SAMPLE_RESTORE_ACTIVITY_RAW]})
-        acts, total = await RestoreActivityCollection(session).list(status=[RestoreActivityStatus.SUCCESS])
+        acts, _total = await RestoreActivityCollection(session).list(status=[RestoreActivityStatus.SUCCESS])
         await session.disconnect()
 
     assert len(acts) == 1
@@ -290,7 +290,7 @@ async def test_restore_list_with_workload_passes_workload_params() -> None:
     with patch.object(
         session, "get", AsyncMock(return_value={"activities": [SAMPLE_RESTORE_ACTIVITY_RAW]})
     ) as mock_get:
-        acts, total = await collection.list(workload=wl)
+        acts, _total = await collection.list(workload=wl)
 
     params = dict(mock_get.call_args_list[0][1]["params"])
     assert params.get("workload.uid") == "fbf93425-d9e7-1c70-f4b2-231d7fc7b116"
@@ -325,7 +325,7 @@ async def test_restore_list_multiple_statuses() -> None:
     async with connected_session() as (session, m):
         pat = re.compile(r".*restoreStatus=.*restoreStatus=")
         m.get(pat, payload={"activities": [SAMPLE_RESTORE_ACTIVITY_RAW]})
-        result, total = await RestoreActivityCollection(session).list(
+        result, _total = await RestoreActivityCollection(session).list(
             status=[RestoreActivityStatus.SUCCESS, RestoreActivityStatus.FAILED]
         )
         await session.disconnect()
@@ -337,7 +337,7 @@ async def test_restore_list_m365_has_processed_counts() -> None:
     """M365 restore activity should parse processedSuccessCount / WarningCount / ErrorCount."""
     async with connected_session() as (session, m):
         m.get(RESTORE_RECENT_URL, payload={"activities": [SAMPLE_RESTORE_ACTIVITY_RAW]})
-        acts, total = await RestoreActivityCollection(session).list()
+        acts, _total = await RestoreActivityCollection(session).list()
         await session.disconnect()
 
     act = acts[0]
@@ -348,10 +348,9 @@ async def test_restore_list_m365_has_processed_counts() -> None:
 
 
 async def test_restore_list_machine_has_no_processed_counts() -> None:
-    """Machine restore activity processed counts should be None."""
     async with connected_session() as (session, m):
         m.get(RESTORE_RECENT_URL, payload={"activities": [SAMPLE_RESTORE_RUNNING_RAW]})
-        acts, total = await RestoreActivityCollection(session).list()
+        acts, _total = await RestoreActivityCollection(session).list()
         await session.disconnect()
 
     act = acts[0]
@@ -369,12 +368,12 @@ async def test_restore_list_transferred_size_field_name() -> None:
     }, "permission": {}}
     async with connected_session() as (session, m):
         m.get(RESTORE_RECENT_URL, payload={"activities": [raw]})
-        acts, total = await RestoreActivityCollection(session).list()
+        acts, _total = await RestoreActivityCollection(session).list()
         await session.disconnect()
     assert acts[0].data_transferred_bytes == 2048
 
 
-@pytest.mark.parametrize("transferred,duration_raw,exp_transferred,exp_duration", [
+@pytest.mark.parametrize(("transferred", "duration_raw", "exp_transferred", "exp_duration"), [
     ("1601", "300", 1601, 300),   # normal positive values
     ("-1",   None,  None, None),  # not applicable → None; duration key realistically absent
     ("",     "",    None, None),  # empty string → None, both fields
@@ -415,8 +414,8 @@ _NONEXISTENT_WORKLOAD = Workload(
     plan=ProtectionPlan(plan_id="plan-001", name="Daily Backup", category=WorkloadCategory.MACHINE),
 )
 
-# Confirmed live against /api/v2/activity/restore/activities for a workload.uid/
-# workload.namespace filter matching no workload (errorString.key: "database_query_failed").
+# The answer of /api/v2/activity/restore/activities to a workload.uid/workload.namespace
+# filter matching no workload (errorString.key: "database_query_failed").
 _WORKLOAD_NOT_FOUND_BODY: dict[str, Any] = {
     "error": {
         "code": 404,
@@ -464,7 +463,6 @@ async def test_restore_list_workload_filter_unrelated_404_still_raises() -> None
 
 
 async def test_restore_get_raises_resource_not_found() -> None:
-    """restore get() should raise ResourceNotFoundError when the activity is not found."""
     async with connected_session() as (session, m):
         m.get(re.compile(r".*/api/v2/activity/restore/activities.*listMethod=RECENT.*"), payload=EMPTY_RESTORE_RESPONSE)
         m.get(re.compile(r".*/api/v2/activity/restore/activities.*listMethod=HISTORY.*"), payload=EMPTY_RESTORE_RESPONSE)
@@ -565,7 +563,6 @@ async def test_restore_cancel_posts_activities_body() -> None:
 
 
 async def test_restore_cancel_uses_workload_namespace_not_activity_namespace() -> None:
-    """cancel() workload.namespace should come from spec.workload.namespace, not activity.namespace."""
     from datetime import datetime
     from unittest.mock import AsyncMock, MagicMock
 
@@ -616,7 +613,6 @@ async def test_restore_cancel_does_not_require_namespace() -> None:
 
 
 async def test_restore_cancel_unknown_workload_type_raises() -> None:
-    """cancel() should raise InvalidOperationError when workload_type is UNKNOWN."""
     from unittest.mock import AsyncMock, MagicMock
 
     import pytest
@@ -682,7 +678,6 @@ async def test_restore_get_sends_tunnel_route_header() -> None:
 
 
 async def test_fs_restore_activity_has_processed_counts() -> None:
-    """MACHINE_FS restore activity should also parse processed counts."""
     fs_restore = {
         "activity": {
             "uid": "rst-fs-001",
@@ -711,7 +706,7 @@ async def test_fs_restore_activity_has_processed_counts() -> None:
     }
     async with connected_session() as (session, m):
         m.get(RESTORE_RECENT_URL, payload={"activities": [fs_restore]})
-        acts, total = await RestoreActivityCollection(session).list()
+        acts, _total = await RestoreActivityCollection(session).list()
         await session.disconnect()
 
     act = acts[0]
@@ -731,7 +726,7 @@ async def test_restore_list_keyword_appends_keyword_param() -> None:
 
         recent_with_kw = RESTORE_RECENT_URL + "&keyword=Corp+Share"
         m.get(recent_with_kw, payload={"activities": [SAMPLE_RESTORE_ACTIVITY_RAW]})
-        acts, total = await RestoreActivityCollection(session).list(keyword="Corp Share")
+        acts, _total = await RestoreActivityCollection(session).list(keyword="Corp Share")
         await session.disconnect()
 
     assert len(acts) == 1
@@ -746,7 +741,6 @@ _RESTORE_LOG_PAT = re.compile(r".*/api/v1/log/detail-log.*")
 
 
 async def test_restore_get_latest_by_workload_name_returns_matching_activity() -> None:
-    """RestoreActivityCollection.get_latest_by_workload_name() returns the matching activity for an exact name match."""
     async with connected_session() as (session, m):
         m.get(_RESTORE_KEYWORD_RECENT_PAT, payload={"activities": [make_restore_activity_raw()]})
         # The match's logs only: no keyword-less list scan for its uid (no mock registered).
@@ -761,7 +755,6 @@ async def test_restore_get_latest_by_workload_name_returns_matching_activity() -
 
 
 async def test_restore_get_latest_by_workload_name_raises_when_no_exact_match() -> None:
-    """restore get_latest_by_workload_name() should raise ResourceNotFoundError when there is no exact match."""
     other = make_restore_activity_raw(spec={"workloadName": "vm-app-01"})
     async with connected_session() as (session, m):
         m.get(_RESTORE_KEYWORD_RECENT_PAT, payload={"activities": [other]})
@@ -798,7 +791,7 @@ async def test_restore_list_failed_status_sends_multiple_api_statuses() -> None:
     session = make_session()
     collection = RestoreActivityCollection(session)
     with patch.object(session, "get", AsyncMock(return_value=EMPTY_RESTORE_RESPONSE)) as mock_get:
-        result, total = await collection.list(status=[RestoreActivityStatus.FAILED])
+        result, _total = await collection.list(status=[RestoreActivityStatus.FAILED])
 
     status_values = {v for k, v in mock_get.call_args_list[0][1]["params"] if k == "restoreStatus"}
     assert status_values == {"FAILED", "DEVICE_MISSING", "MIGRATE_FAILED"}
@@ -961,7 +954,7 @@ async def test_restore_get_survives_null_activities_page() -> None:
 _SANDBOX_VM_ID = "123e4567-e89b-12d3-a456-426614174010"
 
 
-@pytest.mark.parametrize("raw_type,expected_type,expected_status", [
+@pytest.mark.parametrize(("raw_type", "expected_type", "expected_status"), [
     ("INSTANT_RESTORE_AEM",    RestoreType.INSTANT_SANDBOX, RestoreActivityStatus.SANDBOX_READY),
     ("INSTANT_RESTORE_VMWARE", RestoreType.INSTANT_VMWARE,  RestoreActivityStatus.READY_FOR_MIGRATE),
 ], ids=["sandbox", "vmware"])
@@ -978,7 +971,7 @@ async def test_raw_ready_for_migrate_status_depends_on_restore_type(
     assert acts[0].status == expected_status
 
 
-@pytest.mark.parametrize("api_status,expected", [
+@pytest.mark.parametrize(("api_status", "expected"), [
     ("RESTORING", RestoreActivityStatus.RESTORING),
     ("CANCELED",  RestoreActivityStatus.CANCELED),
     ("DEVICE_MISSING", RestoreActivityStatus.FAILED),
@@ -993,7 +986,7 @@ async def test_sandbox_other_statuses_unchanged(api_status: str, expected: Resto
     assert acts[0].status == expected
 
 
-@pytest.mark.parametrize("raw_type,expected_vm_id", [
+@pytest.mark.parametrize(("raw_type", "expected_vm_id"), [
     ("INSTANT_RESTORE_AEM",    _SANDBOX_VM_ID),
     ("INSTANT_RESTORE_VMWARE", None),
 ], ids=["sandbox", "vmware"])
@@ -1032,7 +1025,7 @@ async def test_status_filter_sandbox_ready_alone_restricts_to_sandbox_type() -> 
     assert _values(params, "restoreType") == ["INSTANT_RESTORE_AEM"]
 
 
-@pytest.mark.parametrize("status,expected_api", [
+@pytest.mark.parametrize(("status", "expected_api"), [
     ([RestoreActivityStatus.READY_FOR_MIGRATE], ["READY_FOR_MIGRATE"]),
     ([RestoreActivityStatus.SANDBOX_READY, RestoreActivityStatus.READY_FOR_MIGRATE], ["READY_FOR_MIGRATE"]),
     ([RestoreActivityStatus.READY_FOR_MIGRATE, RestoreActivityStatus.FAILED],

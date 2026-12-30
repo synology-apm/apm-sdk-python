@@ -1,0 +1,128 @@
+=== $ apm_import_export.py import config.yaml --yes
+exit code 1
+=== stdout
+=== stderr
+Fetching index...
+
+9 unresolved remote storage reference(s):
+  remote storage ref_key='storage-1' not found (name_or_id='APV Vault')
+  remote storage ref_key='storage-2' not found (name_or_id='c2_object_storage-remote')
+  remote storage ref_key='storage-3' not found (name_or_id='amazon_s3-remote')
+  remote storage ref_key='storage-4' not found (name_or_id='amazon_s3_china-remote')
+  remote storage ref_key='storage-5' not found (name_or_id='wasabi-remote')
+  remote storage ref_key='storage-6' not found (name_or_id='azure-remote')
+  remote storage ref_key='storage-7' not found (name_or_id='azure-china-remote')
+  remote storage ref_key='storage-8' not found (name_or_id='tiering-remote')
+  remote storage ref_key='storage-9' not found (name_or_id='unknown-remote')
+Aborting import due to unresolved references.
+=== reads
+backup_servers.list(limit=500, offset=0)
+gws.plans.list(limit=500, offset=0)
+m365.plans.list(limit=500, offset=0)
+machine.plans.list(limit=500, offset=0)
+machine.workloads.list(workload_types=[MachineWorkloadType.FS], limit=500, offset=0)
+remote_storages.list()
+=== writes
+=== $ apm_import_export.py import config.yaml --yes --type protection-plan
+exit code 1
+=== stdout
+=== stderr
+Fetching index...
+
+9 unresolved remote storage reference(s):
+  remote storage ref_key='storage-1' not found (name_or_id='APV Vault')
+  remote storage ref_key='storage-2' not found (name_or_id='c2_object_storage-remote')
+  remote storage ref_key='storage-3' not found (name_or_id='amazon_s3-remote')
+  remote storage ref_key='storage-4' not found (name_or_id='amazon_s3_china-remote')
+  remote storage ref_key='storage-5' not found (name_or_id='wasabi-remote')
+  remote storage ref_key='storage-6' not found (name_or_id='azure-remote')
+  remote storage ref_key='storage-7' not found (name_or_id='azure-china-remote')
+  remote storage ref_key='storage-8' not found (name_or_id='tiering-remote')
+  remote storage ref_key='storage-9' not found (name_or_id='unknown-remote')
+Checking for existing plans...
+
+1 plan parse error:
+  [protection-plan] 'Daily Backup': backup_copy destination not found for plan 'Daily Backup' (remote_storage ref='storage-8')
+
+Name               Type     Action
+-----------------  -------  ------
+Daily Backup       machine  error 
+On Demand          machine  create
+M365 Daily Backup  m365     create
+GWS Hourly Backup  gws      create
+
+3 to create, 0 to overwrite, 0 to skip, 1 error.
+
+Target: apm-server-01 (192.0.2.1) — APM 1.2-71845
+  [error] 'Daily Backup'... failed: backup_copy destination not found for plan 'Daily Backup' (remote_storage ref='storage-8')
+  [create] 'On Demand'... ok
+  [create] 'M365 Daily Backup'... ok
+  [create] 'GWS Hourly Backup'... ok
+
+Name               Type     Action  Result                                                                                            
+-----------------  -------  ------  --------------------------------------------------------------------------------------------------
+Daily Backup       machine  error   failed: backup_copy destination not found for plan 'Daily Backup' (remote_storage ref='storage-8')
+On Demand          machine  create  ok                                                                                                
+M365 Daily Backup  m365     create  ok                                                                                                
+GWS Hourly Backup  gws      create  ok                                                                                                
+
+  3 succeeded, 1 failed.
+=== reads
+backup_servers.list(limit=500, offset=0)
+gws.plans.list(limit=500, offset=0)
+m365.plans.list(limit=500, offset=0)
+machine.plans.list(limit=500, offset=0)
+machine.workloads.list(workload_types=[MachineWorkloadType.FS], limit=500, offset=0)
+remote_storages.list()
+=== writes
+machine.plans.create
+    request: MachinePlanCreateRequest
+        name: 'On Demand'
+        retention: ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=7, versions=None, gfs=None)
+        schedule: ProtectionSchedule(frequency=ScheduleFrequency.MANUAL, start_time=None, weekdays=[])
+        description: ''
+        is_immutable: True
+        vm_config: None
+        pc_config: None
+        ps_config: None
+        db_config: None
+        backup_window: None
+        tasks: None
+        backup_copy: None
+        run_schedule_by_controller_time: False
+m365.plans.create
+    request: M365PlanCreateRequest
+        name: 'M365 Daily Backup'
+        retention: ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=90, versions=None, gfs=None)
+        schedule: ProtectionSchedule(frequency=ScheduleFrequency.DAILY, start_time=03:00:00, weekdays=[])
+        description: ''
+        is_immutable: False
+        backup_copy: BackupCopyConfig(destination=<BackupServer 123e4567-e89b-12d3-a456-426614174042>, retention=ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=14, versions=None, gfs=None), schedule=ProtectionSchedule(frequency=ScheduleFrequency.WEEKLY, start_time=04:00:00, weekdays=[WeekDay.SUNDAY]))
+        run_schedule_by_controller_time: False
+gws.plans.create
+    request: GWSPlanCreateRequest
+        name: 'GWS Hourly Backup'
+        retention: ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_ALL, days=None, versions=None, gfs=None)
+        schedule: ProtectionSchedule(frequency=ScheduleFrequency.HOURLY, start_time=00:45:00, weekdays=[])
+        description: ''
+        is_immutable: False
+        backup_copy: None
+        run_schedule_by_controller_time: False
+=== $ apm_import_export.py import config.yaml --yes
+exit code 1
+=== stdout
+=== stderr
+Fetching index...
+
+2 reference resolution error(s):
+  backup server ref_key='server-1' not found (name_or_id='apm-server-01')
+  backup server ref_key='server-2' not found (name_or_id='apm-server-02')
+Aborting import due to unresolved references.
+=== reads
+backup_servers.list(limit=500, offset=0)
+gws.plans.list(limit=500, offset=0)
+m365.plans.list(limit=500, offset=0)
+machine.plans.list(limit=500, offset=0)
+machine.workloads.list(workload_types=[MachineWorkloadType.FS], limit=500, offset=0)
+remote_storages.list()
+=== writes

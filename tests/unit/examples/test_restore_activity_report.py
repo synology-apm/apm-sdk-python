@@ -356,7 +356,7 @@ async def test_run_json_buckets_and_metadata(
 
 
 @pytest.mark.parametrize(
-    "category,expected_names",
+    ("category", "expected_names"),
     [
         ("machine", ["CORP-PC-001"]),
         ("m365", ["alice@contoso.com"]),

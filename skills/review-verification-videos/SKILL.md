@@ -11,16 +11,21 @@ When the user asks to review, check, or find backup-verification videos for VM/P
 See [apm-mcp-conventions](../apm-mcp-conventions/SKILL.md) for shared conventions this skill
 relies on (list vs. get field completeness, pagination, permission modes).
 
-1. Call `list_machine_workloads` with `workload_types=["ps", "vm"]` and `is_retired=false`
-   (paginate with `limit`/`offset` if `total` exceeds the page size). If the user only wants
-   workloads that failed verification (not the full success/failed/in-progress breakdown),
-   narrow this call with `verify_status=["failed","partial","canceled"]` instead of listing
-   everything and grouping in step 3.
+1. Call `list_machine_workloads` with `workload_types=["ps", "vm"]`, or only the type the user asked
+   for, and collect all pages. If the user only wants workloads that failed verification, one call with
+   `verify_status=["failed","partial","canceled"]` and one with `status=["failed","canceled"]` are
+   enough.
 
-2. For each workload, call `get_machine_version` for that workload without a `version_id` — it
-   resolves to the latest backup version in a single call.
+2. Find the `verify_status` to judge:
+   - The listed workload's own `verify_status` is that of its latest version.
+   - A workload whose `status` is `failed` or `canceled` has a latest version without a verification.
+     Take the latest successful version instead: `list_workload_versions` with its `key`,
+     `status=["success"]` and `limit=1`.
+   - A workload with no version (`no_backups`, or an empty list) is reported as not backed up yet.
+   - For a time window, call `list_workload_versions` with `since` (and `until`) and
+     `status=["success", "partial"]`, and judge every version it returns.
 
-3. Group by the latest version's `verify_status`:
+3. Group by `verify_status`:
    - `success` — a verification video is available; proceed to step 4 if the user wants it
    - `failed` / `partial` / `canceled` — flag as a workload needing attention (no usable video)
    - `verifying` / `waiting` — verification in progress or queued but not yet started
@@ -28,15 +33,20 @@ relies on (list vs. get field completeness, pagination, permission modes).
      workload; do not report it as a failure
 
 4. For workloads with `verify_status == success`, call `get_machine_verification_video_url`
-   with the workload and the version's `version_id` to get a time-limited download URL.
+   with the workload's `key` and the version's `version_id` to get a time-limited download URL. When
+   step 2 needed no version, `get_workload_version` without `version_id` returns the latest one.
+   Rely on `verify_status`, not on the call: the tool does not check it, and a URL returned for
+   another version does not mean that there is a video.
 
 5. Present:
    - Summary: count by verification outcome (success / failed / in-progress / not configured)
-   - For each `success` workload: name, version date, video URL (note that it expires — tell
-     the user to download or open it promptly)
+   - For each `success` workload: name, version date, video URL (it expires after a time the tool does not
+     report: tell the user to download or open it promptly)
    - Workloads with `failed`/`partial`/`canceled` verification: name, last version date —
      recommend investigating with the `investigate-backup-failure` skill or re-running backup.
+   - When everything is `not_enabled`: verification is turned on in the protection plan, with
+     `enable_verification` in `vm_config` or `ps_config`. Changing it needs `admin` mode; see
+     [manage-apm-resource](../manage-apm-resource/SKILL.md).
 
-6. `get_machine_verification_video_url` is readonly and does not require elevated mode. There
-   is no bulk "download all" tool — hand back the list of URLs for the user (or their own
-   tooling) to fetch individually.
+6. There is no bulk "download all" tool — hand back the list of URLs for the user to fetch
+   individually.

@@ -5,14 +5,14 @@ import asyncio
 from collections.abc import Sequence
 from typing import Any
 
-from .._http import WebAPISession
-from ..exceptions import ResourceNotFoundError
 from ..models.gws_auto_backup_rule import (
     GWSAutoBackupRule,
     GWSAutoBackupRuleListResult,
     GWSSharedDriveSetting,
 )
-from ._shared import _is_terminating, _seg
+from ._auto_backup_rules import _BaseAutoBackupRuleCollection, _parse_rules
+from ._fields import _seg
+from .saas import _fetch_gws_domain
 
 
 def _parse_shared_drive_setting(raw: dict[str, Any]) -> GWSSharedDriveSetting:
@@ -21,6 +21,12 @@ def _parse_shared_drive_setting(raw: dict[str, Any]) -> GWSSharedDriveSetting:
         namespace=raw.get("namespace") or "",
         backup_user_id=raw.get("backupUserId") or "",
     )
+
+
+def _build_shared_drive_setting(setting: GWSSharedDriveSetting | None) -> dict[str, str]:
+    if setting is None or not setting.enabled:
+        return {"planId": "", "namespace": "", "backupUserId": ""}
+    return {"planId": setting.plan_id, "namespace": setting.namespace, "backupUserId": setting.backup_user_id}
 
 
 def _parse_rule(raw: dict[str, Any]) -> GWSAutoBackupRule:
@@ -38,7 +44,7 @@ def _parse_rule(raw: dict[str, Any]) -> GWSAutoBackupRule:
     )
 
 
-class GWSAutoBackupRuleCollection:
+class GWSAutoBackupRuleCollection(_BaseAutoBackupRuleCollection):
     """Collection interface for managing GWS auto-backup rules.
 
     Accessed via APMClient.gws.auto_backup_rules; should not be instantiated directly.
@@ -54,8 +60,8 @@ class GWSAutoBackupRuleCollection:
     accounts are included in auto-backup (see update_protected_account_types()).
     """
 
-    def __init__(self, session: WebAPISession) -> None:
-        self._session = session
+    _rules_path = "/api/v1/application/gw/domain/auto_backup_rule"
+    _owner_key = "domain"
 
     async def list(self, domain: str) -> GWSAutoBackupRuleListResult:
         """Return all auto-backup rules and collaboration service settings for a domain.
@@ -71,19 +77,16 @@ class GWSAutoBackupRuleCollection:
         Raises:
             ResourceNotFoundError: The specified domain was not found.
         """
-        raw, global_config = await asyncio.gather(
-            self._session.get(f"/api/v1/application/gw/domain/auto_backup_rule/{_seg(domain)}"),
-            self._get_global_config(domain),
+        raw, gw_domain = await asyncio.gather(
+            self._fetch_rules(domain),
+            self._get_domain_settings(domain),
         )
-        rules = tuple(
-            _parse_rule(r) for r in (raw.get("rulesWithMetas") or [])
-            if not _is_terminating(r)
-        )
+        global_config = gw_domain.get("globalConfig") or {}
         team_drive_setting = raw.get("teamDriveSetting")
         shared_drive_setting = _parse_shared_drive_setting(team_drive_setting) if team_drive_setting else None
 
         return GWSAutoBackupRuleListResult(
-            rules=rules,
+            rules=_parse_rules(raw, _parse_rule),
             shared_drive_setting=shared_drive_setting,
             include_unlicensed_accounts=bool(global_config.get("autoAddUnlicensed") or False),
             include_archived_accounts=bool(global_config.get("autoAddArchived") or False),
@@ -113,17 +116,12 @@ class GWSAutoBackupRuleCollection:
             contact_group_ids:  Google Group IDs whose Contact members are auto-protected.
             drive_group_ids:    Google Group IDs whose Drive members are auto-protected.
         """
-        await self._session.post(
-            "/api/v1/application/gw/domain/auto_backup_rule",
-            json={
-                "namespace": namespace,
-                "ruleSpec": {"domain": domain, "backupPlanId": plan_id},
-                "mailGroupIds": mail_group_ids or [],
-                "calendarGroupIds": calendar_group_ids or [],
-                "contactGroupIds": contact_group_ids or [],
-                "driveGroupIds": drive_group_ids or [],
-            },
-        )
+        await self._create_rule(domain, namespace, plan_id, {
+            "mailGroupIds": mail_group_ids,
+            "calendarGroupIds": calendar_group_ids,
+            "contactGroupIds": contact_group_ids,
+            "driveGroupIds": drive_group_ids,
+        })
 
     async def update(
         self,
@@ -146,25 +144,12 @@ class GWSAutoBackupRuleCollection:
             contact_group_ids:  Replacement Contact group IDs, or None to keep current.
             drive_group_ids:    Replacement Drive group IDs, or None to keep current.
         """
-        await self._session.put(
-            f"/api/v1/application/gw/domain/auto_backup_rule/{_seg(rule.uid)}",
-            json={
-                "namespace": rule.namespace,
-                "backupPlanId": plan_id if plan_id is not None else rule.plan_id,
-                "mailGroupIds": (
-                    mail_group_ids if mail_group_ids is not None else list(rule.mail_group_ids)
-                ),
-                "calendarGroupIds": (
-                    calendar_group_ids if calendar_group_ids is not None else list(rule.calendar_group_ids)
-                ),
-                "contactGroupIds": (
-                    contact_group_ids if contact_group_ids is not None else list(rule.contact_group_ids)
-                ),
-                "driveGroupIds": (
-                    drive_group_ids if drive_group_ids is not None else list(rule.drive_group_ids)
-                ),
-            },
-        )
+        await self._update_rule(rule, plan_id, {
+            "mailGroupIds": (mail_group_ids, rule.mail_group_ids),
+            "calendarGroupIds": (calendar_group_ids, rule.calendar_group_ids),
+            "contactGroupIds": (contact_group_ids, rule.contact_group_ids),
+            "driveGroupIds": (drive_group_ids, rule.drive_group_ids),
+        })
 
     async def delete(self, rule: GWSAutoBackupRule) -> None:
         """Delete a User Services auto-backup rule.
@@ -172,10 +157,7 @@ class GWSAutoBackupRuleCollection:
         Args:
             rule: Rule to delete (obtained via list()).
         """
-        await self._session.delete(
-            f"/api/v1/application/gw/domain/auto_backup_rule/{_seg(rule.uid)}",
-            params={"namespace": rule.namespace},
-        )
+        await self._delete_rule(rule)
 
     async def update_collab_settings(
         self,
@@ -191,19 +173,7 @@ class GWSAutoBackupRuleCollection:
             domain:       Google Workspace domain.
             shared_drive: Setting for Shared Drives; None = disabled.
         """
-        if shared_drive is None or not shared_drive.enabled:
-            team_drive_setting: dict[str, str] = {"planId": "", "namespace": "", "backupUserId": ""}
-        else:
-            team_drive_setting = {
-                "planId": shared_drive.plan_id,
-                "namespace": shared_drive.namespace,
-                "backupUserId": shared_drive.backup_user_id,
-            }
-
-        await self._session.put(
-            "/api/v1/application/gw/domain/auto_backup_rule/collab_service",
-            json={"domain": domain, "teamDriveSetting": team_drive_setting},
-        )
+        await self._replace_collab_settings(domain, {"teamDriveSetting": _build_shared_drive_setting(shared_drive)})
 
     async def update_protected_account_types(
         self,
@@ -227,29 +197,18 @@ class GWSAutoBackupRuleCollection:
         Raises:
             ResourceNotFoundError: The specified domain was not found.
         """
-        domain_spec = await self._get_domain_spec(domain)
-        global_config: dict[str, Any] = dict(domain_spec.get("globalConfig") or {})
+        gw_domain = await self._get_domain_settings(domain)
+        global_config: dict[str, Any] = dict(gw_domain.get("globalConfig") or {})
         global_config["autoAddUnlicensed"] = include_unlicensed_accounts
         global_config["autoAddArchived"] = include_archived_accounts
 
         await self._session.put(
             f"/api/v1/application/gw/domain/{_seg(domain)}",
             json={
-                "domainName": domain_spec.get("domainName") or domain,
+                "domainName": gw_domain.get("domainName") or domain,
                 "globalConfig": global_config,
             },
         )
 
-    async def _get_domain_spec(self, domain: str) -> dict[str, Any]:
-        raw = await self._session.get(f"/api/v1/application/gw/domain/{_seg(domain)}")
-        if not raw.get("isFound"):
-            raise ResourceNotFoundError(
-                f"GWS domain '{domain}' not found.",
-                resource_type="GWSDomainInfo",
-                resource_id=domain,
-            )
-        return (raw.get("data") or {}).get("gwDomain") or {}
-
-    async def _get_global_config(self, domain: str) -> dict[str, Any]:
-        domain_spec = await self._get_domain_spec(domain)
-        return domain_spec.get("globalConfig") or {}
+    async def _get_domain_settings(self, domain: str) -> dict[str, Any]:
+        return (await _fetch_gws_domain(self._session, domain)).get("gwDomain") or {}

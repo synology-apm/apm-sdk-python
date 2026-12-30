@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from synology_apm.sdk.collections._shared import _parse_version, _parse_version_location
+from synology_apm.sdk.collections._versions import _parse_version, _parse_version_location
 from synology_apm.sdk.collections.machine import MachineWorkloadCollection
 from synology_apm.sdk.enums import (
     MachineWorkloadType,
@@ -232,7 +232,6 @@ async def test_get_latest_version_with_statuses() -> None:
 # ── get_version() ───────────────────────────────────────────────────────────
 
 async def test_get_version_returns_matching_version_on_first_page() -> None:
-    """get_version() returns version when found on first page."""
     from unittest.mock import AsyncMock, patch
 
     session = make_session()
@@ -265,7 +264,6 @@ async def test_get_version_paginates_to_second_page() -> None:
 
 
 async def test_get_version_raises_not_found_when_exhausted() -> None:
-    """get_version() raises ResourceNotFoundError when version is absent."""
     from unittest.mock import AsyncMock, patch
 
     from synology_apm.sdk.exceptions import ResourceNotFoundError
@@ -369,7 +367,6 @@ async def test_unlock_version_raises_api_error_when_errors_returned() -> None:
 
 
 async def test_lock_version_raises_api_error_when_version_has_no_locations() -> None:
-    """lock_version(version) raises APIError when the version has no location data."""
     from unittest.mock import AsyncMock, patch
 
     session = make_session()
@@ -433,7 +430,6 @@ async def test_list_versions_parses_appliance_location() -> None:
 
 
 async def test_list_versions_parses_remote_storage_location() -> None:
-    """list_versions parses externalStorageInfo into a remote-storage VersionLocation."""
     from unittest.mock import AsyncMock, patch
 
     session = make_session()
@@ -567,7 +563,7 @@ _VALID_BS_LOCATION_RAW: dict[str, Any] = {
 }
 
 
-@pytest.mark.parametrize("raw,null_paths", [
+@pytest.mark.parametrize(("raw", "null_paths"), [
     (
         _VALID_EXT_LOCATION_RAW,
         ("namespace", "locationType", "externalStorageInfo.storageUid",
@@ -635,7 +631,7 @@ def _ver_raw(copy_status: str, inner_status: str = "", inner_reason: str = "") -
     return raw
 
 
-@pytest.mark.parametrize("copy_status_raw,expected_copy_status", [
+@pytest.mark.parametrize(("copy_status_raw", "expected_copy_status"), [
     ("COPY_STATUS_NONE", VersionCopyStatus.COMPLETED),
     ("COPY_STATUS_NOT_ENABLED", VersionCopyStatus.NOT_ENABLED),
 ])

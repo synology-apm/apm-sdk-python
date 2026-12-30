@@ -63,12 +63,13 @@ async def test_list_retention_is_set(apm: APMClient) -> None:
         assert plan.policy.retention.retention_type in set(RetentionType)
 
 
-async def test_list_schedule_is_none_from_list_endpoint(apm: APMClient) -> None:
-    """list() uses a lightweight endpoint that doesn't include schedule details."""
+async def test_listed_plan_has_the_fields_of_get(apm: APMClient) -> None:
+    """A plan from list() carries what get() returns, the schedule and settings included."""
     plans, _ = await apm.machine.plans.list()
-    for plan in plans:
-        assert plan.policy is not None
-        _ = plan.policy.schedule  # attribute exists; value may be None
+    assert plans != []
+    listed = plans[0]
+    fetched = await apm.machine.plans.get(listed.plan_id)
+    assert listed.to_dict() == fetched.to_dict()
 
 
 async def test_list_category_is_machine(apm: APMClient) -> None:

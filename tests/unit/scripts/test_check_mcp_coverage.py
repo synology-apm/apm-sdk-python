@@ -51,7 +51,7 @@ class TestLoadManifest:
 
 class TestResolveSdkPath:
     @pytest.mark.parametrize(
-        "path,expected",
+        ("path", "expected"),
         [
             ("get_site_info", True),
             ("get_site_info_typo", False),
@@ -247,11 +247,7 @@ class TestMain:
     def test_mode_mismatch_fails_pass_6(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A tool actually gated at "operator" (e.g. its inline mode_allows() call was
-        edited) but still declared "readonly" in the manifest must be caught, not just
-        the reverse — this is the drift case the tool-mode single-sourcing (test_server.py
-        deriving _EXPECTED_TOOL_MODES from this same manifest) can't catch on its own,
-        since that only checks the manifest agrees with itself."""
+        """A tool gated at "operator" but declared "readonly" in the manifest is caught."""
         manifest = _write_manifest(
             tmp_path,
             """

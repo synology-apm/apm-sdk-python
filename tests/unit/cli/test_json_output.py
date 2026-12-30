@@ -1,12 +1,6 @@
-"""--page-all NDJSON streaming tests for key list commands.
+"""--page-all NDJSON streaming tests for list commands.
 
-The JSON wiring tests (--output json parseable, correct ID field) now live
-in the per-command test files alongside the other command tests.  This file
-retains only the Phase 6b --page-all NDJSON streaming tests that require
-multi-page side_effect mocking.
-
-Machine list --page-all NDJSON is covered in
-tests/unit/cli/commands/test_machine_workloads.py.
+Machine list --page-all is covered in tests/unit/cli/commands/test_machine_workloads.py.
 """
 from __future__ import annotations
 

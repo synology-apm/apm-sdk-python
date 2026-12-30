@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import time
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -81,7 +82,7 @@ async def test_plans_list_machine_category() -> None:
         m.get(plans_url, payload={"plans": [SAMPLE_MACHINE_PLAN], "total": 1})
         m.get(f"{BASE_URL}/api/v1/preference/logout", payload=LOGOUT_OK)
         async with APMClient(HOST, "user", "pass", verify_ssl=False) as apm:
-            plans, total = await apm.plans.list(category=WorkloadCategory.MACHINE)
+            plans, _total = await apm.plans.list(category=WorkloadCategory.MACHINE)
 
     assert len(plans) == 1
     assert plans[0].plan_id == "plan-machine-001"
@@ -90,7 +91,6 @@ async def test_plans_list_machine_category() -> None:
 
 
 async def test_plans_list_m365_category() -> None:
-    """plans.list(category=M365) passes serviceType=M365."""
     plans_url = f"{BASE_URL}/api/v1/plan/backup_plan?limit=500&offset=0&serviceType=M365"
     async with aiointercept(mock_external_urls=True) as m:
         m.get(LOGIN_URL, payload=LOGIN_OK)
@@ -98,7 +98,7 @@ async def test_plans_list_m365_category() -> None:
         m.get(plans_url, payload={"plans": [SAMPLE_M365_PLAN], "total": 1})
         m.get(f"{BASE_URL}/api/v1/preference/logout", payload=LOGOUT_OK)
         async with APMClient(HOST, "user", "pass", verify_ssl=False) as apm:
-            plans, total = await apm.plans.list(category=WorkloadCategory.M365)
+            plans, _total = await apm.plans.list(category=WorkloadCategory.M365)
 
     assert len(plans) == 1
     assert plans[0].plan_id == "plan-m365-001"
@@ -107,7 +107,6 @@ async def test_plans_list_m365_category() -> None:
 
 
 async def test_plans_list_no_category_passes_all_service_types() -> None:
-    """plans.list() without category passes all serviceType values."""
     plans_url = (
         f"{BASE_URL}/api/v1/plan/backup_plan"
         "?limit=500&offset=0&serviceType=DEVICE&serviceType=GW&serviceType=M365"
@@ -118,7 +117,7 @@ async def test_plans_list_no_category_passes_all_service_types() -> None:
         m.get(plans_url, payload={"plans": [SAMPLE_MACHINE_PLAN, SAMPLE_M365_PLAN], "total": 2})
         m.get(f"{BASE_URL}/api/v1/preference/logout", payload=LOGOUT_OK)
         async with APMClient(HOST, "user", "pass", verify_ssl=False) as apm:
-            plans, total = await apm.plans.list()
+            plans, _total = await apm.plans.list()
 
     assert len(plans) == 2
     categories = {p.category for p in plans}
@@ -148,7 +147,6 @@ async def test_plans_get_by_name_returns_m365_plan_via_cross_category_search() -
 
 
 async def test_plans_get_by_name_raises_not_found_when_no_match() -> None:
-    """plans.get_by_name(name) raises ResourceNotFoundError when no matching plan exists."""
     keyword_url = (
         f"{BASE_URL}/api/v1/plan/backup_plan"
         "?keyword=Non-Existent&limit=100&offset=0&serviceType=DEVICE&serviceType=GW&serviceType=M365"
@@ -167,7 +165,6 @@ async def test_plans_get_by_name_raises_not_found_when_no_match() -> None:
 
 
 async def test_plans_get_by_name_match_is_case_insensitive() -> None:
-    """plans.get_by_name(name) matches plan names case-insensitively."""
     keyword_url = (
         f"{BASE_URL}/api/v1/plan/backup_plan"
         "?keyword=daily+machine+backup&limit=100&offset=0&serviceType=DEVICE&serviceType=GW&serviceType=M365"
@@ -458,7 +455,6 @@ async def test_plans_list_appliance_server_list_error_propagates() -> None:
 
 
 async def test_plans_list_keyword_passes_keyword_param() -> None:
-    """list(keyword=...) passes the keyword parameter to the API."""
     plans_url = (
         f"{BASE_URL}/api/v1/plan/backup_plan"
         "?keyword=Daily&limit=500&offset=0&serviceType=DEVICE&serviceType=GW&serviceType=M365"
@@ -560,6 +556,61 @@ async def test_plans_create_with_gws_request_dispatches_to_gws_body() -> None:
     assert body["plan"]["configGw"]["schedule"]["runHour"] == 9
     assert plan.plan_id == "plan-gws-001"
     assert plan.name == "GWS Daily"
+
+
+async def test_plans_create_rejects_other_request_types_before_sending() -> None:
+    """apm.plans.create() raises TypeError for an object that is none of the request classes, even
+    when it has every field of one, and sends nothing."""
+    create_url = f"{BASE_URL}/api/v1/plan/backup_plan"
+    request: Any = SimpleNamespace(
+        name="M365 Daily",
+        description="",
+        retention=ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=30),
+        schedule=ProtectionSchedule(frequency=ScheduleFrequency.DAILY, start_time=time(9, 0)),
+        backup_copy=None,
+        is_immutable=False,
+        run_schedule_by_controller_time=False,
+    )
+    async with aiointercept(mock_external_urls=True) as m:
+        m.get(LOGIN_URL, payload=LOGIN_OK)
+        m.get(ME_URL, payload=ME_OK)
+        m.post(create_url, payload={"id": "plan-m365-001"})
+        m.get(f"{create_url}/plan-m365-001", payload=SAMPLE_M365_PLAN)
+        m.get(f"{BASE_URL}/api/v1/preference/logout", payload=LOGOUT_OK)
+        async with APMClient(HOST, "user", "pass", verify_ssl=False) as apm:
+            with pytest.raises(TypeError) as exc_info:
+                await apm.plans.create(request)
+
+    for name in ("MachinePlanCreateRequest", "M365PlanCreateRequest", "GWSPlanCreateRequest", "SimpleNamespace"):
+        assert name in str(exc_info.value)
+    assert ("POST", URL(create_url)) not in m.requests
+
+
+@pytest.mark.parametrize(
+    ("request_class", "service_type"),
+    [(MachinePlanCreateRequest, "DEVICE"), (M365PlanCreateRequest, "M365"), (GWSPlanCreateRequest, "GW")],
+)
+async def test_plans_create_accepts_subclass_of_request_class(request_class: type[Any], service_type: str) -> None:
+    """A caller's subclass of a request class is sent as a request of that class."""
+    create_url = f"{BASE_URL}/api/v1/plan/backup_plan"
+    subclass = type("CustomRequest", (request_class,), {})
+    async with aiointercept(mock_external_urls=True) as m:
+        m.get(LOGIN_URL, payload=LOGIN_OK)
+        m.get(ME_URL, payload=ME_OK)
+        m.post(create_url, payload={"id": "plan-machine-001"})
+        m.get(f"{create_url}/plan-machine-001", payload=SAMPLE_MACHINE_PLAN)
+        m.get(f"{BASE_URL}/api/v1/preference/logout", payload=LOGOUT_OK)
+        async with APMClient(HOST, "user", "pass", verify_ssl=False) as apm:
+            plan = await apm.plans.create(subclass(
+                name="Daily Machine Backup",
+                retention=ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=30),
+                schedule=ProtectionSchedule(frequency=ScheduleFrequency.DAILY, start_time=time(9, 0)),
+            ))
+
+    body = request_json(m, ("POST", URL(create_url)))
+    assert body["plan"]["serviceType"] == service_type
+    assert body["plan"]["name"] == "Daily Machine Backup"
+    assert plan.plan_id == "plan-machine-001"
 
 
 # ── plans.delete() ─────────────────────────────────────────────────────────

@@ -1,0 +1,127 @@
+=== answered yes
+$ synology-apm-cli m365 group cancel alice@contoso.com
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm? [y/N]: y
+✓ Backup cancelled: Marketing
+--- stderr
+(Using tenant: tenant-001)
+⚠ Confirm cancel backup?
+
+  Workload:  Marketing
+
+
+=== answered no
+$ synology-apm-cli m365 group cancel alice@contoso.com
+input: "n\n"
+exit code: 4
+--- stdout
+  Confirm? [y/N]: n
+--- stderr
+(Using tenant: tenant-001)
+⚠ Confirm cancel backup?
+
+  Workload:  Marketing
+
+
+Cancelled.
+
+=== no input
+$ synology-apm-cli --no-input m365 group cancel alice@contoso.com
+exit code: 1
+--- stderr
+(Using tenant: tenant-001)
+⚠ Confirm cancel backup?
+
+  Workload:  Marketing
+
+✗ Confirmation is required: pass --yes when using --no-input.
+
+=== yes
+$ synology-apm-cli m365 group cancel alice@contoso.com --yes
+exit code: 0
+--- stdout
+✓ Backup cancelled: Marketing
+--- stderr
+(Using tenant: tenant-001)
+
+=== quiet, answered yes
+$ synology-apm-cli m365 group cancel alice@contoso.com --quiet
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm? [y/N]: y
+--- stderr
+(Using tenant: tenant-001)
+⚠ Confirm cancel backup?
+
+  Workload:  Marketing
+
+
+=== yes quiet
+$ synology-apm-cli m365 group cancel alice@contoso.com --yes --quiet
+exit code: 0
+--- stderr
+(Using tenant: tenant-001)
+
+=== direct
+$ synology-apm-cli m365 group cancel --id 'never backed up' --namespace 123e4567-e89b-12d3-a456-426614174003
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm? [y/N]: y
+✓ Backup cancelled: Marketing
+--- stderr
+(Using tenant: tenant-001)
+⚠ Confirm cancel backup?
+
+  Workload:  Marketing
+
+
+=== given tenant
+$ synology-apm-cli m365 group cancel alice@contoso.com --tenant-id example
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm? [y/N]: y
+✓ Backup cancelled: Marketing
+--- stderr
+⚠ Confirm cancel backup?
+
+  Workload:  Marketing
+
+
+=== no tenant
+$ synology-apm-cli m365 group cancel alice@contoso.com
+exit code: 1
+--- stderr
+✗ No M365 tenant found. Add a tenant in the APM UI or specify --tenant-id.
+
+=== no arguments
+$ synology-apm-cli m365 group cancel
+exit code: 2
+--- stderr
+Usage: synology-apm-cli m365 group cancel [OPTIONS] [name]
+Try 'synology-apm-cli m365 group cancel -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --id.                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli m365 group cancel vm-web-01 --id vm --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ <name> cannot be used with --id / --namespace
+
+=== id without namespace
+$ synology-apm-cli m365 group cancel --id vm
+exit code: 2
+--- stderr
+✗ --id requires --namespace
+
+=== namespace without id
+$ synology-apm-cli m365 group cancel --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ --namespace requires --id

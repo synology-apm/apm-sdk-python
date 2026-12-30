@@ -1,0 +1,75 @@
+=== default
+$ synology-apm-cli gws drive version lock alice@gwsdemo.example.com --id 'failed without locations'
+exit code: 0
+--- stdout
+✓ Version locked: failed without locations
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== quiet
+$ synology-apm-cli gws drive version lock alice@gwsdemo.example.com --id 'failed without locations' --quiet
+exit code: 0
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== direct
+$ synology-apm-cli gws drive version lock --workload-id 'never backed up' --namespace 123e4567-e89b-12d3-a456-426614174003 --id 'failed without locations'
+exit code: 0
+--- stdout
+✓ Version locked: failed without locations
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== given tenant
+$ synology-apm-cli gws drive version lock alice@gwsdemo.example.com --id 'failed without locations' --domain example
+exit code: 0
+--- stdout
+✓ Version locked: failed without locations
+
+=== no tenant
+$ synology-apm-cli gws drive version lock alice@gwsdemo.example.com --id 'failed without locations'
+exit code: 1
+--- stderr
+✗ No GWS domain found. Add a domain in the APM UI or specify --domain.
+
+=== no arguments
+$ synology-apm-cli gws drive version lock
+exit code: 2
+--- stderr
+Usage: synology-apm-cli gws drive version lock [OPTIONS] [name]
+Try 'synology-apm-cli gws drive version lock -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --workload-id.                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli gws drive version lock vm-web-01 --workload-id vm --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ <name> cannot be used with --workload-id / --namespace
+
+=== id without namespace
+$ synology-apm-cli gws drive version lock --workload-id vm
+exit code: 2
+--- stderr
+✗ --workload-id requires --namespace
+
+=== namespace without id
+$ synology-apm-cli gws drive version lock --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+Usage: synology-apm-cli gws drive version lock [OPTIONS] [name]
+Try 'synology-apm-cli gws drive version lock -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --workload-id.                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== no version
+$ synology-apm-cli gws drive version lock alice@gwsdemo.example.com
+exit code: 2
+--- stderr
+Usage: synology-apm-cli gws drive version lock [OPTIONS] [name]
+Try 'synology-apm-cli gws drive version lock -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing --id.                                                                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

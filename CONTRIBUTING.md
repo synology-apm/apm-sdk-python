@@ -3,7 +3,8 @@
 See [`CLAUDE.md`](CLAUDE.md) for the development guide and the "Install From Source" section of
 [`README.md`](README.md) for environment setup.
 
-This file documents the canonical placeholder values used across the codebase.
+This file documents the canonical placeholder values for example data, the commit message format,
+and the versioning contract.
 
 ## Example Data Conventions
 
@@ -62,7 +63,7 @@ Reuse these values consistently so examples form a coherent, recognizable "sampl
 
 ```
 feat:  new feature        feat: implement WorkloadCollection.list()
-fix:   bug fix            fix: handle 401 re-auth in _http.py
+fix:   bug fix            fix: handle 401 re-auth in _transport
 docs:  documentation      docs: map backup_now to REST API
 test:  tests              test: add unit tests for MachineWorkload
 chore: configuration      chore: add pytest-recording to dev deps
@@ -80,8 +81,9 @@ behavior/feature.
 All three packages (`synology-apm-sdk`, `synology-apm-cli`, `synology-apm-mcp`) share a single
 lockstep version number, bumped together and never independently. `make check-version-consistency`
 (part of `make test`) statically compares the `version` field of all three
-`packages/*/pyproject.toml` files and the `synology-apm-sdk==X.Y.Z` dependency pin in
-`synology-apm-cli`'s and `synology-apm-mcp`'s `dependencies`.
+`packages/*/pyproject.toml` files, the `synology-apm-sdk==X.Y.Z` dependency pin in
+`synology-apm-cli`'s and `synology-apm-mcp`'s `dependencies`, the version of every plugin or
+skill manifest that carries one, and the `synology-apm-mcp<=X.Y.Z` that the plugins run.
 
 External contributors do not need to manage version numbers — include your changes in a PR and
 the maintainers will handle versioning and publishing.

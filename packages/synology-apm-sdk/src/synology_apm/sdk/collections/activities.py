@@ -1,16 +1,17 @@
 """ActivityCollection — interface for querying backup/restore activity records.
 
-Request-body construction (filter/cancel-type maps) and response parsing live in
-_activity_parsers.py.
+Response parsing, and the codecs that requests take their filter and workload type values
+from, live in _activity_parsers.py.
 """
 from __future__ import annotations
 
 import dataclasses
 from collections.abc import Awaitable, Callable
 from datetime import datetime
+from functools import partial
 from typing import Any, ClassVar, Generic, TypeVar
 
-from .._http import WebAPISession, _has_detail_code
+from .._transport import WebAPISession, has_detail_code
 from ..enums import (
     BackupActivityStatus,
     BackupScope,
@@ -23,42 +24,48 @@ from ..enums import (
 )
 from ..exceptions import InvalidOperationError, ResourceNotFoundError
 from ..models.activity import BackupActivity, RestoreActivity
+from ..models.list_result import ListResult
 from ..models.version import WorkloadVersion
 from ..models.workload import Workload
 from ._activity_parsers import (
-    _BACKUP_SCOPE_MAP,
-    _BACKUP_STATUS_TO_API,
-    _GWS_TYPE_TO_SAAS_SERVICE,
-    _M365_TYPE_TO_SAAS_SERVICE,
-    _MACHINE_TYPE_TO_CATEGORY_SERVICE,
-    _SUBTYPE_TO_CANCEL_TYPE,
+    _ACTIVITY_WORKLOAD_TYPE_CODEC,
+    _BACKUP_SCOPE_CODEC,
+    _BACKUP_STATUS_CODEC,
+    _CATEGORY_SERVICE_CODEC,
+    _GWS_SAAS_SERVICE_CODEC,
+    _M365_SAAS_SERVICE_CODEC,
     _parse_backup_activity,
     _parse_data_sizes,
     _parse_log_entries,
     _parse_restore_activity,
     _restore_type_filter,
 )
-from ._shared import ListResult, _paginate, _tunnel_headers, _wl_params
+from ._fields import _uid_ref
+from ._pagination import _paginate
+from ._tunnel import _tunnel_get
+from ._workload_common import _wl_params
 
 ActivityT = TypeVar("ActivityT", BackupActivity, RestoreActivity)
 
 
 async def _get_latest_by_name(
-    search: Callable[[bool], Awaitable[ListResult[ActivityT]]],
+    search: Callable[[bool, int, int], Awaitable[ListResult[ActivityT]]],
     detail: Callable[[ActivityT], Awaitable[ActivityT]],
     name: str,
     noun: str,
 ) -> ActivityT:
     """Shared body for get_latest_by_workload_name(): search RECENT then HISTORY, exact-match the name.
 
+    ``search(history, offset, limit)`` lists one page of keyword matches, newest first. They include
+    activities whose workload or plan name only contains the keyword, so each list is paged until the
+    first exact match.
     ``detail`` completes the matched listed activity.
     """
     q = name.lower()
     for history in (False, True):
-        candidates, _ = await search(history)
-        match = next((a for a in candidates if a.workload_name.lower() == q), None)
-        if match is not None:
-            return await detail(match)
+        async for activity in _paginate(partial(search, history), page_size=50):
+            if activity.workload_name.lower() == q:
+                return await detail(activity)
     raise ResourceNotFoundError(
         f"No {noun} activity found for workload '{name}'.",
         resource_type="Activity",
@@ -86,19 +93,17 @@ async def _fetch_backup_detail_extras(
     log_namespace: str,
     include_logs: bool = True,
 ) -> dict[str, Any]:
-    """Derive the get()/get_by_version() dataclasses.replace() fields from a fetched activity detail.
+    """Return the BackupActivity fields that only a fetched activity detail provides.
 
-    Shared tail of BackupActivityCollection.get() and .get_by_version(): resolves
-    data_change_bytes/data_deduped_bytes/backup_scope from the detail, then (with
-    include_logs) fetches and parses the activity's detail log.
+    data_change_bytes, data_deduped_bytes and backup_scope come from the detail; with include_logs,
+    the activity's detail log is fetched too.
     """
     detail_status = detail.get("status") or {}
     detail_spec = detail.get("spec") or {}
 
     data_change, data_deduped = _parse_data_sizes(detail_status)
     machine_info = detail_spec.get("machineInfo") or {}
-    _scope_raw = machine_info.get("backupScope") or None
-    backup_scope: BackupScope | None = _BACKUP_SCOPE_MAP.get(_scope_raw) if _scope_raw else None
+    backup_scope: BackupScope | None = _BACKUP_SCOPE_CODEC.decode(machine_info.get("backupScope"))
 
     extras: dict[str, Any] = {
         "data_change_bytes": data_change,
@@ -106,10 +111,11 @@ async def _fetch_backup_detail_extras(
         "backup_scope": backup_scope,
     }
     if include_logs:
-        raw_logs = await session.get(
+        raw_logs = await _tunnel_get(
+            session,
+            log_namespace,
             "/api/v1/log/detail-log",
             params={"limit": 1001, "offset": 0, "backupActivityUid": log_uid},
-            headers=_tunnel_headers(log_namespace),
         )
         extras["log_entries"] = _parse_log_entries(raw_logs.get("detailLogs") or [])
     return extras
@@ -204,6 +210,14 @@ class _BaseActivityCollection(Generic[ActivityT]):
         return None
 
 
+# The cancel request takes one list per workload category; an activity goes only in its own.
+_CATEGORY_TO_CANCEL_KEY: dict[WorkloadCategory, str] = {
+    WorkloadCategory.MACHINE: "deviceNsUidPairs",
+    WorkloadCategory.M365: "m365NsUidPairs",
+    WorkloadCategory.GWS: "gwNsUidPairs",
+}
+
+
 class BackupActivityCollection(_BaseActivityCollection[BackupActivity]):
     """Interface for querying backup activity records.
 
@@ -257,13 +271,20 @@ class BackupActivityCollection(_BaseActivityCollection[BackupActivity]):
         Returns:
             (list of BackupActivity, total) for the selected mode.
         """
-        status_api = [api for s in (status or []) for api in _BACKUP_STATUS_TO_API[s]]
+        status_api = [api for s in (status or []) for api in _BACKUP_STATUS_CODEC.filter_values(s)]
         extra_params: list[tuple[str, str | int]] = [("namespace", ns) for ns in namespace or []]
         extra_params.extend(
-            ("categoryService", _MACHINE_TYPE_TO_CATEGORY_SERVICE[mt]) for mt in machine_types or []
+            ("categoryService", api)
+            for mt in machine_types or [] for api in _CATEGORY_SERVICE_CODEC.filter_values(mt)
         )
-        extra_params.extend(("saasServiceType", _M365_TYPE_TO_SAAS_SERVICE[st]) for st in m365_types or [])
-        extra_params.extend(("saasServiceType", _GWS_TYPE_TO_SAAS_SERVICE[st]) for st in gws_types or [])
+        extra_params.extend(
+            ("saasServiceType", api)
+            for st in m365_types or [] for api in _M365_SAAS_SERVICE_CODEC.filter_values(st)
+        )
+        extra_params.extend(
+            ("saasServiceType", api)
+            for gt in gws_types or [] for api in _GWS_SAAS_SERVICE_CODEC.filter_values(gt)
+        )
         if workload is not None:
             extra_params.extend(_wl_params(workload))
         return await self._list_impl(
@@ -317,7 +338,7 @@ class BackupActivityCollection(_BaseActivityCollection[BackupActivity]):
             ResourceNotFoundError: No activity found with a matching workload_name.
         """
         return await _get_latest_by_name(
-            lambda history: self.list(keyword=name, limit=50, history=history),
+            lambda history, offset, limit: self.list(keyword=name, history=history, limit=limit, offset=offset),
             self._with_details,
             name,
             "backup",
@@ -353,20 +374,19 @@ class BackupActivityCollection(_BaseActivityCollection[BackupActivity]):
         Args:
             activity: The backup activity to cancel.
         """
-        pair = {"namespace": activity.namespace, "uid": activity.activity_id}
-        if activity.category == WorkloadCategory.M365:
-            body = {"deviceNsUidPairs": [], "m365NsUidPairs": [pair], "gwNsUidPairs": []}
-        else:
-            body = {"deviceNsUidPairs": [pair], "m365NsUidPairs": [], "gwNsUidPairs": []}
+        pair = _uid_ref(activity.activity_id, activity.namespace)
         await self._session.post(
             "/api/v1/activity/cancel/backup/activities",
-            json=body,
+            json={
+                key: [pair] if activity.category == category else []
+                for category, key in _CATEGORY_TO_CANCEL_KEY.items()
+            },
         )
 
 
-# errorCode confirmed live on /api/v2/activity/restore/activities when the workload.uid/
-# workload.namespace filter doesn't match any workload (errorString.key: "database_query_failed").
-# The backup-activities endpoint has no equivalent — it just responds with an empty page instead.
+# errorCode of /api/v2/activity/restore/activities when the workload.uid/workload.namespace filter
+# matches no workload (errorString.key: "database_query_failed"). The backup-activities endpoint
+# answers with an empty page instead.
 _RESTORE_WORKLOAD_NOT_FOUND_CODE = 1002
 
 
@@ -441,7 +461,7 @@ class RestoreActivityCollection(_BaseActivityCollection[RestoreActivity]):
                 offset=offset,
             )
         except ResourceNotFoundError as exc:
-            if workload is None or not _has_detail_code(exc.response_body, _RESTORE_WORKLOAD_NOT_FOUND_CODE):
+            if workload is None or not has_detail_code(exc.response_body, _RESTORE_WORKLOAD_NOT_FOUND_CODE):
                 raise
             return ListResult([], 0)
 
@@ -461,10 +481,11 @@ class RestoreActivityCollection(_BaseActivityCollection[RestoreActivity]):
 
     async def _with_details(self, target: RestoreActivity) -> RestoreActivity:
         """Return ``target`` (a listed activity) with its detail log attached."""
-        raw_logs = await self._session.get(
+        raw_logs = await _tunnel_get(
+            self._session,
+            target.namespace,
             "/api/v1/log/detail-log",
             params={"limit": 1001, "offset": 0, "restoreActivityUid": target.activity_id},
-            headers=_tunnel_headers(target.namespace),
         )
         log_entries = _parse_log_entries(raw_logs.get("detailLogs") or [])
         return dataclasses.replace(target, log_entries=log_entries)
@@ -481,7 +502,7 @@ class RestoreActivityCollection(_BaseActivityCollection[RestoreActivity]):
             ResourceNotFoundError: No activity found with a matching workload_name.
         """
         return await _get_latest_by_name(
-            lambda history: self.list(keyword=name, limit=50, history=history),
+            lambda history, offset, limit: self.list(keyword=name, history=history, limit=limit, offset=offset),
             self._with_details,
             name,
             "restore",
@@ -496,26 +517,23 @@ class RestoreActivityCollection(_BaseActivityCollection[RestoreActivity]):
         Raises:
             InvalidOperationError: activity.workload_type has no known cancel mapping.
         """
-        cancel_type = _SUBTYPE_TO_CANCEL_TYPE.get(activity.workload_type)
-        if cancel_type is None:
+        if activity.workload_type not in _ACTIVITY_WORKLOAD_TYPE_CODEC:
             raise InvalidOperationError(
                 f"Cannot cancel restore activity with unknown workload type: {activity.workload_type!r}",
                 resource_type="RestoreActivity",
                 resource_id=activity.activity_id,
             )
-        # Keyed on the activity's workload rather than its own ID, unlike BackupActivity.cancel().
+        # Keyed on the activity's workload rather than its own ID, unlike
+        # BackupActivityCollection.cancel().
         await self._session.post(
             "/api/v1/activity/cancel/restore/activities",
             json={
                 "activities": [
                     {
-                        "workload": {
-                            "uid": activity.workload_id,
-                            "namespace": activity.workload_namespace,
-                        },
+                        "workload": _uid_ref(activity.workload_id, activity.workload_namespace),
                         "executionId": activity.execution_id,
                         "namespace": activity.namespace,
-                        "workloadType": cancel_type,
+                        "workloadType": _ACTIVITY_WORKLOAD_TYPE_CODEC.encode(activity.workload_type),
                     }
                 ]
             },

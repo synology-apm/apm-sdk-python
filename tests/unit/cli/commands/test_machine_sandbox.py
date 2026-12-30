@@ -4,12 +4,14 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
+import yaml
 from typer.testing import Result
 
 from synology_apm.sdk import SandboxSettingsError
@@ -37,7 +39,8 @@ from synology_apm.sdk.models.sandbox import (
 )
 from synology_apm.sdk.models.version import WorkloadVersion
 from synology_apm.sdk.models.workload import MachineWorkload
-from tests.unit.cli.conftest import invoke_cli
+from tests.unit.cli.conftest import assert_usage_error, invoke_cli
+from tests.unit.client_double import make_mock_client
 from tests.unit.sandbox_builders import (
     WL_ID,
     WL_NS,
@@ -128,8 +131,8 @@ SANDBOX_LIST = dict(keyword="prod-server-01", restore_types=[RestoreType.INSTANT
 
 
 @pytest.fixture
-def apm() -> AsyncMock:
-    m = AsyncMock()
+def apm() -> Any:
+    m = make_mock_client()
     m.machine.workloads.get_by_name.return_value = WL
     m.machine.workloads.get.return_value = WL
     m.machine.workloads.get_version.return_value = VERSION
@@ -273,10 +276,10 @@ def test_start_with_version_id_does_not_pick_the_latest(apm: AsyncMock) -> None:
     "nic-and-no-network", "nic-parts", "nic-model", "nic-sriov", "disk-parts", "disk-controller",
     "video-card", "machine-type",
 ])
-def test_start_malformed_flag_exits_1_before_any_call(apm: AsyncMock, args: list[str], message: str) -> None:
+def test_start_malformed_flag_exits_2_before_any_call(apm: AsyncMock, args: list[str], message: str) -> None:
     result = invoke_cli(apm, [*START, *args, "-y"])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert message in result.stderr
     assert apm.method_calls == []
 
@@ -430,6 +433,24 @@ def test_start_confirmed_starts(apm: AsyncMock) -> None:
 
 # ── start: output ───────────────────────────────────────────────────────────────────
 
+@pytest.mark.parametrize(("output", "load"), [("json", json.loads), ("yaml", yaml.safe_load)])
+def test_start_asks_on_stderr(apm: Any, output: str, load: Callable[[str], Any]) -> None:
+    """The question is on stderr, so stdout holds the document alone."""
+    result = invoke_cli(apm, [*START, "-o", output], input="y\n")
+
+    assert result.exit_code == 0, result.output
+    assert "Start this sandbox? [y/N]: " in result.stderr
+    assert not result.stdout[0].isspace()
+    assert load(result.stdout) == load(invoke_cli(apm, [*START, "-o", output, "--yes"]).stdout)
+
+
+def test_start_asks_on_stderr_in_table_mode(apm: Any) -> None:
+    result = invoke_cli(apm, START, input="y\n")
+
+    assert "Start this sandbox? [y/N]: " in result.stderr
+    assert result.stdout.startswith("✓ Sandbox started.\n")
+
+
 def test_start_reports_the_started_sandbox_like_a_backup(apm: AsyncMock) -> None:
     result = invoke_cli(apm, [*START, "-y"])
 
@@ -495,19 +516,18 @@ def test_screenshot_by_name_uses_the_workloads_running_sandbox(apm: AsyncMock, t
     (["--press", "a"], "Unsupported --press value: a"),
     (["--delay", "3"], "--delay applies only with --press"),
 ], ids=["unknown-key", "delay-without-press"])
-def test_screenshot_malformed_flag_exits_1(apm: AsyncMock, tmp_path: Path, args: list[str], message: str) -> None:
+def test_screenshot_malformed_flag_exits_2(apm: AsyncMock, tmp_path: Path, args: list[str], message: str) -> None:
     result = invoke_cli(apm, ["machine", "sandbox", "screenshot", "--id", "rst-uid-001", "-f", str(tmp_path / "s.png"), *args])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert message in result.stderr
     assert apm.method_calls == []
 
 
-def test_screenshot_without_filename_shows_help(apm: AsyncMock) -> None:
+def test_screenshot_without_filename_is_usage_error(apm: AsyncMock) -> None:
     result = invoke_cli(apm, ["machine", "sandbox", "screenshot", "--id", "rst-uid-001"])
 
-    assert result.exit_code == 0
-    assert "--filename" in result.stdout
+    assert_usage_error(result, "Missing --filename.")
     assert apm.method_calls == []
 
 
@@ -572,6 +592,32 @@ def test_name_picks_the_sandbox_of_that_exact_workload(apm: AsyncMock) -> None:
     apm.machine.sandboxes.get_console_link.assert_awaited_once_with(READY)
 
 
+@pytest.mark.parametrize(("given", "workload_name"), [
+    ("PROD-Server-01", "prod-server-01"), ("STRASSE-01", "Straße-01"),
+])
+def test_name_ignores_case(apm: AsyncMock, given: str, workload_name: str) -> None:
+    sandbox = dataclasses.replace(READY, workload_name=workload_name)
+    apm.activities.restore.list.return_value = ([sandbox], 1)
+
+    result = invoke_cli(apm, ["machine", "sandbox", "connect", given])
+
+    assert result.exit_code == 0, result.output
+    apm.machine.sandboxes.get_console_link.assert_awaited_once_with(sandbox)
+
+
+def test_name_in_the_exact_case_wins(apm: AsyncMock) -> None:
+    other = dataclasses.replace(READY, activity_id="rst-uid-002", workload_name="PROD-SERVER-01")
+    apm.activities.restore.list.return_value = ([other, READY], 2)
+
+    result = invoke_cli(apm, ["machine", "sandbox", "connect", "prod-server-01"])
+    assert result.exit_code == 0, result.output
+    apm.machine.sandboxes.get_console_link.assert_awaited_once_with(READY)
+
+    ambiguous = invoke_cli(apm, ["machine", "sandbox", "connect", "Prod-Server-01"])
+    assert ambiguous.exit_code == 1
+    assert "Prod-Server-01 has 2 ongoing sandboxes; choose one with --id" in ambiguous.stderr
+
+
 def test_name_looks_through_every_page_of_sandboxes(apm: AsyncMock, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("synology_apm.cli.output._PAGE_FETCH_DELAY_SECONDS", 0)
     others = [dataclasses.replace(READY, activity_id=f"rst-other-{i}", workload_name="prod-server-01b") for i in range(100)]
@@ -584,10 +630,10 @@ def test_name_looks_through_every_page_of_sandboxes(apm: AsyncMock, monkeypatch:
     apm.machine.sandboxes.get_console_link.assert_awaited_once_with(READY)
 
 
-def test_name_and_id_together_exit_1(apm: AsyncMock) -> None:
+def test_name_and_id_together_exit_2(apm: AsyncMock) -> None:
     result = invoke_cli(apm, ["machine", "sandbox", "connect", "prod-server-01", "--id", "rst-uid-001"])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "NAME and --id are mutually exclusive" in result.stderr
     apm.machine.sandboxes.get_console_link.assert_not_awaited()
 
@@ -616,11 +662,10 @@ def test_name_with_several_sandboxes_lists_them_and_exits_1(apm: AsyncMock) -> N
 
 
 @pytest.mark.parametrize("command", ["screenshot", "connect", "vnc"])
-def test_console_commands_without_name_or_id_show_help(apm: AsyncMock, command: str) -> None:
+def test_console_commands_without_name_or_id_are_usage_errors(apm: AsyncMock, command: str) -> None:
     result = invoke_cli(apm, ["machine", "sandbox", command])
 
-    assert result.exit_code == 0
-    assert "--id" in result.stdout
+    assert_usage_error(result, "Missing NAME or --id.")
     assert apm.method_calls == []
 
 
@@ -640,7 +685,7 @@ def _bridge(apm: AsyncMock, *, error: OSError | None = None) -> list[str]:
         finally:
             trace.append("closed")
 
-    apm.machine.sandboxes.open_vnc_bridge = MagicMock(side_effect=open_vnc_bridge)
+    apm.machine.sandboxes.open_vnc_bridge.side_effect = open_vnc_bridge
     return trace
 
 
@@ -687,9 +732,9 @@ def test_vnc_error_after_opening_is_not_reported_as_an_open_failure(apm: AsyncMo
     assert trace[-1] == "closed"
 
 
-def test_vnc_port_out_of_range_exits_1(apm: AsyncMock, no_wait: AsyncMock) -> None:
+def test_vnc_port_out_of_range_exits_2(apm: AsyncMock, no_wait: AsyncMock) -> None:
     result = invoke_cli(apm, ["machine", "sandbox", "vnc", "--id", "rst-uid-001", "--port", "70000"])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert _line(result.stderr, "✗") == "✗ --port 70000 is not between 0 and 65535"
     assert apm.method_calls == []

@@ -1,12 +1,14 @@
-"""Unit tests for synology_apm.sdk._http.WebAPISession.
+"""Unit tests for synology_apm.sdk._transport.WebAPISession.
 
 Uses aiointercept to mock all HTTP requests; no real APM connection required.
 """
 from __future__ import annotations
 
 import asyncio
+import gc
+import traceback
+import weakref
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 from aiohttp import web
@@ -14,8 +16,15 @@ from aiohttp.test_utils import TestServer
 from aiointercept import aiointercept
 from yarl import URL
 
-from synology_apm.sdk._http import WebAPISession
-from synology_apm.sdk.exceptions import APIError, AuthenticationError, PermissionDeniedError
+from synology_apm.sdk._transport import Calls, WebAPISession
+from synology_apm.sdk.exceptions import (
+    APIError,
+    APMError,
+    AuthenticationError,
+    OTPIncorrectError,
+    OTPRequiredError,
+    PermissionDeniedError,
+)
 from tests.unit.sdk.conftest import BASE_URL, LOGIN_OK, LOGOUT_OK, TESTUSER_LOGIN_URL, connected_session
 from tests.unit.sdk.conftest import (
     connect_testuser_session as connect_session,
@@ -59,7 +68,6 @@ async def test_connect_wrong_password_raises_authentication_error() -> None:
 
 
 async def test_connect_locked_account_raises_authentication_error() -> None:
-    """Locked account (error_code=406) should raise AuthenticationError."""
     session = make_session()
     async with aiointercept(mock_external_urls=True) as m:
         m.get(TESTUSER_LOGIN_URL, payload=LOGIN_FAIL_LOCKED)
@@ -69,7 +77,6 @@ async def test_connect_locked_account_raises_authentication_error() -> None:
 
 
 async def test_connect_disabled_account_raises_authentication_error() -> None:
-    """Disabled account (error_code=401) should raise AuthenticationError."""
     session = make_session()
     async with aiointercept(mock_external_urls=True) as m:
         m.get(TESTUSER_LOGIN_URL, payload=LOGIN_FAIL_DISABLED)
@@ -118,7 +125,6 @@ async def test_disconnect_sends_logout_request() -> None:
 
 
 async def test_disconnect_without_connect_is_safe() -> None:
-    """Calling disconnect() without first calling connect() should not raise an exception."""
     session = make_session()
     await session.disconnect()  # should not raise
 
@@ -149,7 +155,6 @@ async def test_disconnect_ignores_logout_errors() -> None:
 
 
 async def test_get_returns_parsed_json() -> None:
-    """get() should return the JSON-parsed dict."""
     session = make_session()
     async with aiointercept(mock_external_urls=True) as m:
         await connect_session(m, session)
@@ -164,7 +169,6 @@ async def test_get_returns_parsed_json() -> None:
 
 
 async def test_get_with_params_passes_query_string() -> None:
-    """get() params should be passed as query string."""
     session = make_session()
     async with aiointercept(mock_external_urls=True) as m:
         await connect_session(m, session)
@@ -183,7 +187,6 @@ async def test_get_with_params_passes_query_string() -> None:
 
 
 async def test_post_sends_json_body() -> None:
-    """post() should send a JSON body and return the parsed dict."""
     session = make_session()
     async with aiointercept(mock_external_urls=True) as m:
         await connect_session(m, session)
@@ -202,7 +205,6 @@ async def test_post_sends_json_body() -> None:
 
 
 async def test_put_sends_json_body() -> None:
-    """put() should send a JSON body."""
     session = make_session()
     async with aiointercept(mock_external_urls=True) as m:
         await connect_session(m, session)
@@ -220,7 +222,6 @@ async def test_put_sends_json_body() -> None:
 
 
 async def test_delete_sends_delete_request() -> None:
-    """delete() should send a DELETE request."""
     session = make_session()
     async with aiointercept(mock_external_urls=True) as m:
         await connect_session(m, session)
@@ -252,7 +253,7 @@ async def test_401_triggers_reauth_and_retries_original_request() -> None:
 
         # First request → 401
         m.get(f"{BASE_URL}/api/v1/workload/device_workload", status=401)
-        # re-auth: replay _do_login (GET)
+        # re-auth: another login (GET)
         m.get(TESTUSER_LOGIN_URL, payload=LOGIN_OK)
         # retry → success
         m.get(
@@ -298,48 +299,71 @@ async def test_401_after_reauth_raises_not_retried_again() -> None:
         await session.disconnect()
 
 
+class _HeldLogins:
+    """Calls whose logins wait for ``release``, so a test decides when a re-login finishes."""
+
+    def __init__(self, calls: Calls) -> None:
+        self.inner = calls
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+        self.holders: list[asyncio.Task[Any]] = []
+
+    @property
+    def count(self) -> int:
+        return len(self.holders)
+
+    async def login(self) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        self.holders.append(task)
+        self.started.set()
+        await self.release.wait()
+        await self.inner.login()
+
+    async def request(self, method: str, path: str, *, _reauth: bool = True, **kwargs: Any) -> Any:
+        return await self.inner.request(method, path, _reauth=_reauth, **kwargs)
+
+
+def _hold_logins(session: WebAPISession) -> _HeldLogins:
+    """Hold every login of session from now on."""
+    installed: list[_HeldLogins] = []
+
+    def make(calls: Calls) -> _HeldLogins:
+        installed.append(_HeldLogins(calls))
+        return installed[0]
+
+    session.wrap_calls(make)
+    return installed[0]
+
+
 async def test_concurrent_401s_relogin_only_once() -> None:
     """Concurrent requests that hit 401 on the same expired session share a single re-login.
 
     Uses the same deterministic asyncio.Event rendezvous as
     test_concurrent_401_second_waiter_skips_relogin_when_epoch_already_advanced
-    to force the exact interleaving, rather than relying on event-loop
-    scheduling incidentally landing in the right order — real network I/O
-    (unlike an in-memory mock) makes that ordering nondeterministic. This test
-    checks a different angle than its sibling: the total number of real login
-    network calls (m.requests), not the internal _do_login() call count.
+    to force the exact interleaving, but counts the login requests on the network
+    (m.requests), not the session's login calls.
     """
-    do_login_started = asyncio.Event()
-    do_login_may_finish = asyncio.Event()
-
-    login_url = TESTUSER_LOGIN_URL
-
     session = make_session()
-    real_do_login = session._do_login
-
-    async def guarded_do_login() -> None:
-        do_login_started.set()
-        await do_login_may_finish.wait()
-        await real_do_login()
 
     async with aiointercept(mock_external_urls=True) as m:
         await connect_session(m, session)
 
         m.get(f"{BASE_URL}/api/v1/slow", status=401)
         m.get(f"{BASE_URL}/api/v1/fast", status=401)
-        m.get(login_url, payload=LOGIN_OK)
+        m.get(TESTUSER_LOGIN_URL, payload=LOGIN_OK)
         m.get(f"{BASE_URL}/api/v1/slow", payload={"which": "slow"})
         m.get(f"{BASE_URL}/api/v1/fast", payload={"which": "fast"})
 
-        with patch.object(session, "_do_login", side_effect=guarded_do_login):
-            slow_task = asyncio.create_task(session.get("/api/v1/slow"))
-            await do_login_started.wait()  # slow has taken the True branch and is stuck in _do_login
+        logins = _hold_logins(session)
+        slow_task = asyncio.create_task(session.get("/api/v1/slow"))
+        await logins.started.wait()  # slow has taken the True branch and is stuck in its login
 
-            fast_task = asyncio.create_task(session.get("/api/v1/fast"))
-            await asyncio.sleep(0)  # let fast reach its own 401 and queue on the (held) re-auth lock
+        fast_task = asyncio.create_task(session.get("/api/v1/fast"))
+        await asyncio.sleep(0)  # let fast reach its own 401 and queue on the (held) re-auth lock
 
-            do_login_may_finish.set()  # let slow finish: bumps the epoch, then releases the lock
-            r_slow, r_fast = await asyncio.gather(slow_task, fast_task)
+        logins.release.set()  # let slow finish: bumps the epoch, then releases the lock
+        r_slow, r_fast = await asyncio.gather(slow_task, fast_task)
 
         await session.disconnect()
 
@@ -351,22 +375,10 @@ async def test_concurrent_401s_relogin_only_once() -> None:
 
 async def test_concurrent_401_second_waiter_skips_relogin_when_epoch_already_advanced() -> None:
     """The second of two concurrent 401s must detect the epoch already advanced (while it
-    was queued on the re-auth lock) and skip calling _do_login() a second time — deterministic
+    was queued on the re-auth lock) and skip logging in a second time — deterministic
     variant of test_concurrent_401s_relogin_only_once, using explicit events instead of
     incidental event-loop scheduling to force the exact interleaving onto the skip branch."""
-    do_login_started = asyncio.Event()
-    do_login_may_finish = asyncio.Event()
-    do_login_call_count = 0
-
     session = make_session()
-    real_do_login = session._do_login
-
-    async def guarded_do_login() -> None:
-        nonlocal do_login_call_count
-        do_login_call_count += 1
-        do_login_started.set()
-        await do_login_may_finish.wait()
-        await real_do_login()
 
     async with aiointercept(mock_external_urls=True) as m:
         await connect_session(m, session)
@@ -380,21 +392,521 @@ async def test_concurrent_401_second_waiter_skips_relogin_when_epoch_already_adv
         m.get(f"{BASE_URL}/api/v1/slow", payload={"which": "slow"})
         m.get(f"{BASE_URL}/api/v1/fast", payload={"which": "fast"})
 
-        with patch.object(session, "_do_login", side_effect=guarded_do_login):
-            slow_task = asyncio.create_task(session.get("/api/v1/slow"))
-            await do_login_started.wait()  # slow has taken the True branch and is stuck in _do_login
+        logins = _hold_logins(session)
+        slow_task = asyncio.create_task(session.get("/api/v1/slow"))
+        await logins.started.wait()  # slow has taken the True branch and is stuck in its login
 
-            fast_task = asyncio.create_task(session.get("/api/v1/fast"))
-            await asyncio.sleep(0)  # let fast reach its own 401 and queue on the (held) re-auth lock
+        fast_task = asyncio.create_task(session.get("/api/v1/fast"))
+        await asyncio.sleep(0)  # let fast reach its own 401 and queue on the (held) re-auth lock
 
-            do_login_may_finish.set()  # let slow finish: bumps the epoch, then releases the lock
-            r_slow, r_fast = await asyncio.gather(slow_task, fast_task)
+        logins.release.set()  # let slow finish: bumps the epoch, then releases the lock
+        r_slow, r_fast = await asyncio.gather(slow_task, fast_task)
 
         await session.disconnect()
 
     assert r_slow == {"which": "slow"}
     assert r_fast == {"which": "fast"}
-    assert do_login_call_count == 1  # fast must have skipped its own _do_login call
+    assert logins.count == 1  # fast must have skipped its own login
+
+
+async def _wait_for_401s(capsys: pytest.CaptureFixture[str], expected: int) -> None:
+    """Wait until ``expected`` requests of a debug session were answered 401.
+
+    A request goes on to the re-login in the same step that prints its response, so all of them
+    then share the re-login that is being held.
+    """
+    seen = 0
+    async with asyncio.timeout(5):
+        while seen < expected:
+            seen += capsys.readouterr().err.count("] 401\033")
+            await asyncio.sleep(0.001)
+
+
+def _login_count(m: aiointercept) -> int:
+    """The login requests sent, connect()'s included."""
+    return len(m.requests.get(("GET", URL(TESTUSER_LOGIN_URL)), []))
+
+
+async def _expire(
+    m: aiointercept, session: WebAPISession, capsys: pytest.CaptureFixture[str], count: int,
+) -> tuple[_HeldLogins, list[asyncio.Task[Any]]]:
+    """Send ``count`` requests that are answered 401; the first re-login is held, the rest wait for it."""
+    for i in range(count):
+        m.get(f"{BASE_URL}/api/v1/item/{i}", status=401)
+    logins = _hold_logins(session)
+    tasks = [asyncio.create_task(session.get(f"/api/v1/item/{i}")) for i in range(count)]
+    await _wait_for_401s(capsys, count)
+    return logins, tasks
+
+
+@pytest.mark.parametrize(("login_code", "error"), [
+    (400, AuthenticationError), (401, AuthenticationError), (402, AuthenticationError),
+    (403, OTPRequiredError), (404, OTPIncorrectError),
+    (406, AuthenticationError), (407, AuthenticationError),
+])
+async def test_concurrent_401s_share_one_rejected_relogin(
+    login_code: int, error: type[APMError], capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Rejected credentials are sent once, for a burst of 401s and later ones: repeating them can lock the account."""
+    session = make_session(debug=True)
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        body = {"success": False, "error": {"code": login_code}}
+        m.get(TESTUSER_LOGIN_URL, payload=body, repeat=True)
+        logins, tasks = await _expire(m, session, capsys, 4)
+        logins.release.set()
+        errors = await asyncio.gather(*tasks, return_exceptions=True)
+        assert _login_count(m) == 2  # connect() and one re-login
+
+        m.get(f"{BASE_URL}/api/v1/later", status=401)
+        with pytest.raises(error) as later:
+            await session.get("/api/v1/later")
+        assert _login_count(m) == 2
+        await disconnect_session(m, session)
+
+    errors.append(later.value)
+    assert len({id(e) for e in errors}) == 5
+    for e in errors:
+        assert type(e) is error
+        assert e.error_code == login_code
+        assert e.response_body == body
+        assert e.message == errors[0].message  # type: ignore[union-attr]
+        assert e.__cause__ is None
+        assert e.__context__ is None
+
+
+async def test_concurrent_401s_retry_a_relogin_that_failed_to_connect(capsys: pytest.CaptureFixture[str]) -> None:
+    """A connection error says nothing about the credentials, so the next waiter logs in."""
+    session = make_session(debug=True)
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        # A redirect aiohttp cannot follow: unlike a dropped connection, it does not send the
+        # request again by itself.
+        m.get(TESTUSER_LOGIN_URL, status=302, headers={"Location": "ftp://files.example.com/"})
+        m.get(TESTUSER_LOGIN_URL, payload=LOGIN_OK)
+        logins, tasks = await _expire(m, session, capsys, 3)
+        for i in range(3):
+            m.get(f"{BASE_URL}/api/v1/item/{i}", payload={"item": i})
+        logins.release.set()
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        assert logins.count == 2
+        await disconnect_session(m, session)
+
+    failed = [r for r in results if isinstance(r, Exception)]
+    assert [type(e) for e in failed] == [APIError]
+    assert "Cannot connect" in str(failed[0])
+    assert len([r for r in results if isinstance(r, dict)]) == 2
+
+
+async def test_cancelled_relogin_is_taken_over_by_the_next_waiter(capsys: pytest.CaptureFixture[str]) -> None:
+    session = make_session(debug=True)
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        m.get(TESTUSER_LOGIN_URL, payload=LOGIN_OK)
+        logins, tasks = await _expire(m, session, capsys, 2)
+        for i in range(2):
+            m.get(f"{BASE_URL}/api/v1/item/{i}", payload={"item": i})
+        # Which of the two holds the login depends on whose 401 arrived first.
+        holder = logins.holders[0]
+        [waiter] = [t for t in tasks if t is not holder]
+        holder.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await holder
+        logins.release.set()
+        assert await waiter == {"item": tasks.index(waiter)}
+        assert logins.count == 2
+        await disconnect_session(m, session)
+
+
+class _HeldLogout:
+    """Calls whose API requests to the logout path wait for ``release``."""
+
+    def __init__(self, calls: Calls, started: asyncio.Event, release: asyncio.Event) -> None:
+        self._calls = calls
+        self._started = started
+        self._release = release
+
+    async def login(self) -> None:
+        await self._calls.login()
+
+    async def request(self, method: str, path: str, *, _reauth: bool = True, **kwargs: Any) -> Any:
+        if path == "/api/v1/preference/logout":
+            self._started.set()
+            await self._release.wait()
+        return await self._calls.request(method, path, _reauth=_reauth, **kwargs)
+
+
+async def test_401_while_disconnecting_does_not_log_in_again() -> None:
+    """A re-login after disconnect() began would leave a session logged in behind the logout."""
+    session = make_session()
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        started, release = asyncio.Event(), asyncio.Event()
+        session.wrap_calls(lambda calls: _HeldLogout(calls, started, release))
+        m.get(TESTUSER_LOGIN_URL, payload=LOGIN_OK, repeat=True)
+        m.get(f"{BASE_URL}/api/v1/late", status=401)
+        m.get(f"{BASE_URL}/api/v1/late", payload={"late": True})
+        m.get(f"{BASE_URL}/api/v1/preference/logout", payload=LOGOUT_OK)
+
+        disconnecting = asyncio.create_task(session.disconnect())
+        await started.wait()
+        try:
+            with pytest.raises(AuthenticationError) as exc_info:
+                await session.get("/api/v1/late")
+        finally:
+            release.set()
+            await disconnecting
+        assert exc_info.value.message == "Session is not connected. Call connect() first."
+        assert _login_count(m) == 1
+
+        # A new connect() makes re-login work again.
+        await session.connect()
+        m.get(f"{BASE_URL}/api/v1/again", status=401)
+        m.get(f"{BASE_URL}/api/v1/again", payload={"again": True})
+        assert await session.get("/api/v1/again") == {"again": True}
+        await disconnect_session(m, session)
+
+
+async def test_401_queued_behind_a_relogin_when_disconnect_ends_the_session(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """disconnect() closes the client under the running re-login; the waiter does not start another."""
+    session = make_session(debug=True)
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        logins, tasks = await _expire(m, session, capsys, 2)
+        holder = logins.holders[0]
+        [waiter] = [t for t in tasks if t is not holder]
+        await disconnect_session(m, session)
+        holder.cancel()
+        logins.release.set()
+        with pytest.raises(AuthenticationError, match="not connected"):
+            await waiter
+        assert logins.count == 1
+        assert _login_count(m) == 1
+
+
+async def test_401_after_a_cancelled_disconnect_logs_in_again() -> None:
+    """A disconnect() that did not finish leaves the session usable, re-login included."""
+    session = make_session()
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        started, release = asyncio.Event(), asyncio.Event()
+        session.wrap_calls(lambda calls: _HeldLogout(calls, started, release))
+        disconnecting = asyncio.create_task(session.disconnect())
+        await started.wait()
+        disconnecting.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await disconnecting
+
+        m.get(f"{BASE_URL}/api/v1/later", status=401)
+        m.get(TESTUSER_LOGIN_URL, payload=LOGIN_OK)
+        m.get(f"{BASE_URL}/api/v1/later", payload={"later": True})
+        try:
+            assert await session.get("/api/v1/later") == {"later": True}
+            assert _login_count(m) == 2  # connect() and one re-login
+        finally:
+            release.set()
+            await disconnect_session(m, session)
+
+
+async def test_401_queued_behind_a_relogin_when_a_second_connect_fails(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A failed connect() leaves no client to log in with; the waiter reports that."""
+    session = make_session(debug=True)
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        logins, tasks = await _expire(m, session, capsys, 2)
+        holder = logins.holders[0]
+        [waiter] = [t for t in tasks if t is not holder]
+        logins.started.clear()
+        connecting = asyncio.create_task(session.connect())
+        await asyncio.wait_for(logins.started.wait(), 5)  # connect()'s login is held too
+        connecting.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await connecting
+        holder.cancel()
+        logins.release.set()
+        with pytest.raises(AuthenticationError) as exc_info:
+            await waiter
+        assert exc_info.value.message == "Session is not connected. Call connect() first."
+        assert logins.count == 2  # the first re-login and connect(), none by the waiter
+        assert _login_count(m) == 1
+        await session.disconnect()
+
+
+async def _reject_relogin(m: aiointercept, session: WebAPISession) -> None:
+    """Let the session expire and its re-login be rejected for a wrong password."""
+    m.get(f"{BASE_URL}/api/v1/rejected", status=401)
+    m.get(TESTUSER_LOGIN_URL, payload=LOGIN_FAIL_BAD_PASS)
+    with pytest.raises(AuthenticationError) as exc_info:
+        await session.get("/api/v1/rejected")
+    assert exc_info.value.error_code == 400
+
+
+async def _get_after_relogin(m: aiointercept, session: WebAPISession, path: str) -> Any:
+    """Send a request that is answered 401 first, then succeeds after an accepted re-login."""
+    m.get(f"{BASE_URL}{path}", status=401)
+    m.get(TESTUSER_LOGIN_URL, payload=LOGIN_OK)
+    m.get(f"{BASE_URL}{path}", payload={"path": path})
+    return await session.get(path)
+
+
+async def test_connect_makes_relogin_work_again_after_a_rejection() -> None:
+    session = make_session()
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        await _reject_relogin(m, session)
+        m.get(f"{BASE_URL}/api/v1/later", status=401)
+        with pytest.raises(AuthenticationError) as exc_info:
+            await session.get("/api/v1/later")
+        assert exc_info.value.error_code == 400
+        assert _login_count(m) == 2
+
+        await connect_session(m, session)
+        assert await _get_after_relogin(m, session, "/api/v1/again") == {"path": "/api/v1/again"}
+        assert _login_count(m) == 4  # connect() and one re-login more
+        await disconnect_session(m, session)
+
+
+async def test_request_the_server_accepts_is_served_after_a_rejected_relogin() -> None:
+    """Only a 401 brings the rejection up: a request the server answers is not refused for it."""
+    session = make_session()
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        await _reject_relogin(m, session)
+        m.get(f"{BASE_URL}/api/v1/item", payload={"item": 1})
+        assert await session.get("/api/v1/item") == {"item": 1}
+        assert _login_count(m) == 2
+        await disconnect_session(m, session)
+
+
+async def test_401_after_a_relogin_that_failed_to_connect_logs_in_again() -> None:
+    session = make_session()
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        m.get(f"{BASE_URL}/api/v1/item", status=401)
+        m.get(TESTUSER_LOGIN_URL, status=302, headers={"Location": "ftp://files.example.com/"})
+        with pytest.raises(APIError, match="Cannot connect"):
+            await session.get("/api/v1/item")
+
+        assert await _get_after_relogin(m, session, "/api/v1/later") == {"path": "/api/v1/later"}
+        assert _login_count(m) == 3
+        await disconnect_session(m, session)
+
+
+@pytest.mark.parametrize(("error_body", "code"), [
+    ({"code": 100}, 100), ({"code": 119}, 119), ({"code": 430}, 430), ({}, None),
+])
+async def test_401_after_a_relogin_refused_for_another_reason_logs_in_again(
+    error_body: dict[str, Any], code: int | None,
+) -> None:
+    """A refusal that is not about the account may pass, so a later 401 tries the login again."""
+    session = make_session()
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        m.get(f"{BASE_URL}/api/v1/item", status=401)
+        m.get(TESTUSER_LOGIN_URL, payload={"success": False, "error": error_body})
+        with pytest.raises(AuthenticationError) as exc_info:
+            await session.get("/api/v1/item")
+        assert exc_info.value.error_code == code
+
+        assert await _get_after_relogin(m, session, "/api/v1/later") == {"path": "/api/v1/later"}
+        assert _login_count(m) == 3
+        await disconnect_session(m, session)
+
+
+@pytest.mark.parametrize("error_body", [{"code": 100}, {"code": 119}, {"code": 430}, {}])
+async def test_concurrent_401s_share_a_relogin_refused_for_another_reason(
+    error_body: dict[str, Any], capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The burst shares any refusal; only a later 401 tries the login again."""
+    session = make_session(debug=True)
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        body = {"success": False, "error": error_body}
+        m.get(TESTUSER_LOGIN_URL, payload=body, repeat=True)
+        logins, tasks = await _expire(m, session, capsys, 4)
+        logins.release.set()
+        errors = await asyncio.gather(*tasks, return_exceptions=True)
+        assert _login_count(m) == 2  # connect() and one re-login
+        for e in errors:
+            assert isinstance(e, AuthenticationError)
+            assert e.response_body == body
+
+        m.get(f"{BASE_URL}/api/v1/later", status=401)
+        with pytest.raises(AuthenticationError):
+            await session.get("/api/v1/later")
+        assert _login_count(m) == 3
+        await disconnect_session(m, session)
+
+
+async def test_changing_a_caught_rejection_does_not_change_later_ones() -> None:
+    session = make_session()
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        m.get(TESTUSER_LOGIN_URL, payload=LOGIN_FAIL_BAD_PASS)
+        # The first error is the login's own, the others are raised from the kept one.
+        for i in range(3):
+            m.get(f"{BASE_URL}/api/v1/item/{i}", status=401)
+            with pytest.raises(AuthenticationError) as exc_info:
+                await session.get(f"/api/v1/item/{i}")
+            assert exc_info.value.response_body == {"success": False, "error": {"code": 400}}
+            exc_info.value.response_body["error"]["code"] = "changed"
+            exc_info.value.response_body["note"] = "changed"
+        assert _login_count(m) == 2
+        await disconnect_session(m, session)
+
+
+async def test_kept_rejection_does_not_hold_the_call_it_came_from() -> None:
+    """An exception's traceback keeps the locals of every frame it passed, the caller's included."""
+    session = make_session()
+
+    async def rejected(path: str) -> tuple[weakref.ref[AuthenticationError], list[str]]:
+        m.get(f"{BASE_URL}{path}", status=401)
+        try:
+            await session.get(path)
+        except AuthenticationError as exc:
+            return weakref.ref(exc), [frame.name for frame in traceback.extract_tb(exc.__traceback__)]
+        raise AssertionError("not rejected")
+
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        m.get(TESTUSER_LOGIN_URL, payload=LOGIN_FAIL_BAD_PASS)
+        first, first_frames = await rejected("/api/v1/first")
+        gc.collect()
+        assert first() is None
+
+        _, second_frames = await rejected("/api/v1/second")
+        _, third_frames = await rejected("/api/v1/third")
+        assert "_do_login" in first_frames
+        assert "_do_login" not in second_frames
+        assert third_frames == second_frames  # nothing is added from call to call
+        assert _login_count(m) == 2
+        await disconnect_session(m, session)
+
+
+async def test_401_waiter_released_as_connect_starts_does_not_log_in(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The waiter runs while connect() is still closing the previous client."""
+    session = make_session(debug=True)
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        logins, tasks = await _expire(m, session, capsys, 2)
+        holder = logins.holders[0]
+        [waiter] = [t for t in tasks if t is not holder]
+        m.get(TESTUSER_LOGIN_URL, payload=LOGIN_OK, repeat=True)
+        holder.cancel()
+        connecting = asyncio.create_task(session.connect())
+        try:
+            with pytest.raises(AuthenticationError) as exc_info:
+                await asyncio.wait_for(waiter, 5)
+        finally:
+            logins.release.set()
+            await connecting
+        assert exc_info.value.message == "Session is not connected. Call connect() first."
+        assert logins.count == 2  # the first re-login and connect(), none by the waiter
+        assert _login_count(m) == 2  # the two connect() calls
+        await disconnect_session(m, session)
+
+
+async def test_401_queued_while_connect_is_in_progress_does_not_log_in(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    session = make_session(debug=True)
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        logins, tasks = await _expire(m, session, capsys, 2)
+        holder = logins.holders[0]
+        [waiter] = [t for t in tasks if t is not holder]
+        m.get(TESTUSER_LOGIN_URL, payload=LOGIN_OK, repeat=True)
+        logins.started.clear()
+        connecting = asyncio.create_task(session.connect())
+        await asyncio.wait_for(logins.started.wait(), 5)  # connect()'s login is held too
+        holder.cancel()
+        try:
+            with pytest.raises(AuthenticationError) as exc_info:
+                await asyncio.wait_for(waiter, 5)
+        finally:
+            logins.release.set()
+            await connecting
+        assert exc_info.value.message == "Session is not connected. Call connect() first."
+        assert logins.count == 2  # the first re-login and connect(), none by the waiter
+        assert _login_count(m) == 2  # the two connect() calls
+        await disconnect_session(m, session)
+
+
+async def test_rejected_connect_after_a_rejected_relogin_leaves_the_session_not_connected() -> None:
+    """connect() sends its own login, and its failure is what later requests report."""
+    session = make_session()
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        await _reject_relogin(m, session)
+        m.get(TESTUSER_LOGIN_URL, payload=LOGIN_FAIL_LOCKED)
+        with pytest.raises(AuthenticationError) as exc_info:
+            await session.connect()
+        assert exc_info.value.error_code == 406
+        for _ in range(2):
+            with pytest.raises(AuthenticationError) as exc_info:
+                await session.get("/api/v1/later")
+            assert exc_info.value.message == "Session is not connected. Call connect() first."
+        assert _login_count(m) == 3
+        await session.disconnect()
+
+
+async def test_rejection_that_arrives_after_a_new_connect_is_not_kept(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A re-login begun before connect() says nothing about the login connect() made."""
+    session = make_session(debug=True)
+    async with aiointercept(mock_external_urls=True) as m:
+        await connect_session(m, session)
+        logins, tasks = await _expire(m, session, capsys, 2)
+        holder = logins.holders[0]
+        [waiter] = [t for t in tasks if t is not holder]
+        session.wrap_calls(lambda _: logins.inner)  # connect()'s login is not held
+        await connect_session(m, session)
+
+        m.get(TESTUSER_LOGIN_URL, payload=LOGIN_FAIL_BAD_PASS)
+        m.get(f"{BASE_URL}/api/v1/item/{tasks.index(waiter)}", payload={"item": "waiter"})
+        logins.release.set()
+        with pytest.raises(AuthenticationError) as exc_info:
+            await holder
+        assert exc_info.value.error_code == 400
+        assert await waiter == {"item": "waiter"}  # retried on the new login
+        assert _login_count(m) == 3
+
+        assert await _get_after_relogin(m, session, "/api/v1/later") == {"path": "/api/v1/later"}
+        assert _login_count(m) == 4
+        await disconnect_session(m, session)
+
+
+# ── wrap_calls() ───────────────────────────────────────────────────────────
+
+
+class _EmptyCalls:
+    """Calls that answer by themselves and are falsy, like an empty recording."""
+
+    def __len__(self) -> int:
+        return 0
+
+    async def login(self) -> None:
+        pass
+
+    async def request(self, method: str, path: str, *, _reauth: bool = True, **kwargs: Any) -> Any:
+        return {"answered": f"{method} {path}"}
+
+
+async def test_wrap_calls_uses_a_falsy_wrapper() -> None:
+    session = make_session()
+    async with aiointercept(mock_external_urls=True) as m:
+        session.wrap_calls(lambda _: _EmptyCalls())
+        await session.connect()
+        assert await session.get("/api/v1/item") == {"answered": "GET /api/v1/item"}
+        await session.disconnect()
+        assert not m.requests
 
 
 # ── URL format ─────────────────────────────────────────────────────────────
@@ -559,7 +1071,8 @@ async def test_console_traffic_debug_output_hides_credentials(capsys: pytest.Cap
             await session.disconnect()
 
     err = capsys.readouterr().err
-    assert f"GET {LINK_ORIGIN}/sharing/***" in err and f"WEBSOCKET {WS_URL}" in err
+    assert f"GET {LINK_ORIGIN}/sharing/***" in err
+    assert f"WEBSOCKET {WS_URL}" in err
     assert "SeCrEt" not in err
 
 

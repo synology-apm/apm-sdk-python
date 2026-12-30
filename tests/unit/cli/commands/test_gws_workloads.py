@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import dataclasses
 import json
-from unittest.mock import AsyncMock
 
 import pytest
 
@@ -14,14 +13,15 @@ from tests.unit.cli.commands._gws_fixtures import (
     DOMAIN_ID,
     NAMESPACE,
     SAMPLE_PLAN,
-    SAMPLE_RETIREMENT_PLAN,
     SAMPLE_TENANT,
     SAMPLE_WL,
     WORKLOAD_ID,
     WORKLOAD_UID,
     make_mock_apm,
 )
-from tests.unit.cli.conftest import invoke_cli
+from tests.unit.cli.commands._saas_fixtures import SAMPLE_RETIREMENT_PLAN
+from tests.unit.cli.conftest import assert_usage_error, invoke_cli
+from tests.unit.client_double import make_mock_client
 
 SAMPLE_WL_RETIRED = dataclasses.replace(
     SAMPLE_WL, is_retired=True, status=WorkloadStatus.RETIRED,
@@ -47,7 +47,6 @@ SAMPLE_SHARED_DRIVE_WL = GWSWorkload(
 
 
 def test_gws_mail_list_table_shows_workloads() -> None:
-    """gws mail list should show workload names in table."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, ["gws", "mail", "list", "-d", DOMAIN_ID], env={"COLUMNS": "300"})
@@ -56,7 +55,6 @@ def test_gws_mail_list_table_shows_workloads() -> None:
     assert "alice@gwsdemo.example.com" in result.output
 
 def test_gws_mail_list_json_output() -> None:
-    """gws mail list --output json should produce JSON array."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, ["gws", "mail", "list", "-d", DOMAIN_ID, "--output", "json"])
@@ -66,7 +64,6 @@ def test_gws_mail_list_json_output() -> None:
     assert data[0]["workload_id"] == WORKLOAD_ID
 
 def test_gws_mail_list_table_shows_domain_header() -> None:
-    """gws mail list (table) should fetch and display the domain header."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, ["gws", "mail", "list", "-d", DOMAIN_ID])
@@ -77,7 +74,6 @@ def test_gws_mail_list_table_shows_domain_header() -> None:
 
 
 def test_gws_mail_list_table_shows_dash_for_empty_domain() -> None:
-    """Domain header shows '-' for the domain when domain is empty."""
     partial_tenant = dataclasses.replace(SAMPLE_TENANT, domain="")
     mock_apm = make_mock_apm(tenant=partial_tenant)
 
@@ -111,7 +107,7 @@ def test_gws_mail_list_csv_output() -> None:
     assert "backup_server" not in headers       # nested field name must not appear
     assert "apm-server-01" in result.output     # value of backup_server.name
 
-@pytest.mark.parametrize("subcommand,expected_type", [
+@pytest.mark.parametrize(("subcommand", "expected_type"), [
     ("mail", GWSWorkloadType.MAIL),
     ("calendar", GWSWorkloadType.CALENDAR),
     ("contact", GWSWorkloadType.CONTACT),
@@ -130,7 +126,6 @@ def test_gws_list_passes_workload_type_to_sdk(
     assert call_kwargs["workload_type"] == expected_type
 
 def test_gws_mail_list_passes_limit_to_sdk() -> None:
-    """gws mail list --limit 50 should call workloads.list(limit=50)."""
     mock_apm = make_mock_apm()
 
     invoke_cli(mock_apm, ["gws", "mail", "list", "-d", DOMAIN_ID, "--limit", "50"])
@@ -139,7 +134,6 @@ def test_gws_mail_list_passes_limit_to_sdk() -> None:
     assert call_kwargs["limit"] == 50
 
 def test_gws_mail_list_verbose_shows_ids() -> None:
-    """gws mail list --verbose should show workload ID and namespace."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(
@@ -162,7 +156,6 @@ def test_gws_mail_list_auto_resolves_first_domain() -> None:
     mock_apm.saas.list.assert_called_once()
 
 def test_gws_mail_list_retired_flag() -> None:
-    """gws mail list --retired should call workloads.list(is_retired=True)."""
     mock_apm = make_mock_apm()
 
     invoke_cli(mock_apm, ["gws", "mail", "list", "-d", DOMAIN_ID, "--retired"])
@@ -205,7 +198,6 @@ def test_gws_mail_list_plan_filter_resolves_by_name() -> None:
     assert call_kwargs["plan"] == [SAMPLE_PLAN]
 
 def test_gws_mail_list_plan_filter_resolves_against_retirement_plans_when_retired() -> None:
-    """gws mail list --retired --plan <name> resolves against Retirement Plans."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, [
@@ -229,7 +221,7 @@ def test_gws_mail_list_no_filter_passes_none(kwarg_name: str) -> None:
     call_kwargs = mock_apm.gws.workloads.list.call_args.kwargs
     assert call_kwargs[kwarg_name] is None
 
-@pytest.mark.parametrize("status_flags,expected_status", [
+@pytest.mark.parametrize(("status_flags", "expected_status"), [
     (["--status", "failed"], [WorkloadStatus.FAILED]),
     (
         ["--status", "failed", "--status", "partial"],
@@ -248,13 +240,12 @@ def test_gws_mail_list_status_filter(
     call_kwargs = mock_apm.gws.workloads.list.call_args.kwargs
     assert call_kwargs["status"] == expected_status
 
-def test_gws_mail_list_invalid_status_exits_1() -> None:
-    """gws mail list --status <invalid> should exit with code 1."""
+def test_gws_mail_list_invalid_status_exits_2() -> None:
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, ["gws", "mail", "list", "-d", DOMAIN_ID, "--status", "nope"])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
 
 def test_gws_mail_list_shows_backup_server_name() -> None:
     """gws mail list table should display the backup server hostname."""
@@ -303,7 +294,6 @@ def test_gws_mail_get_search_mode() -> None:
     )
 
 def test_gws_shared_drive_get_search_mode_by_name() -> None:
-    """gws shared-drive get <drive-name> should call workloads.get_by_name with the drive name."""
     mock_apm = make_mock_apm()
     mock_apm.gws.workloads.get_by_name.return_value = SAMPLE_SHARED_DRIVE_WL
 
@@ -327,7 +317,6 @@ def test_gws_mail_get_shows_backup_server() -> None:
     assert "apm-server-01" in result.output
 
 def test_gws_mail_get_json_output() -> None:
-    """gws mail get --output json should output JSON object."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, [
@@ -339,27 +328,23 @@ def test_gws_mail_get_json_output() -> None:
     data = json.loads(result.stdout)
     assert data["workload_id"] == WORKLOAD_ID
 
-def test_gws_mail_get_no_args_shows_help() -> None:
-    """gws mail get without arguments should show help and exit 0."""
-    result = invoke_cli(AsyncMock(), ["gws", "mail", "get"])
+def test_gws_mail_get_no_args_is_usage_error() -> None:
+    result = invoke_cli(make_mock_client(), ["gws", "mail", "get"])
 
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing NAME or --id.")
 
-def test_gws_mail_get_id_without_namespace_exits_1() -> None:
-    """gws mail get --id without --namespace should exit with code 1."""
-    result = invoke_cli(AsyncMock(), ["gws", "mail", "get", "--id", WORKLOAD_UID])
+def test_gws_mail_get_id_without_namespace_exits_2() -> None:
+    result = invoke_cli(make_mock_client(), ["gws", "mail", "get", "--id", WORKLOAD_UID])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
 
-def test_gws_mail_get_name_and_id_conflict_exits_1() -> None:
-    """gws mail get <name> --id <uid> should exit with code 1."""
-    result = invoke_cli(AsyncMock(), [
+def test_gws_mail_get_name_and_id_conflict_exits_2() -> None:
+    result = invoke_cli(make_mock_client(), [
         "gws", "mail", "get", "alice@gwsdemo.example.com",
         "--id", WORKLOAD_UID, "--namespace", NAMESPACE,
     ])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
 
 def test_gws_mail_backup_direct_mode_triggers_backup() -> None:
     """gws mail backup --id --namespace should call backup_now."""
@@ -374,7 +359,6 @@ def test_gws_mail_backup_direct_mode_triggers_backup() -> None:
     mock_apm.gws.workloads.backup_now.assert_called_once()
 
 def test_gws_mail_backup_quiet_suppresses_output() -> None:
-    """gws mail backup --quiet should produce minimal output."""
     mock_apm = make_mock_apm()
 
     result = invoke_cli(mock_apm, [
@@ -453,12 +437,10 @@ def test_gws_mail_retire_abort_exits_4() -> None:
 
     assert result.exit_code == 4
 
-def test_gws_mail_retire_no_plan_shows_help() -> None:
-    """gws mail retire without --plan should show help and exit 0."""
-    result = invoke_cli(AsyncMock(), ["gws", "mail", "retire", "--id", WORKLOAD_UID, "--namespace", NAMESPACE])
+def test_gws_mail_retire_no_plan_is_usage_error() -> None:
+    result = invoke_cli(make_mock_client(), ["gws", "mail", "retire", "--id", WORKLOAD_UID, "--namespace", NAMESPACE])
 
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing --plan.")
 
 def test_gws_mail_change_plan_search_mode_active_workload() -> None:
     """change-plan on an active workload resolves --plan against Protection Plans by name."""
@@ -536,12 +518,10 @@ def test_gws_mail_change_plan_abort_exits_4() -> None:
     mock_apm.gws.workloads.change_plan.assert_not_called()
 
 
-def test_gws_mail_change_plan_no_plan_shows_help() -> None:
-    """gws mail change-plan without --plan should show help and exit 0."""
-    result = invoke_cli(AsyncMock(), ["gws", "mail", "change-plan", "--id", WORKLOAD_UID, "--namespace", NAMESPACE])
+def test_gws_mail_change_plan_no_plan_is_usage_error() -> None:
+    result = invoke_cli(make_mock_client(), ["gws", "mail", "change-plan", "--id", WORKLOAD_UID, "--namespace", NAMESPACE])
 
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing --plan.")
 
 
 def test_gws_mail_cancel_abort_exits_4() -> None:
@@ -592,7 +572,7 @@ def test_gws_mail_retire_search_mode_already_retired_errors() -> None:
             return SAMPLE_WL_RETIRED
         raise _NotFound("not found", resource_type="GWSWorkload", resource_id=name)
 
-    mock_apm.gws.workloads.get_by_name = AsyncMock(side_effect=_get_by_name)
+    mock_apm.gws.workloads.get_by_name.side_effect = _get_by_name
 
     result = invoke_cli(mock_apm, [
         "gws", "mail", "retire", "alice@gwsdemo.example.com",

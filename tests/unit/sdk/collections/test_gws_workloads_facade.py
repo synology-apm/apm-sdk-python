@@ -1,10 +1,6 @@
 """Unit tests for GWSPlanCollection (list/get/get_by_name).
 
-Split out of test_gws_workloads.py: GWSPlanCollection is a separate collection class
-(defined in collections/protection_plans.py) from GWSWorkloadCollection, so its tests get
-their own facade-split sibling file per the naming convention — see
-test_gws_workloads.py / test_gws_workloads_actions.py for GWSWorkloadCollection itself, and
-test_protection_plans_write.py for create()/update()/delete().
+create()/update()/delete() are tested in test_protection_plans_write.py.
 """
 from __future__ import annotations
 
@@ -47,7 +43,7 @@ async def test_gws_plan_list_parses_fields() -> None:
 
         m.get(PLANS_URL, payload={"plans": [SAMPLE_GWS_PLAN]})
         collection = GWSPlanCollection(session)
-        result, total = await collection.list()
+        result, _total = await collection.list()
         await session.disconnect()
 
     assert len(result) == 1
@@ -68,7 +64,7 @@ async def test_gws_plan_list_name_filter_passes_keyword() -> None:
         filtered_url = f"{PLANS_URL}&keyword=Daily"
         m.get(filtered_url, payload={"plans": [SAMPLE_GWS_PLAN]})
         collection = GWSPlanCollection(session)
-        result, total = await collection.list(keyword="Daily")
+        result, _total = await collection.list(keyword="Daily")
         await session.disconnect()
 
     assert len(result) == 1

@@ -1,13 +1,15 @@
 """Unit tests for apm infra storage commands."""
 from __future__ import annotations
 
+import dataclasses
 import json
 from unittest.mock import AsyncMock
 
 from synology_apm.sdk.enums import RemoteStorageStatus, RemoteStorageType
 from synology_apm.sdk.exceptions import ResourceNotFoundError
 from synology_apm.sdk.models.remote_storage import RemoteStorage
-from tests.unit.cli.conftest import invoke_cli
+from tests.unit.cli.conftest import assert_usage_error, invoke_cli
+from tests.unit.client_double import make_mock_client
 
 SAMPLE_REMOTE_STORAGE = RemoteStorage(
     storage_id="f0d5d047-7dda-59fe-8d1b-47441c80bd1e",
@@ -137,15 +139,14 @@ def test_storage_get_by_id(mock_apm: AsyncMock) -> None:
     assert "f0d5d047-7dda-59fe-8d1b-47441c80bd1e" in result.output
 
 
-def test_storage_get_no_args_shows_help() -> None:
-    result = invoke_cli(AsyncMock(), ["infra", "storage", "get"])
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+def test_storage_get_no_args_is_usage_error() -> None:
+    result = invoke_cli(make_mock_client(), ["infra", "storage", "get"])
+    assert_usage_error(result, "Missing NAME or --id.")
 
 
 def test_storage_get_name_and_id_conflict(mock_apm: AsyncMock) -> None:
     result = invoke_cli(mock_apm, ["infra", "storage", "get", "somename", "--id", "some-id"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "cannot be used with" in result.output
 
 
@@ -199,3 +200,10 @@ def test_storage_get_not_found(mock_apm: AsyncMock) -> None:
     )
     result = invoke_cli(mock_apm, ["infra", "storage", "get", "no-such-storage"])
     assert result.exit_code == 1
+
+
+def test_storage_get_empty_endpoint_shows_dash(mock_apm: AsyncMock) -> None:
+    mock_apm.remote_storages.get_by_name.return_value = dataclasses.replace(SAMPLE_REMOTE_STORAGE, endpoint="")
+    result = invoke_cli(mock_apm, ["infra", "storage", "get", "DSM-Storage"])
+    assert result.exit_code == 0, result.output
+    assert "Endpoint:                 -" in result.output.splitlines()

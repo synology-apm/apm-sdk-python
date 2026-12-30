@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from synology_apm.sdk.collections._shared import _is_terminating
+from synology_apm.sdk.collections._auto_backup_rules import _is_terminating
 from synology_apm.sdk.collections.m365_auto_backup_rule import (
     M365AutoBackupRuleCollection,
     _parse_collab_setting,
@@ -86,7 +86,6 @@ EMPTY_LIST_RESPONSE = {
 
 @pytest.mark.asyncio
 async def test_list_parses_rules_and_collab_settings() -> None:
-    """list() returns M365AutoBackupRuleListResult with parsed rules and collab settings."""
     session = make_session()
     col = M365AutoBackupRuleCollection(session)
 
@@ -378,7 +377,6 @@ async def test_update_collab_settings_sends_all_four_types() -> None:
 
 @pytest.mark.asyncio
 async def test_update_collab_settings_disabled_setting_sends_empty_strings() -> None:
-    """update_collab_settings() sends empty planId/namespace for disabled settings."""
     session = make_session()
     col = M365AutoBackupRuleCollection(session)
 

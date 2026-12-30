@@ -1,0 +1,175 @@
+=== answered yes
+$ synology-apm-cli infra server change-plan apm-server-01 --plan 'Unused Tiering'
+input: "y\n"
+exit code: 0
+--- stdout
+
+Confirm change plan? [y/N]: y
+✓ Tiering plan updated: apm-server-01
+--- stderr
+Changing tiering plan:
+  Server:   apm-server-01 (ID: 123e4567-e89b-12d3-a456-426614174001)
+
+⚠ Current plan: 30-Day Tiering -> Unused Tiering
+
+=== answered no
+$ synology-apm-cli infra server change-plan apm-server-01 --plan 'Unused Tiering'
+input: "n\n"
+exit code: 4
+--- stdout
+
+Confirm change plan? [y/N]: n
+--- stderr
+Changing tiering plan:
+  Server:   apm-server-01 (ID: 123e4567-e89b-12d3-a456-426614174001)
+
+⚠ Current plan: 30-Day Tiering -> Unused Tiering
+
+Cancelled.
+
+=== no input
+$ synology-apm-cli --no-input infra server change-plan apm-server-01 --plan 'Unused Tiering'
+exit code: 1
+--- stderr
+Changing tiering plan:
+  Server:   apm-server-01 (ID: 123e4567-e89b-12d3-a456-426614174001)
+
+⚠ Current plan: 30-Day Tiering -> Unused Tiering
+✗ Confirmation is required: pass --yes when using --no-input.
+
+=== yes
+$ synology-apm-cli infra server change-plan apm-server-01 --plan 'Unused Tiering' --yes
+exit code: 0
+--- stdout
+✓ Tiering plan updated: apm-server-01
+--- stderr
+Changing tiering plan:
+  Server:   apm-server-01 (ID: 123e4567-e89b-12d3-a456-426614174001)
+
+⚠ Current plan: 30-Day Tiering -> Unused Tiering
+
+=== quiet, answered yes
+$ synology-apm-cli infra server change-plan apm-server-01 --plan 'Unused Tiering' --quiet
+input: "y\n"
+exit code: 0
+--- stdout
+
+Confirm change plan? [y/N]: y
+--- stderr
+Changing tiering plan:
+  Server:   apm-server-01 (ID: 123e4567-e89b-12d3-a456-426614174001)
+
+⚠ Current plan: 30-Day Tiering -> Unused Tiering
+
+=== yes quiet
+$ synology-apm-cli infra server change-plan apm-server-01 --plan 'Unused Tiering' --yes --quiet
+exit code: 0
+--- stderr
+Changing tiering plan:
+  Server:   apm-server-01 (ID: 123e4567-e89b-12d3-a456-426614174001)
+
+⚠ Current plan: 30-Day Tiering -> Unused Tiering
+
+=== direct
+$ synology-apm-cli infra server change-plan --id 'nearly full without version or role' --plan 123e4567-e89b-12d3-a456-426614174020
+input: "y\n"
+exit code: 0
+--- stdout
+
+Confirm change plan? [y/N]: y
+✓ Tiering plan updated: apm-server-03
+--- stderr
+Changing tiering plan:
+  Server:   apm-server-03 (ID: 123e4567-e89b-12d3-a456-426614174006)
+
+⚠ Current plan: Unused Tiering -> 30-Day Tiering
+
+=== no arguments
+$ synology-apm-cli infra server change-plan
+exit code: 2
+--- stderr
+Usage: synology-apm-cli infra server change-plan [OPTIONS] [name]
+Try 'synology-apm-cli infra server change-plan -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --id.                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli infra server change-plan vm-web-01 --id vm
+exit code: 2
+--- stderr
+✗ <name> cannot be used with --id
+
+=== server without plan
+$ synology-apm-cli infra server change-plan --id 'updating secondary nas without storage data' --plan 'Unused Tiering'
+input: "y\n"
+exit code: 0
+--- stdout
+
+Confirm change plan? [y/N]: y
+✓ Tiering plan updated: nas-server-01
+--- stderr
+Changing tiering plan:
+  Server:   nas-server-01 (ID: 123e4567-e89b-12d3-a456-426614174004)
+
+⚠ Current plan: None -> Unused Tiering
+
+=== remove, answered yes
+$ synology-apm-cli infra server change-plan apm-server-01 --remove
+input: "y\n"
+exit code: 0
+--- stdout
+
+Confirm change plan? [y/N]: y
+✓ Tiering plan updated: apm-server-01
+--- stderr
+Changing tiering plan:
+  Server:   apm-server-01 (ID: 123e4567-e89b-12d3-a456-426614174001)
+
+⚠ Current plan: 30-Day Tiering -> None
+
+⚠ Removing the tiering plan from a server will stop any new data from being tiered, but ongoing operations will continue. To ensure full protection, the lock duration for immutable workloads on backup servers will also be adjusted accordingly.
+
+=== remove, answered no
+$ synology-apm-cli infra server change-plan apm-server-01 --remove
+input: "n\n"
+exit code: 4
+--- stdout
+
+Confirm change plan? [y/N]: n
+--- stderr
+Changing tiering plan:
+  Server:   apm-server-01 (ID: 123e4567-e89b-12d3-a456-426614174001)
+
+⚠ Current plan: 30-Day Tiering -> None
+
+⚠ Removing the tiering plan from a server will stop any new data from being tiered, but ongoing operations will continue. To ensure full protection, the lock duration for immutable workloads on backup servers will also be adjusted accordingly.
+
+Cancelled.
+
+=== remove yes quiet
+$ synology-apm-cli infra server change-plan apm-server-01 --remove --yes --quiet
+exit code: 0
+--- stderr
+Changing tiering plan:
+  Server:   apm-server-01 (ID: 123e4567-e89b-12d3-a456-426614174001)
+
+⚠ Current plan: 30-Day Tiering -> None
+
+⚠ Removing the tiering plan from a server will stop any new data from being tiered, but ongoing operations will continue. To ensure full protection, the lock duration for immutable workloads on backup servers will also be adjusted accordingly.
+
+=== plan and remove
+$ synology-apm-cli infra server change-plan apm-server-01 --plan 'Unused Tiering' --remove
+exit code: 2
+--- stderr
+✗ --plan and --remove are mutually exclusive
+
+=== no plan or remove
+$ synology-apm-cli infra server change-plan apm-server-01
+exit code: 2
+--- stderr
+Usage: synology-apm-cli infra server change-plan [OPTIONS] [name]
+Try 'synology-apm-cli infra server change-plan -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Specify --plan or --remove.                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

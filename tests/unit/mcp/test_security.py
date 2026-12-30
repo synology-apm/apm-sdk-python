@@ -1,8 +1,11 @@
-"""Tests for _security.py: mode_allows, audit_log, run_audited_tool, destructive_tool."""
+"""Tests for _security.py: mode_allows, audit_log, audit_params, run_audited_tool, destructive_tool."""
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+import threading
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -10,9 +13,11 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from fastmcp.exceptions import ToolError
 
+from tests.unit.mcp.conftest import audit_entries
+
 
 class TestModeAllows:
-    @pytest.mark.parametrize("required,current,expected", [
+    @pytest.mark.parametrize(("required", "current", "expected"), [
         ("readonly",  "readonly",  True),
         ("readonly",  "operator",  True),
         ("readonly",  "admin",     True),
@@ -27,6 +32,13 @@ class TestModeAllows:
         from synology_apm.mcp._security import mode_allows
         assert mode_allows(required, current) is expected
 
+    @pytest.mark.parametrize(("required", "current"), [("operator", "superuser"), ("superuser", "admin")])
+    def test_unknown_mode_is_rejected(self, required: str, current: str) -> None:
+        from synology_apm.mcp._security import mode_allows
+
+        with pytest.raises(ValueError, match=r"'superuser' is not an operation mode.*readonly, operator, admin"):
+            mode_allows(required, current)
+
 
 class TestAuditLog:
     def test_writes_when_enabled(self, tmp_path: Path) -> None:
@@ -34,12 +46,12 @@ class TestAuditLog:
 
         log_file = tmp_path / "audit.jsonl"
         with patch.dict(os.environ, {"APM_MCP_AUDIT_LOG": str(log_file)}):
-            audit_log("backup_machine_workload", {"workload_name": "vm-web-01"}, "ok")
+            audit_log("backup_workload", {"workload_name": "vm-web-01"}, "ok")
 
         lines = log_file.read_text().strip().splitlines()
         assert len(lines) == 1
         entry = json.loads(lines[0])
-        assert entry["tool"] == "backup_machine_workload"
+        assert entry["tool"] == "backup_workload"
         assert entry["params"] == {"workload_name": "vm-web-01"}
         assert entry["outcome"] == "ok"
         assert "ts" in entry
@@ -96,6 +108,68 @@ class TestAuditLog:
         assert entry["params"]["since"] == str(ts)
 
 
+class TestAuditParams:
+    def test_records_given_identifying_scalars_only(self) -> None:
+        from synology_apm.mcp._security import audit_params
+
+        assert audit_params(
+            plan_id="plan-1", rule_uid="rule-1", namespace="ns-1", name="Daily Backup", confirm=False,
+            include_archived_accounts=False, version_id=None, tenant_id="", description="nightly", days=3,
+        ) == {
+            "plan_id": "plan-1", "rule_uid": "rule-1", "namespace": "ns-1", "name": "Daily Backup",
+            "confirm": False, "include_archived_accounts": False,
+        }
+
+    def test_keeps_the_identifying_leaves_of_an_object_where_they_are(self) -> None:
+        from synology_apm.mcp._security import audit_params
+
+        plan = {
+            "policy": {"retention": {"days": 30}},
+            "backup_copy_policy": {"destination": {"identifier": "storage-1", "is_remote_storage": True}},
+            "category": None,
+            "teams": {"plan_id": "", "namespace": None},
+            "sharepoint": {"plan_id": None},
+            "tasks": [{"workload_type": "vm", "scope": None}, {"scope": "system_volume"}],
+        }
+
+        assert audit_params(plan=plan) == {"plan": {
+            "backup_copy_policy": {"destination": {"identifier": "storage-1"}},
+            "teams": {"plan_id": ""},
+            "tasks": [{"workload_type": "vm"}, {}],
+        }}
+
+    def test_an_object_that_identifies_nothing_is_recorded_empty(self) -> None:
+        from synology_apm.mcp._security import audit_params
+
+        assert audit_params(plan={"policy": {"retention": {"days": 30}}}, storage=None) == {"plan": {}}
+
+    def test_a_model_is_recorded_as_the_caller_sent_it(self) -> None:
+        from pydantic import BaseModel
+
+        from synology_apm.mcp._security import audit_params
+
+        class Destination(BaseModel):
+            identifier: str
+            endpoint: str = "default"
+
+        class Plan(BaseModel):
+            name: str = "default"
+            destination: Destination
+
+        plan = Plan.model_validate({"destination": {"identifier": "storage-1"}})
+
+        assert audit_params(plan=plan) == {"plan": {"destination": {"identifier": "storage-1"}}}
+
+    def test_leaves_out_everything_named_as_a_secret(self) -> None:
+        from synology_apm.mcp._security import audit_params
+
+        secrets = {"access_key_id": "S3CR3T", "secret_name": {"name": "S3CR3T"}, "login_password": "S3CR3T"}
+
+        assert audit_params(**{"access_key_id": "S3CR3T"}, storage={**secrets, "vault_name": "MyVault"}) == {
+            "storage": {"vault_name": "MyVault"},
+        }
+
+
 class TestRunAuditedTool:
     @pytest.mark.asyncio
     async def test_success_logs_ok(self, tmp_path: Path) -> None:
@@ -131,27 +205,94 @@ class TestRunAuditedTool:
         assert "ResourceNotFoundError" in entry["outcome"]
 
     @pytest.mark.asyncio
-    async def test_audit_log_runs_in_thread(self) -> None:
+    async def test_audit_log_runs_in_thread(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """audit_log() does blocking file I/O; run_audited_tool must not call it
         directly on the event loop, so a slow/network-mounted log path can't stall
         other concurrent tool calls."""
-        from synology_apm.mcp import _security
         from synology_apm.mcp._security import run_audited_tool
 
-        with patch.object(_security, "asyncio") as mock_asyncio:
-            mock_asyncio.to_thread = AsyncMock()
-            await run_audited_tool(
-                AsyncMock(return_value={"ok": True})(),
-                action="test_action",
-                params={"x": 1},
-            )
-
-        mock_asyncio.to_thread.assert_awaited_once_with(
-            _security.audit_log, "test_action", {"x": 1}, "ok"
+        threads: list[int] = []
+        monkeypatch.setattr(
+            "synology_apm.mcp._security.audit_log", lambda *_: threads.append(threading.get_ident())
         )
+
+        await run_audited_tool(AsyncMock(return_value={"ok": True})(), action="test_action", params={})
+
+        assert len(threads) == 1
+        assert threads[0] != threading.get_ident()
+
+    @pytest.mark.asyncio
+    async def test_cancelled_call_is_recorded_and_stays_cancelled(self, audit_log: Path) -> None:
+        from synology_apm.mcp._security import run_audited_tool
+
+        await _cancel_once_started(lambda hang: run_audited_tool(hang, action="test_action", params={"x": 1}))
+
+        [entry] = audit_entries(audit_log)
+        assert (entry["tool"], entry["params"], entry["outcome"]) == ("test_action", {"x": 1}, "error: CancelledError")
+
+    @pytest.mark.asyncio
+    async def test_call_cancelled_while_its_success_is_recorded_leaves_that_one_record(
+        self, audit_log: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from synology_apm.mcp import _security
+
+        loop = asyncio.get_running_loop()
+        writing, written = asyncio.Event(), threading.Event()
+        write = _security.audit_log
+
+        def slow_write(action: str, params: dict[str, Any], outcome: str) -> None:
+            loop.call_soon_threadsafe(writing.set)
+            written.wait(5)
+            write(action, params, outcome)
+
+        monkeypatch.setattr(_security, "audit_log", slow_write)
+        task = asyncio.create_task(
+            _security.run_audited_tool(AsyncMock(return_value={"ok": True})(), action="test_action", params={})
+        )
+        await writing.wait()
+        task.cancel()
+        written.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await loop.shutdown_default_executor()
+
+        assert [entry["outcome"] for entry in audit_entries(audit_log)] == ["ok"]
+
+
+async def _cancel_once_started(call: Callable[[Awaitable[Any]], Awaitable[Any]]) -> None:
+    """Cancel call(hang) while it awaits hang, which never ends; return once every record is written."""
+    started = asyncio.Event()
+
+    async def hang() -> None:
+        started.set()
+        await asyncio.Event().wait()
+
+    task = asyncio.ensure_future(call(hang()))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await asyncio.get_running_loop().shutdown_default_executor()
 
 
 class TestDestructiveTool:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("confirm", "outcomes"), [
+        (True, ["error: CancelledError"]), (False, []),
+    ], ids=["confirmed", "preview"])
+    async def test_only_a_confirmed_call_cancelled_while_it_resolves_is_recorded(
+        self, audit_log: Path, confirm: bool, outcomes: list[str]
+    ) -> None:
+        from synology_apm.mcp._security import destructive_tool
+
+        await _cancel_once_started(lambda hang: destructive_tool(
+            confirm=confirm, action="delete_something", warning="...", resolve_coro=hang,
+            preview_target_fn=lambda t: {}, execute_fn=AsyncMock(), params={},
+        ))
+
+        entries = audit_entries(audit_log) if audit_log.exists() else []
+        assert [entry["outcome"] for entry in entries] == outcomes
+
     @pytest.mark.asyncio
     async def test_returns_preview_when_not_confirmed(self) -> None:
         from synology_apm.mcp._security import destructive_tool

@@ -1,0 +1,70 @@
+=== default
+$ synology-apm-cli m365 exchange backup alice@contoso.com
+exit code: 0
+--- stdout
+✓ Backup triggered.
+  Workload: Alice
+
+  Use `synology-apm-cli activity backup list` to check progress.
+--- stderr
+(Using tenant: tenant-001)
+
+=== quiet
+$ synology-apm-cli m365 exchange backup alice@contoso.com --quiet
+exit code: 0
+--- stderr
+(Using tenant: tenant-001)
+
+=== direct
+$ synology-apm-cli m365 exchange backup --id 'never backed up' --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 0
+--- stdout
+✓ Backup triggered.
+  Workload: Alice
+
+  Use `synology-apm-cli activity backup list` to check progress.
+--- stderr
+(Using tenant: tenant-001)
+
+=== given tenant
+$ synology-apm-cli m365 exchange backup alice@contoso.com --tenant-id example
+exit code: 0
+--- stdout
+✓ Backup triggered.
+  Workload: Alice
+
+  Use `synology-apm-cli activity backup list` to check progress.
+
+=== no tenant
+$ synology-apm-cli m365 exchange backup alice@contoso.com
+exit code: 1
+--- stderr
+✗ No M365 tenant found. Add a tenant in the APM UI or specify --tenant-id.
+
+=== no arguments
+$ synology-apm-cli m365 exchange backup
+exit code: 2
+--- stderr
+Usage: synology-apm-cli m365 exchange backup [OPTIONS] [name]
+Try 'synology-apm-cli m365 exchange backup -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --id.                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli m365 exchange backup vm-web-01 --id vm --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ <name> cannot be used with --id / --namespace
+
+=== id without namespace
+$ synology-apm-cli m365 exchange backup --id vm
+exit code: 2
+--- stderr
+✗ --id requires --namespace
+
+=== namespace without id
+$ synology-apm-cli m365 exchange backup --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ --namespace requires --id

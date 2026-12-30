@@ -4,7 +4,6 @@ Consumed by m365.py: import _TENANT_ID_OPTION, _make_export_app.
 """
 from __future__ import annotations
 
-import asyncio
 import re
 from datetime import date
 from pathlib import Path
@@ -12,32 +11,43 @@ from typing import NamedTuple, cast
 
 import typer
 
+from synology_apm.cli import _prompt
 from synology_apm.cli._async import run_async
+from synology_apm.cli._columns import M365_EXPORT_COLUMNS, m365_export_activity_to_csv_row
+from synology_apm.cli._console import esc, make_console, printable
+from synology_apm.cli._context import AppContext, app_context
 from synology_apm.cli._display import fmt_datetime, fmt_export_status, print_list_footer
-from synology_apm.cli._helpers import api_spinner, apm_session, confirm_overwrite, poll_until
+from synology_apm.cli._helpers import abort_on_interrupt, apm_session, confirm_overwrite, poll_until
 from synology_apm.cli._options import (
     LIMIT_OPTION,
     LIST_OUTPUT_OPTION,
+    NAMESPACE_OPTION,
     OFFSET_OPTION,
+    OWNER_WORKLOAD_ID_OPTION,
     PAGE_ALL_OPTION,
+    QUIET_OPTION,
+    RETIRED_OPTION,
+    YES_OPTION,
 )
-from synology_apm.cli._serializers import (
-    m365_export_activity_to_csv_row,
-    m365_export_activity_to_dict,
-)
+from synology_apm.cli._paging import find_item
+from synology_apm.cli._render import build_table
+from synology_apm.cli._serializers import m365_export_activity_to_dict
+from synology_apm.cli._spinner import api_spinner
 from synology_apm.cli._validate import (
     WorkloadRef,
     print_resolved_saas_tenant,
     print_resolved_version,
-    require_or_help,
+    require_input,
     validate_resolve_args,
 )
-from synology_apm.cli.errors import EXIT_CANCEL, EXIT_ERROR, err_console, fail
-from synology_apm.cli.output import ListOutputFormat, cell, console, dispatch_paginated_list, new_table
+from synology_apm.cli.errors import EXIT_CANCEL, EXIT_ERROR, abortable, err_console, fail
+from synology_apm.cli.output import ListOutputFormat, console, dispatch_paginated_list
 from synology_apm.sdk import (
     APMClient,
+    APMError,
     ExchangeExportCollection,
     GroupExportCollection,
+    M365ExportActivity,
     M365ExportStartResult,
     M365ExportStatus,
     M365GroupInfo,
@@ -58,8 +68,6 @@ _TENANT_ID_OPTION = typer.Option(
     None, "--tenant-id", "-t",
     help="Tenant ID (from synology-apm-cli saas list; omit to auto-use the first M365 tenant)",
 )
-
-_RETIRED_OPTION = typer.Option(False, "--retired", help="Search in retired workloads (search mode)")
 
 
 def _auto_download_filename(wl_name: str, archive_mailbox: bool, *, suffix: str = "") -> str:
@@ -95,44 +103,68 @@ _EXPORT_TERMINAL: frozenset[M365ExportStatus] = frozenset({
 })
 
 
+async def _find_export_to_cancel(
+    col: ExchangeExportCollection | GroupExportCollection, start_result: M365ExportStartResult,
+) -> M365ExportActivity | None:
+    """Look up the activity of an export that no poll has found; report why it cannot be canceled if there is none.
+
+    Raises typer.Abort on Ctrl+C.
+    """
+    try:
+        activity = await abort_on_interrupt(col.get_activity_by_result(start_result))
+    except APMError as exc:
+        reason = esc(exc.message)
+    else:
+        if activity is not None:
+            return activity
+        reason = esc("it is not listed yet.")
+    err_console.print(f"[red]✗[/red] The export could not be canceled: {reason}", soft_wrap=True)
+    return None
+
+
 async def _wait_until_downloadable(
+    options: AppContext,
     col: ExchangeExportCollection | GroupExportCollection,
     start_result: M365ExportStartResult,
     identifier: str,
     cmd_prefix: str,
-) -> None:
-    """Poll until the export becomes downloadable; handle Ctrl+C and failed end states."""
+) -> M365ExportActivity:
+    """Poll until the export is downloadable and return its activity; handle Ctrl+C and failed end states."""
     result = await poll_until(
         lambda: col.get_activity_by_result(start_result), lambda a: a.status in _EXPORT_TERMINAL, interval=5,
     )
     last_activity = result.last
 
-    if result.outcome == "interrupted":  # pragma: no cover
+    if result.outcome == "interrupted":
         console.print()
-        loop = asyncio.get_running_loop()
-        raw = await loop.run_in_executor(
-            None, input, "Cancel export task on APM? [y/N] "
-        )
-        if raw.strip().lower() in ("y", "yes"):
-            if last_activity is not None:
-                await col.cancel(last_activity)
-            console.print("[green]✓[/green] Export task canceled.")
-        else:
-            act_id_str = (
-                f"\n  Activity ID: {last_activity.activity_id}" if last_activity else ""
-            )
-            console.print(
-                f"  Export task still running on APM.{act_id_str}\n"
-                f"  Run [bold]{cmd_prefix} list {identifier}[/bold] to check status."
-            )
+        with abortable():
+            cancel = _prompt.confirm_or_no(options, "Cancel export task on APM? [y/N] ")
+        status_hint = f"  Run [bold]{esc(cmd_prefix)} list {esc(identifier)}[/bold] to check status."
+        if cancel:
+            try:
+                if last_activity is None:
+                    last_activity = await _find_export_to_cancel(col, start_result)
+                if last_activity is not None:
+                    if last_activity.status in _EXPORT_TERMINAL:
+                        console.print(f"  Export task has already finished on APM.\n{status_hint}")
+                    else:
+                        await abort_on_interrupt(col.cancel(last_activity))
+                        console.print("[green]✓[/green] Export task canceled.")
+                    raise typer.Exit(EXIT_CANCEL)
+            except typer.Abort:
+                console.print()
+        activity_line = f"  Activity ID: {esc(last_activity.activity_id)}\n" if last_activity else ""
+        console.print(f"  Export task still running on APM.\n{activity_line}{status_hint}")
         raise typer.Exit(EXIT_CANCEL)
 
     assert last_activity is not None
     if last_activity.status not in _EXPORT_DOWNLOADABLE:
         fail(f"Export ended with status: {fmt_export_status(last_activity.status)}")
+    return last_activity
 
 
 async def _start_export_and_resolve_url(
+    options: AppContext,
     apm: APMClient,
     col: ExchangeExportCollection | GroupExportCollection,
     wl: M365Workload,
@@ -167,7 +199,7 @@ async def _start_export_and_resolve_url(
     )
     effective_export_name = export_name or Path(dest_path).name
 
-    confirm_overwrite(dest_path, yes)
+    confirm_overwrite(options, dest_path, yes)
 
     with api_spinner("Starting export..."):
         if is_group:
@@ -187,16 +219,16 @@ async def _start_export_and_resolve_url(
         if no_wait:
             activity = await col.get_activity_by_result(start_result)
             if activity is not None:
-                activity_hint = f"  Activity ID: {activity.activity_id}"
+                activity_hint = f"  Activity ID: {esc(activity.activity_id)}"
             else:
                 activity_hint = (
-                    f"  Run [bold]{cmd_prefix} list {identifier}[/bold]"
+                    f"  Run [bold]{esc(cmd_prefix)} list {esc(identifier)}[/bold]"
                     f" to get the Activity ID"
                 )
             if not quiet:
                 console.print(
-                    f"[green]✓[/green] Export started for [bold]{wl.name}[/bold]"
-                    f" ({effective_mailbox_label})\n"
+                    f"[green]✓[/green] Export started for [bold]{esc(wl.name)}[/bold]"
+                    f" ({esc(effective_mailbox_label)})\n"
                     f"{activity_hint}\n"
                     f"  Re-run with [bold]--id <activity-id>[/bold] to download."
                 )
@@ -204,16 +236,27 @@ async def _start_export_and_resolve_url(
 
         if not quiet:
             console.print(
-                f"Export started for [bold]{wl.name}[/bold] ({effective_mailbox_label})\n"
+                f"Export started for [bold]{esc(wl.name)}[/bold] ({esc(effective_mailbox_label)})\n"
                 f"Waiting for APM to finish exporting...  [dim](Ctrl+C to interrupt)[/dim]"
             )
-        await _wait_until_downloadable(col, start_result, identifier, cmd_prefix)
+        ready_activity = await _wait_until_downloadable(options, col, start_result, identifier, cmd_prefix)
+        url = await col.get_download_url_by_activity(ready_activity)
+        return ExportDownloadTarget(url, dest_path)
 
     url = await col.get_download_url_by_ready_result(start_result)
     return ExportDownloadTarget(url, dest_path)
 
 
+async def _find_export(
+    col: ExchangeExportCollection | GroupExportCollection, wl: M365Workload, activity_id: str,
+) -> M365ExportActivity | None:
+    return await find_item(
+        lambda offset, limit: col.list(wl, limit=limit, offset=offset), lambda a: a.activity_id == activity_id,
+    )
+
+
 async def _resolve_existing_export_url(
+    options: AppContext,
     col: ExchangeExportCollection | GroupExportCollection,
     wl: M365Workload,
     *,
@@ -225,12 +268,11 @@ async def _resolve_existing_export_url(
     dest_path = filename if filename is not None else _auto_download_filename_by_id(
         wl.name, activity_id
     )
-    confirm_overwrite(dest_path, yes)
+    confirm_overwrite(options, dest_path, yes)
 
-    activities, _ = await col.list(wl, limit=500)
-    activity = next((a for a in activities if a.activity_id == activity_id), None)
+    activity = await _find_export(col, wl, activity_id)
     if activity is None:
-        err_console.print(f"[red]✗[/red] Activity '{activity_id}' not found.")
+        err_console.print(f"[red]✗[/red] Activity '{esc(activity_id)}' not found.")
         raise typer.Exit(EXIT_ERROR)
     url = await col.get_download_url_by_activity(activity)
     return ExportDownloadTarget(url, dest_path)
@@ -245,19 +287,25 @@ async def _download_with_progress(apm: APMClient, url: str, dest_path: str, *, q
         await apm.download_file(url, dest_path)
         return
 
-    from rich.console import Console as _Console
-    from rich.progress import BarColumn, DownloadColumn, Progress, TimeRemainingColumn, TransferSpeedColumn
+    from rich.progress import (
+        BarColumn,
+        DownloadColumn,
+        Progress,
+        TextColumn,
+        TimeRemainingColumn,
+        TransferSpeedColumn,
+    )
 
     with Progress(
-        "[progress.description]{task.description}",
+        TextColumn("{task.description}", style="progress.description", markup=False),
         BarColumn(),
         DownloadColumn(),
         TransferSpeedColumn(),
         TimeRemainingColumn(),
-        console=_Console(stderr=True),
+        console=make_console(stderr=True),
         transient=True,
     ) as progress:
-        task_id = progress.add_task(f"Downloading {dest_path}...", total=None)
+        task_id = progress.add_task(f"Downloading {printable(dest_path)}...", total=None)
 
         def on_progress(downloaded: int, total: int | None) -> None:
             progress.update(task_id, completed=downloaded, total=total)
@@ -296,10 +344,10 @@ def _make_export_app(type_name: str, search_arg_help: str) -> typer.Typer:
     async def _export_list(
         ctx: typer.Context,
         name: str | None = typer.Argument(None, help=search_arg_help),
-        workload_id: str | None = typer.Option(None, "--workload-id", help="Workload ID (direct mode)"),
-        namespace: str | None = typer.Option(None, "--namespace", "-n", help="Backup server namespace (direct mode)"),
+        workload_id: str | None = OWNER_WORKLOAD_ID_OPTION,
+        namespace: str | None = NAMESPACE_OPTION,
         tenant_id: str | None = _TENANT_ID_OPTION,
-        retired: bool = _RETIRED_OPTION,
+        retired: bool = RETIRED_OPTION,
         limit: int = LIMIT_OPTION,
         offset: int = OFFSET_OPTION,
         page_all: bool = PAGE_ALL_OPTION,
@@ -325,23 +373,7 @@ def _make_export_app(type_name: str, search_arg_help: str) -> typer.Typer:
             console.print("[dim]No export tasks found.[/dim]")
             return
 
-        t = new_table()
-        t.add_column("Item", min_width=24)
-        t.add_column("Version", min_width=19)
-        t.add_column("Status", min_width=20)
-        t.add_column("Started", min_width=19)
-        t.add_column("Finished", min_width=19)
-        t.add_column("Activity ID", min_width=36)
-        for a in activities:
-            t.add_row(
-                cell(a.source_name),
-                cell(fmt_datetime(a.version_timestamp)),
-                cell(fmt_export_status(a.status), styled=True),
-                cell(fmt_datetime(a.started_at)),
-                cell(fmt_datetime(a.finished_at)),
-                cell(a.activity_id),
-            )
-        console.print(t)
+        console.print(build_table(M365_EXPORT_COLUMNS, activities))
         print_list_footer(console, len(activities), total, offset)
 
     # ── export cancel ─────────────────────────────────────────────────────
@@ -362,39 +394,37 @@ def _make_export_app(type_name: str, search_arg_help: str) -> typer.Typer:
         ctx: typer.Context,
         name: str | None = typer.Argument(None, help=search_arg_help),
         activity_id: str | None = typer.Option(None, "--id", help="Activity ID (from export list)"),
-        workload_id: str | None = typer.Option(None, "--workload-id", help="Workload ID (direct mode)"),
-        namespace: str | None = typer.Option(None, "--namespace", "-n", help="Backup server namespace (direct mode)"),
+        workload_id: str | None = OWNER_WORKLOAD_ID_OPTION,
+        namespace: str | None = NAMESPACE_OPTION,
         tenant_id: str | None = _TENANT_ID_OPTION,
-        retired: bool = _RETIRED_OPTION,
-        yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation prompt"),
-        quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress output; suitable for scripting"),
+        retired: bool = RETIRED_OPTION,
+        yes: bool = YES_OPTION,
+        quiet: bool = QUIET_OPTION,
     ) -> None:
         ref = validate_resolve_args(ctx, name, workload_id, namespace, id_flag="--workload-id")
-        activity_id = require_or_help(ctx, activity_id)
+        activity_id = require_input(ctx, activity_id, "--id")
         async with apm_session(ctx, abortable=True) as apm:
             wl = await _get_workload(apm, ref, tenant_id, is_retired=retired)
             col = apm.m365.group_export if is_group else apm.m365.exchange_export
-            activities, _ = await col.list(wl, limit=500)
-            activity = next((a for a in activities if a.activity_id == activity_id), None)
+            activity = await _find_export(col, wl, activity_id)
             if activity is None:
-                err_console.print(f"[red]✗[/red] Activity '{activity_id}' not found.")
+                err_console.print(f"[red]✗[/red] Activity '{esc(activity_id)}' not found.")
                 raise typer.Exit(EXIT_ERROR)
 
             # Mirrors _cancel_activity()'s confirm-unless-yes prompt in _actions.py — kept
-            # separate rather than shared because this list() call is workload-scoped
-            # (col.list(wl, ...)) and the confirm detail fields differ (Source, not
+            # separate rather than shared because the confirm detail fields differ (Source, not
             # Workload/Progress); keep both in sync if the confirm UX changes.
             if not yes:
                 err_console.print("[yellow]⚠[/yellow] Confirm cancel export task?")
-                err_console.print(f"  Activity: {activity_id}")
-                err_console.print(f"  Source:   {activity.source_name}")
+                err_console.print(f"  Activity: {esc(activity_id)}")
+                err_console.print(f"  Source:   {esc(activity.source_name)}")
                 err_console.print(f"  Started:  {fmt_datetime(activity.started_at)}")
-                typer.confirm("\n  Confirm?", abort=True)
+                _prompt.confirm_action(app_context(ctx), "\n  Confirm?")
 
             await col.cancel(activity)
 
         if not quiet:
-            console.print(f"[green]✓[/green] Export task {activity_id} canceled.")
+            console.print(f"[green]✓[/green] Export task {esc(activity_id)} canceled.")
 
     # ── export download ───────────────────────────────────────────────────
 
@@ -437,12 +467,12 @@ def _make_export_app(type_name: str, search_arg_help: str) -> typer.Typer:
             False, "--no-wait",
             help="Auto-start only: exit immediately if export is not ready; use --id <activity-id> to download later",
         ),
-        workload_id: str | None = typer.Option(None, "--workload-id", help="Workload ID (direct mode)"),
-        namespace: str | None = typer.Option(None, "--namespace", "-n", help="Backup server namespace (direct mode)"),
+        workload_id: str | None = OWNER_WORKLOAD_ID_OPTION,
+        namespace: str | None = NAMESPACE_OPTION,
         tenant_id: str | None = _TENANT_ID_OPTION,
-        retired: bool = _RETIRED_OPTION,
+        retired: bool = RETIRED_OPTION,
         yes: bool = typer.Option(False, "--yes", "-y", help="Skip overwrite confirmation prompt"),
-        quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress output; suitable for scripting"),
+        quiet: bool = QUIET_OPTION,
     ) -> None:
         ref = validate_resolve_args(ctx, name, workload_id, namespace, id_flag="--workload-id")
 
@@ -455,7 +485,7 @@ def _make_export_app(type_name: str, search_arg_help: str) -> typer.Typer:
 
                 if activity_id is None:
                     url, dest_path = await _start_export_and_resolve_url(
-                        apm, col, wl,
+                        app_context(ctx), apm, col, wl,
                         is_group=is_group,
                         mailbox_label=mailbox_label,
                         cmd_prefix=cmd_prefix,
@@ -469,7 +499,7 @@ def _make_export_app(type_name: str, search_arg_help: str) -> typer.Typer:
                     )
                 else:
                     url, dest_path = await _resolve_existing_export_url(
-                        col, wl, activity_id=activity_id, filename=filename, yes=yes,
+                        app_context(ctx), col, wl, activity_id=activity_id, filename=filename, yes=yes,
                     )
 
                 await _download_with_progress(apm, url, dest_path, quiet=quiet)
@@ -479,11 +509,11 @@ def _make_export_app(type_name: str, search_arg_help: str) -> typer.Typer:
             # place on success, so an existing file at dest_path is untouched on
             # failure. Do not unlink dest_path here — that would delete the user's
             # previous good download.
-            err_console.print(f"[red]✗[/red] Download failed: {exc}")
+            err_console.print(f"[red]✗[/red] Download failed: {esc(str(exc))}")
             raise typer.Exit(EXIT_ERROR) from exc
 
         assert dest_path is not None
         if not quiet:
-            console.print(f"[green]✓[/green] Saved to [bold]{dest_path}[/bold]")
+            console.print(f"[green]✓[/green] Saved to [bold]{esc(dest_path)}[/bold]")
 
     return export_app

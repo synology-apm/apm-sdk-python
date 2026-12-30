@@ -5,13 +5,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..enums import BackupServerRole, BackupServerType, ServerStatus
-from ._shared import auto_to_dict
+from ._base import _Model
 from .location import LocationInfo
 from .tiering_plan import TieringStatus
 
 
 @dataclass(frozen=True)
-class BackupServer:
+class BackupServer(_Model):
     """A backup server in the APM cluster (ActiveProtect Appliance or NAS).
 
     Attributes:
@@ -85,16 +85,12 @@ class BackupServer:
             return 0.0
         return reduction / self.logical_backup_data_bytes * 100
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(
-            self,
-            extra={
-                "storage_usage_pct": round(self.storage_usage_pct, 1),
-                "backup_data_reduction_ratio": (
-                    round(self.backup_data_reduction_ratio, 1)
-                    if self.backup_data_reduction_bytes is not None
-                    else None
-                ),
-            },
-        )
+    def _dict_extra(self) -> dict[str, Any]:
+        return {
+            "storage_usage_pct": round(self.storage_usage_pct, 1),
+            "backup_data_reduction_ratio": (
+                round(self.backup_data_reduction_ratio, 1)
+                if self.backup_data_reduction_bytes is not None
+                else None
+            ),
+        }

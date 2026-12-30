@@ -1,0 +1,275 @@
+=== $ apm_import_export.py import config.yaml --yes --on-conflict overwrite
+exit code 1
+=== stdout
+=== stderr
+Using auto-detected FS credentials: config.fs-credentials.csv
+Using auto-detected storage credentials: config.storage-credentials.csv
+  Warning: remote storage 'unknown-remote' (type='unknown', endpoint='https://s3.example.com:443', vault='my-bucket') has no matching row in storage-credentials file — skipping.
+Fetching index...
+Checking for existing plans...
+Checking existing M365 auto-backup rules...
+Checking existing GWS auto-backup rules...
+
+Name                                           Type                         Action   
+---------------------------------------------  ---------------------------  ---------
+Daily Backup                                   machine                      overwrite
+On Demand                                      machine                      overwrite
+M365 Daily Backup                              m365                         overwrite
+GWS Hourly Backup                              gws                          overwrite
+Compliance Retention                           retirement-plan              overwrite
+Keep Forever                                   retirement-plan              overwrite
+Tier Old Versions                              tiering-plan                 overwrite
+10.0.0.10                                      file_server                  overwrite
+APV Vault                                      remote_storage               overwrite
+c2_object_storage-remote                       remote_storage               overwrite
+amazon_s3-remote                               remote_storage               overwrite
+amazon_s3_china-remote                         remote_storage               overwrite
+wasabi-remote                                  remote_storage               overwrite
+azure-remote                                   remote_storage               overwrite
+azure-china-remote                             remote_storage               overwrite
+tiering-remote                                 remote_storage               overwrite
+123e4567-e89b-12d3-a456-426614174060:server-1  m365_user_rule               overwrite
+123e4567-e89b-12d3-a456-426614174060           m365_collab_services         overwrite
+gwsdemo.example.com:server-2                   gws_user_rule                overwrite
+gwsdemo.example.com                            gws_shared_drive             overwrite
+gwsdemo.example.com                            gws_protected_account_types  overwrite
+
+0 to create, 21 to overwrite, 0 to skip, 0 errors.
+
+Target: apm-server-01 (192.0.2.1) — APM 1.2-71845
+  [overwrite] RS 'APV Vault'... failed: refused
+  [overwrite] RS 'c2_object_storage-remote'... failed: refused
+  [overwrite] RS 'amazon_s3-remote'... failed: refused
+  [overwrite] RS 'amazon_s3_china-remote'... failed: refused
+  [overwrite] RS 'wasabi-remote'... failed: refused
+  [overwrite] RS 'azure-remote'... failed: refused
+  [overwrite] RS 'azure-china-remote'... failed: refused
+  [overwrite] RS 'tiering-remote'... failed: refused
+  [overwrite] 'Daily Backup'... failed: refused
+  [overwrite] 'On Demand'... failed: refused
+  [overwrite] 'M365 Daily Backup'... failed: refused
+  [overwrite] 'GWS Hourly Backup'... failed: refused
+  [overwrite] 'Compliance Retention'... failed: refused
+  [overwrite] 'Keep Forever'... failed: refused
+  [overwrite] 'Tier Old Versions'... failed: refused
+  [overwrite] FS '10.0.0.10'... failed: refused
+  [overwrite] M365 m365_user_rule '123e4567-e89b-12d3-a456-426614174060:server-1'... failed: refused
+  [overwrite] M365 m365_collab_services '123e4567-e89b-12d3-a456-426614174060'... failed: refused
+  [overwrite] GWS gws_user_rule 'gwsdemo.example.com:server-2'... failed: refused
+  [overwrite] GWS gws_shared_drive 'gwsdemo.example.com'... failed: refused
+  [overwrite] GWS gws_protected_account_types 'gwsdemo.example.com'... failed: refused
+
+Name                                           Type                         Action     Result         
+---------------------------------------------  ---------------------------  ---------  ---------------
+Daily Backup                                   machine                      overwrite  failed: refused
+On Demand                                      machine                      overwrite  failed: refused
+M365 Daily Backup                              m365                         overwrite  failed: refused
+GWS Hourly Backup                              gws                          overwrite  failed: refused
+Compliance Retention                           retirement-plan              overwrite  failed: refused
+Keep Forever                                   retirement-plan              overwrite  failed: refused
+Tier Old Versions                              tiering-plan                 overwrite  failed: refused
+10.0.0.10                                      file_server                  overwrite  failed: refused
+APV Vault                                      remote_storage               overwrite  failed: refused
+c2_object_storage-remote                       remote_storage               overwrite  failed: refused
+amazon_s3-remote                               remote_storage               overwrite  failed: refused
+amazon_s3_china-remote                         remote_storage               overwrite  failed: refused
+wasabi-remote                                  remote_storage               overwrite  failed: refused
+azure-remote                                   remote_storage               overwrite  failed: refused
+azure-china-remote                             remote_storage               overwrite  failed: refused
+tiering-remote                                 remote_storage               overwrite  failed: refused
+123e4567-e89b-12d3-a456-426614174060:server-1  m365_user_rule               overwrite  failed: refused
+123e4567-e89b-12d3-a456-426614174060           m365_collab_services         overwrite  failed: refused
+gwsdemo.example.com:server-2                   gws_user_rule                overwrite  failed: refused
+gwsdemo.example.com                            gws_shared_drive             overwrite  failed: refused
+gwsdemo.example.com                            gws_protected_account_types  overwrite  failed: refused
+
+  0 succeeded, 21 failed.
+=== reads
+backup_servers.list(limit=500, offset=0)
+gws.auto_backup_rules.list(domain='gwsdemo.example.com')
+gws.auto_backup_rules.list(domain='gwsdemo.example.com')
+gws.plans.list(limit=500, offset=0)
+m365.auto_backup_rules.list(tenant_id='123e4567-e89b-12d3-a456-426614174060')
+m365.auto_backup_rules.list(tenant_id='123e4567-e89b-12d3-a456-426614174060')
+m365.plans.list(limit=500, offset=0)
+machine.plans.list(limit=500, offset=0)
+machine.workloads.list(workload_types=[MachineWorkloadType.FS], limit=500, offset=0)
+remote_storages.list()
+retirement_plans.get_by_name(name='Compliance Retention')
+retirement_plans.get_by_name(name='Keep Forever')
+tiering_plans.get_by_name(name='Tier Old Versions')
+=== writes
+remote_storages.update
+    storage: <RemoteStorage 123e4567-e89b-12d3-a456-426614174030>
+    request: AccessKeyStorageUpdateRequest
+        access_key: 'AK1'
+        secret_key: 'SK1'
+        endpoint: 'apv.example.com:8444'
+        trust_self_signed: True
+remote_storages.update
+    storage: <RemoteStorage 123e4567-e89b-12d3-a456-426614174031>
+    request: AccessKeyStorageUpdateRequest
+        access_key: 'AK4'
+        secret_key: 'SK4'
+        endpoint: ''
+        trust_self_signed: False
+remote_storages.update
+    storage: <RemoteStorage 123e4567-e89b-12d3-a456-426614174032>
+    request: AccessKeyStorageUpdateRequest
+        access_key: 'AK2'
+        secret_key: 'SK2'
+        endpoint: ''
+        trust_self_signed: False
+remote_storages.update
+    storage: <RemoteStorage 123e4567-e89b-12d3-a456-426614174033>
+    request: AccessKeyStorageUpdateRequest
+        access_key: 'AK3'
+        secret_key: 'SK3'
+        endpoint: ''
+        trust_self_signed: False
+remote_storages.update
+    storage: <RemoteStorage 123e4567-e89b-12d3-a456-426614174034>
+    request: AccessKeyStorageUpdateRequest
+        access_key: 'AK6'
+        secret_key: 'SK6'
+        endpoint: ''
+        trust_self_signed: False
+remote_storages.update
+    storage: <RemoteStorage 123e4567-e89b-12d3-a456-426614174035>
+    request: AzureBlobStorageUpdateRequest
+        tenant_id: '123e4567-e89b-12d3-a456-426614174060'
+        client_id: '123e4567-e89b-12d3-a456-426614174062'
+        secret: 'azure-secret-01'
+remote_storages.update
+    storage: <RemoteStorage 123e4567-e89b-12d3-a456-426614174036>
+    request: AzureBlobStorageUpdateRequest
+        tenant_id: '123e4567-e89b-12d3-a456-426614174060'
+        client_id: '123e4567-e89b-12d3-a456-426614174062'
+        secret: 'azure-secret-01'
+remote_storages.update
+    storage: <RemoteStorage 123e4567-e89b-12d3-a456-426614174037>
+    request: AccessKeyStorageUpdateRequest
+        access_key: 'AK5'
+        secret_key: 'SK5'
+        endpoint: 'https://s3.example.com:443'
+        trust_self_signed: True
+machine.plans.update
+    plan_id: '123e4567-e89b-12d3-a456-426614174043'
+    request: MachinePlanCreateRequest
+        name: 'Daily Backup'
+        retention: ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_ADVANCED, days=30, versions=10, gfs=GFSRetention(daily_versions=7, weekly_versions=4, monthly_versions=12, yearly_versions=3))
+        schedule: ProtectionSchedule(frequency=ScheduleFrequency.WEEKLY, start_time=02:00:00, weekdays=[WeekDay.MONDAY, WeekDay.FRIDAY])
+        description: 'All machines: weekdays'
+        is_immutable: False
+        vm_config: MachineVmConfig(enable_app_aware_bkp=True, enable_verification=True, verification_video_duration_seconds=120, enable_datastore_usage_detection=True, datastore_min_free_space_percent=10)
+        pc_config: MachinePcConfig(shutdown_after_backup=False, wake_for_backup=True, prevent_sleep_during_backup=False)
+        ps_config: MachinePsConfig(enable_app_aware_bkp=True, enable_verification=False, verification_video_duration_seconds=120, shutdown_after_backup=True, wake_for_backup=False, prevent_sleep_during_backup=False)
+        db_config: MachineDbConfig(action_on_error=DbActionOnError.STOP, mssql_log_setting=MssqlLogSetting.TRUNCATE, oracle_log_setting=OracleLogSetting.DELETE)
+        backup_window: MachineBackupWindow(enabled=True, allowed_hours={WeekDay.SATURDAY: {1, 2, 3}, WeekDay.SUNDAY: {}})
+        tasks:
+            - MachineTaskConfig(workload_type=MachineWorkloadType.PC, os_type=MachineOsType.WINDOWS, scope=MachineTaskScope.CUSTOM_VOLUME, custom_volumes=['C:', 'D:'], include_external_drives=False, include_boot_partition=True, use_main_schedule=False, schedule=MachineTaskSchedule(time_schedule=ProtectionSchedule(frequency=ScheduleFrequency.DAILY, start_time=12:30:00, weekdays=[]), event_trigger=EventTriggerConfig(on_sign_out=False, on_lock=True, on_startup=False, min_interval=datetime.timedelta(seconds=5400))))
+            - MachineTaskConfig(workload_type=MachineWorkloadType.PC, os_type=MachineOsType.MAC, scope=MachineTaskScope.ENTIRE_MACHINE, custom_volumes=[], include_external_drives=True, include_boot_partition=True, use_main_schedule=True, schedule=None)
+            - MachineTaskConfig(workload_type=MachineWorkloadType.PS, os_type=MachineOsType.WINDOWS, scope=MachineTaskScope.ENTIRE_MACHINE, custom_volumes=[], include_external_drives=False, include_boot_partition=True, use_main_schedule=True, schedule=None)
+            - MachineTaskConfig(workload_type=MachineWorkloadType.PS, os_type=MachineOsType.LINUX, scope=MachineTaskScope.ENTIRE_MACHINE, custom_volumes=[], include_external_drives=False, include_boot_partition=True, use_main_schedule=True, schedule=None)
+            - MachineTaskConfig(workload_type=MachineWorkloadType.FS, os_type=MachineOsType.NONE, scope=None, custom_volumes=[], include_external_drives=False, include_boot_partition=True, use_main_schedule=True, schedule=None)
+            - MachineTaskConfig(workload_type=MachineWorkloadType.VM, os_type=MachineOsType.NONE, scope=None, custom_volumes=[], include_external_drives=False, include_boot_partition=True, use_main_schedule=True, schedule=None)
+        backup_copy: BackupCopyConfig(destination=<RemoteStorage 123e4567-e89b-12d3-a456-426614174037>, retention=ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_VERSIONS, days=None, versions=5, gfs=None), schedule=ProtectionSchedule(frequency=ScheduleFrequency.AFTER_BACKUP, start_time=None, weekdays=[]))
+        run_schedule_by_controller_time: True
+machine.plans.update
+    plan_id: '123e4567-e89b-12d3-a456-426614174044'
+    request: MachinePlanCreateRequest
+        name: 'On Demand'
+        retention: ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=7, versions=None, gfs=None)
+        schedule: ProtectionSchedule(frequency=ScheduleFrequency.MANUAL, start_time=None, weekdays=[])
+        description: ''
+        is_immutable: True
+        vm_config: None
+        pc_config: None
+        ps_config: None
+        db_config: None
+        backup_window: None
+        tasks: None
+        backup_copy: None
+        run_schedule_by_controller_time: False
+m365.plans.update
+    plan_id: '123e4567-e89b-12d3-a456-426614174045'
+    request: M365PlanCreateRequest
+        name: 'M365 Daily Backup'
+        retention: ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=90, versions=None, gfs=None)
+        schedule: ProtectionSchedule(frequency=ScheduleFrequency.DAILY, start_time=03:00:00, weekdays=[])
+        description: ''
+        is_immutable: False
+        backup_copy: BackupCopyConfig(destination=<BackupServer 123e4567-e89b-12d3-a456-426614174042>, retention=ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=14, versions=None, gfs=None), schedule=ProtectionSchedule(frequency=ScheduleFrequency.WEEKLY, start_time=04:00:00, weekdays=[WeekDay.SUNDAY]))
+        run_schedule_by_controller_time: False
+gws.plans.update
+    plan_id: '123e4567-e89b-12d3-a456-426614174046'
+    request: GWSPlanCreateRequest
+        name: 'GWS Hourly Backup'
+        retention: ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_ALL, days=None, versions=None, gfs=None)
+        schedule: ProtectionSchedule(frequency=ScheduleFrequency.HOURLY, start_time=00:45:00, weekdays=[])
+        description: ''
+        is_immutable: False
+        backup_copy: None
+        run_schedule_by_controller_time: False
+retirement_plans.update
+    plan_id: '123e4567-e89b-12d3-a456-426614174047'
+    request: RetirementPlanCreateRequest
+        name: 'Compliance Retention'
+        retention_days: 2555
+        description: 'Seven years'
+        keep_latest_version: False
+        run_schedule_by_controller_time: False
+retirement_plans.update
+    plan_id: '123e4567-e89b-12d3-a456-426614174048'
+    request: RetirementPlanCreateRequest
+        name: 'Keep Forever'
+        retention_days: None
+        description: ''
+        keep_latest_version: True
+        run_schedule_by_controller_time: True
+tiering_plans.update
+    plan_id: '123e4567-e89b-12d3-a456-426614174049'
+    request: TieringPlanCreateRequest
+        name: 'Tier Old Versions'
+        tiering_after_days: 30
+        destination: <RemoteStorage 123e4567-e89b-12d3-a456-426614174037>
+        daily_check_time: 20:00:00
+        description: ''
+        run_schedule_by_controller_time: False
+machine.workloads.update_file_server
+    workload: <MachineWorkload 123e4567-e89b-12d3-a456-426614174090>
+    request: FileServerUpdateRequest
+        host_ip: '10.0.0.10'
+        login_user: 'admin'
+        login_password: 'fs-password'
+        host_port: 445
+        enable_vss: True
+        connection_timeout_seconds: 180
+        selectors:
+            - FileServerPathSelector(path='/projects', excluded_paths=['/projects/tmp'])
+m365.auto_backup_rules.update
+    rule: <M365AutoBackupRule 123e4567-e89b-12d3-a456-426614174080>
+    plan_id: '123e4567-e89b-12d3-a456-426614174045'
+    exchange_group_ids: ['123e4567-e89b-12d3-a456-426614174070', '123e4567-e89b-12d3-a456-426614174071']
+    onedrive_group_ids: ['123e4567-e89b-12d3-a456-426614174070']
+    chat_group_ids: []
+m365.auto_backup_rules.update_collab_settings
+    tenant_id: '123e4567-e89b-12d3-a456-426614174060'
+    group_exchange: M365CollabServiceSetting(plan_id='123e4567-e89b-12d3-a456-426614174045', namespace='ns-target-01')
+    mysite: None
+    sharepoint: M365CollabServiceSetting(plan_id='123e4567-e89b-12d3-a456-426614174045', namespace='ns-target-01')
+    teams: None
+gws.auto_backup_rules.update
+    rule: <GWSAutoBackupRule 123e4567-e89b-12d3-a456-426614174081>
+    plan_id: '123e4567-e89b-12d3-a456-426614174046'
+    mail_group_ids: ['123e4567-e89b-12d3-a456-426614174072']
+    calendar_group_ids: []
+    contact_group_ids: ['123e4567-e89b-12d3-a456-426614174072']
+    drive_group_ids: []
+gws.auto_backup_rules.update_collab_settings
+    domain: 'gwsdemo.example.com'
+    shared_drive: GWSSharedDriveSetting(plan_id='123e4567-e89b-12d3-a456-426614174046', namespace='ns-target-02', backup_user_id='')
+gws.auto_backup_rules.update_protected_account_types
+    domain: 'gwsdemo.example.com'
+    include_unlicensed_accounts: True
+    include_archived_accounts: False

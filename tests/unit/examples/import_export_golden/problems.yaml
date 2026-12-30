@@ -1,0 +1,129 @@
+# Input of the "problems" case: every kind has a duplicate and an entry that cannot be imported.
+version: 1
+
+backup_servers:
+  - {ref_key: server-1, name_or_id: APM-SERVER-01}
+  - {ref_key: server-2, name_or_id: 123e4567-e89b-12d3-a456-426614174042}
+
+remote_storages:
+  - {ref_key: storage-1, name_or_id: tiering-remote, storage_type: s3_compatible, vault_name: my-bucket,
+     endpoint: "https://s3.example.com:443", encryption_enabled: false, trust_self_signed: true}
+  - {ref_key: storage-2, name_or_id: tiering-remote, storage_type: s3_compatible, vault_name: my-bucket,
+     endpoint: "https://s3.example.com:443"}
+  - {ref_key: storage-3, name_or_id: 123e4567-e89b-12d3-a456-426614174038, storage_type: wasabi,
+     vault_name: no-credentials}
+  - {ref_key: storage-4, name_or_id: wasabi-remote, storage_type: floppy, vault_name: my-floppy}
+  - {ref_key: storage-5, name_or_id: 123e4567-e89b-12d3-a456-426614174037, storage_type: unknown,
+     vault_name: my-unknown}
+
+protection_plans:
+  - ref_key: plan-1
+    name_or_id: Daily Backup
+    type: machine
+    retention: {type: keep_days, days: 14}
+    schedule: {frequency: daily, start_time: "02:00"}
+    backup_copy:
+      destination_type: remote_storage
+      destination_ref: storage-1
+      retention: {type: keep_all}
+      schedule: {frequency: daily, start_time: "05:00"}
+  - ref_key: plan-2
+    name_or_id: M365 Daily Backup
+    type: m365
+    retention: {type: keep_days}
+    schedule: {frequency: weekly, start_time: "02:00"}
+  - ref_key: plan-3
+    name_or_id: GWS Hourly Backup
+    type: m365
+    retention: {type: keep_versions}
+    schedule: {frequency: hourly}
+  - ref_key: plan-4
+    name_or_id: On Demand
+    is_immutable: false
+    retention: {type: keep_all}
+    schedule: {frequency: manual}
+  - ref_key: plan-5
+    name_or_id: 123e4567-e89b-12d3-a456-426614174099
+    retention: {type: keep_all}
+    schedule: {frequency: manual}
+  - ref_key: plan-6
+    name_or_id: Copied Nowhere
+    retention: {type: keep_all}
+    schedule: {frequency: manual}
+    backup_copy:
+      destination_type: appliance
+      destination_ref: server-9
+      retention: {type: keep_all}
+      schedule: {frequency: after_backup}
+  - ref_key: plan-7
+    name_or_id: New Plan
+    type: tape
+    retention: {type: keep_all}
+    schedule: {frequency: manual}
+
+retirement_plans:
+  - {name_or_id: Compliance Retention, retention_days: soon}
+  - {name_or_id: 123e4567-e89b-12d3-a456-426614174098, retention_days: 10}
+  - {name_or_id: 123e4567-e89b-12d3-a456-426614174047, retention_days: 10}
+  - {name_or_id: New Retention}
+
+tiering_plans:
+  - {name_or_id: Tier Old Versions, tiering_after_days: 60, destination_ref: storage-1}
+  - {name_or_id: Tier Nowhere, tiering_after_days: 60, destination_ref: storage-9}
+
+file_servers:
+  - {host_ip: 10.0.0.10, login_user: admin, backup_server_ref: server-1, plan_ref: plan-1, host_port: 446}
+  - {host_ip: 10.0.0.10, login_user: admin, backup_server_ref: server-1, plan_ref: plan-1}
+  - {host_ip: 10.0.0.12, login_user: admin, backup_server_ref: server-1, plan_ref: plan-1}
+  - {host_ip: 10.0.0.13, login_user: admin, backup_server_ref: server-1, plan_ref: plan-1}
+  - {host_ip: 10.0.0.14, login_user: admin, backup_server_ref: server-1, plan_ref: plan-1, server_type: floppy}
+  - {host_ip: 10.0.0.15, login_user: admin, backup_server_ref: server-1, plan_ref: plan-9}
+  - {host_ip: 10.0.0.16, login_user: admin, backup_server_ref: server-9, plan_ref: plan-1}
+  - {login_user: admin}
+
+saas_tenants:
+  - {ref_key: tenant-1, tenant_id: 123e4567-e89b-12d3-a456-426614174060}
+  - {ref_key: tenant-1, tenant_id: 123e4567-e89b-12d3-a456-426614174060}
+  - {ref_key: tenant-3}
+
+m365_auto_backup_rules:
+  - tenant_ref: tenant-1
+    user_rules:
+      - {backup_server_ref: server-1, plan_ref: plan-2, exchange_groups: [123e4567-e89b-12d3-a456-426614174070]}
+      - {backup_server_ref: server-1, plan_ref: plan-2, chat_groups: [123e4567-e89b-12d3-a456-426614174070]}
+      - {backup_server_ref: server-2, plan_ref: plan-2, chat_groups: [123e4567-e89b-12d3-a456-426614174071]}
+      - {backup_server_ref: server-9, plan_ref: plan-2}
+      - {backup_server_ref: server-1, plan_ref: plan-1}
+      - {backup_server_ref: server-1}
+      - {plan_ref: plan-2}
+    collab_services:
+      group_exchange: {backup_server_ref: server-1, plan_ref: plan-2}
+      mysite: {backup_server_ref: server-9, plan_ref: plan-2}
+      teams: {backup_server_ref: server-1, plan_ref: plan-9}
+  - tenant_ref: tenant-1
+    collab_services:
+      sharepoint: {backup_server_ref: server-1, plan_ref: plan-2}
+  - tenant_id: 123e4567-e89b-12d3-a456-426614174061
+    collab_services:
+      sharepoint: {backup_server_ref: server-1, plan_ref: plan-2}
+  - tenant_ref: tenant-9
+
+gws_domains:
+  - {ref_key: domain-1, domain: gwsdemo.example.com}
+  - {domain: gwsdemo.example.com}
+
+gws_auto_backup_rules:
+  - domain_ref: domain-1
+    user_rules:
+      - {backup_server_ref: server-2, plan_ref: plan-3, mail_groups: [123e4567-e89b-12d3-a456-426614174072]}
+      - {backup_server_ref: server-2, plan_ref: plan-3, drive_groups: [123e4567-e89b-12d3-a456-426614174072]}
+      - {backup_server_ref: server-9, plan_ref: plan-3}
+    collab_services:
+      shared_drive: {backup_server_ref: server-1, plan_ref: plan-9}
+    protected_account_types: {include_archived_accounts: true}
+  - domain: gwsdemo.example.com
+    protected_account_types: {include_archived_accounts: false}
+  - domain: gws2.example.com
+    collab_services: {}
+    protected_account_types: {include_unlicensed_accounts: false}
+  - domain_ref: domain-9

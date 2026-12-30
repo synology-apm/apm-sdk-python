@@ -67,9 +67,10 @@ async def test_each_client_gets_its_own_socket() -> None:
         assert sorted([*first.sent, *second.sent]) == [b"one", b"two"]
 
     # Exit closed every socket, disconnected every client, and closed the listening port.
-    assert first.is_closed and second.is_closed
+    assert first.is_closed
+    assert second.is_closed
     assert [await asyncio.wait_for(reader.read(), 1) for reader, _ in clients] == [b"", b""]
-    with pytest.raises(OSError):
+    with pytest.raises(ConnectionRefusedError):
         await asyncio.open_connection(HOST, port)
 
 

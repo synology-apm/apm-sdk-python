@@ -1,4 +1,4 @@
-"""Shared smoke test helpers used by both machine and M365 phase files."""
+"""Shared smoke test helpers used by the machine, M365 and GWS phase files."""
 from __future__ import annotations
 
 from typing import Any, Protocol

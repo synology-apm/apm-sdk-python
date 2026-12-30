@@ -5,15 +5,28 @@ import ipaddress
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 
-from .._http import WebAPISession
+from .._codec import EnumCodec, FallbackEnumCodec
+from .._transport import WebAPISession
 from ..enums import BackupServerRole, BackupServerType, ServerStatus
 from ..exceptions import InvalidOperationError, ResourceNotFoundError
 from ..models.backup_server import BackupServer
+from ..models.list_result import ListResult
 from ..models.tiering_plan import TieringPlan
-from ._shared import ListResult, _not_found_as, _paginate, _parse_tiering_status, _seg
+from ._copy_status import _parse_tiering_status
+from ._fields import _seg, _uid_ref
+from ._lookup import _find_by_name, _not_found_as
+from ._pagination import _paginate
 from .tiering_plans import _get_plans_bulk
 
-_SERVER_STATUS_MAP: dict[str, ServerStatus] = {
+# A server's status comes from two fields: spec.syncStatus decides when it has an entry here,
+# status.status otherwise. Each member is filtered on through the param of its deciding field.
+_SYNC_STATUS_CODEC = EnumCodec({
+    "JOINING":              ServerStatus.SYNCING,
+    "DISCONNECTED":         ServerStatus.DISCONNECTED,
+    "JOINING_DISCONNECTED": ServerStatus.DISCONNECTED,
+})
+
+_SERVER_STATUS_CODEC = FallbackEnumCodec({
     "NORMAL":               ServerStatus.HEALTHY,
     "ATTENTION":            ServerStatus.WARNING,
     "DANGER":               ServerStatus.CRITICAL,
@@ -21,25 +34,17 @@ _SERVER_STATUS_MAP: dict[str, ServerStatus] = {
     "JOINING_DISCONNECTED": ServerStatus.DISCONNECTED,
     "NOTINITIALIZED":       ServerStatus.DISCONNECTED,
     "INCOMPATIBLE":         ServerStatus.DISCONNECTED,
-}
+}, fallback=ServerStatus.DISCONNECTED)
 
-_SYNC_DISCONNECTED = {"DISCONNECTED", "JOINING_DISCONNECTED"}
-
-_ROLE_MAP: dict[str, BackupServerRole] = {
+_ROLE_CODEC = EnumCodec({
     "LEADER":  BackupServerRole.PRIMARY,
     "REPLICA": BackupServerRole.SECONDARY,
-}
+})
 
-_STATUS_FILTER_MAP: dict[ServerStatus, str] = {
-    ServerStatus.HEALTHY:  "NORMAL",
-    ServerStatus.WARNING:  "ATTENTION",
-    ServerStatus.CRITICAL: "DANGER",
-}
-
-_TYPE_FILTER_MAP: dict[BackupServerType, str] = {
-    BackupServerType.DP:  "DP",
-    BackupServerType.NAS: "NAS",
-}
+_SERVER_TYPE_CODEC = FallbackEnumCodec({
+    "DP":  BackupServerType.DP,
+    "NAS": BackupServerType.NAS,
+}, fallback=BackupServerType.DP)
 
 _TieringPlanCache = dict[str, TieringPlan]
 
@@ -63,9 +68,6 @@ class BackupServerCollection:
     ) -> ListResult[BackupServer]:
         """List all backup servers in the cluster.
 
-        Tiering plan name and destination are resolved concurrently for all servers
-        in the page that have a tiering plan assigned.
-
         Args:
             keyword:        Name keyword search (fuzzy match).
             status_filter:  Filter by ServerStatus. Accepts multiple values; None means no filter.
@@ -80,54 +82,42 @@ class BackupServerCollection:
         if keyword:
             params.append(("keyword", keyword))
         if status_filter:
-            for s in dict.fromkeys(status_filter):  # deduplicate while preserving order
-                if s == ServerStatus.DISCONNECTED:
-                    params.append(("syncStatus", "DISCONNECTED"))
-                    params.append(("syncStatus", "JOINING_DISCONNECTED"))
-                elif s == ServerStatus.SYNCING:
-                    params.append(("syncStatus", "JOINING"))
+            for s in dict.fromkeys(status_filter):
+                if s in _SYNC_STATUS_CODEC:
+                    params.extend(("syncStatus", raw) for raw in _SYNC_STATUS_CODEC.filter_values(s))
                 else:
-                    params.append(("status", _STATUS_FILTER_MAP[s]))
+                    params.extend(("status", raw) for raw in _SERVER_STATUS_CODEC.filter_values(s))
         if type_filter:
-            # deduplicate while preserving order
-            params.extend(("type", _TYPE_FILTER_MAP[t]) for t in dict.fromkeys(type_filter))
+            params.extend(
+                ("type", raw)
+                for t in dict.fromkeys(type_filter) for raw in _SERVER_TYPE_CODEC.filter_values(t)
+            )
         raw = await self._session.get("/api/v1/infra/backup_server", params=params)
         servers_raw = raw.get("backupServers") or []
         tiering_cache = await _build_tiering_plan_cache(self._session, servers_raw)
         return ListResult([_parse_backup_server(s, tiering_cache) for s in servers_raw], raw.get("total"))
 
     async def get_by_name(self, name: str) -> BackupServer:
-        """Fetch a backup server by name (keyword search + exact match).
+        """Fetch a backup server by display name or hostname.
 
-        Searches using name as keyword; matches each result in order:
-        case-insensitive name → case-insensitive hostname.
-        Returns immediately on the first match without fetching further pages.
+        Returns the first server that has the name as either of them.
 
         Args:
-            name: Server display name or hostname.
+            name: Server display name or hostname (exact match, case-insensitive).
 
         Raises:
             ResourceNotFoundError: No backup server with an exact match was found.
         """
-        q = name.lower()
-
         async def fetch(offset: int, limit: int) -> tuple[list[BackupServer], int | None]:
             return await self.list(keyword=name, limit=limit, offset=offset)
 
-        async for s in _paginate(fetch):
-            if s.name.lower() == q or s.hostname.lower() == q:
-                return s
-        raise ResourceNotFoundError(
-            f"BackupServer '{name}' not found.",
-            resource_type="BackupServer",
-            resource_id=name,
-        )
+        return await _find_by_name(_paginate(fetch), name, lambda s: (s.name, s.hostname), "BackupServer")
 
     async def _find_management_servers(self) -> tuple[BackupServer | None, BackupServer | None]:
         """Return the (primary, secondary) Management Servers; see _find_first()."""
         primary, secondary = await self._find_first(
-            lambda s: _ROLE_MAP.get(s.get("role") or "") == BackupServerRole.PRIMARY,
-            lambda s: _ROLE_MAP.get(s.get("role") or "") == BackupServerRole.SECONDARY,
+            lambda s: _ROLE_CODEC.decode(s.get("role")) == BackupServerRole.PRIMARY,
+            lambda s: _ROLE_CODEC.decode(s.get("role")) == BackupServerRole.SECONDARY,
         )
         return primary, secondary
 
@@ -143,7 +133,7 @@ class BackupServerCollection:
         async for s in self._raw_servers():
             if s.get("namespace") != namespace:
                 continue
-            if _ROLE_MAP.get(s.get("role") or "") == BackupServerRole.PRIMARY:
+            if _ROLE_CODEC.decode(s.get("role")) == BackupServerRole.PRIMARY:
                 return self._session.base_url
             addr = str((s.get("spec") or {}).get("addr") or "")
             if not addr:
@@ -201,9 +191,7 @@ class BackupServerCollection:
                 resource_type="BackupServer",
                 resource_id=server.backup_server_id,
             )
-        body: dict[str, Any] = {
-            "nsUidPairs": [{"namespace": server.namespace, "uid": server.backup_server_id}],
-        }
+        body: dict[str, Any] = {"nsUidPairs": [_uid_ref(server.backup_server_id, server.namespace)]}
         if plan is not None:
             body["tieringPlanId"] = plan.plan_id
         await self._session.put("/api/v1/infra/backup_server/tiering_plan", json=body)
@@ -223,9 +211,6 @@ class BackupServerCollection:
 
     async def get(self, backup_server_id: str) -> BackupServer:
         """Fetch a backup server by ID.
-
-        Resolves this server's tiering plan (if any) with an on-demand query, rather than the
-        page-level bulk resolution `list()` uses.
 
         Raises:
             ResourceNotFoundError: The specified backup server does not exist.
@@ -281,16 +266,12 @@ def _parse_backup_server(raw: dict[str, Any], tiering_cache: _TieringPlanCache) 
     status: dict[str, Any] = raw.get("status") or {}
     spec: dict[str, Any] = raw.get("spec") or {}
     stat: dict[str, Any] = status.get("storageStatistic") or {}
-    server_type = BackupServerType.NAS if spec.get("type") == "NAS" else BackupServerType.DP
+    server_type = _SERVER_TYPE_CODEC.decode(spec.get("type"))
     is_nas = server_type == BackupServerType.NAS
 
-    spec_sync = spec.get("syncStatus") or ""
-    if spec_sync == "JOINING":
-        server_status = ServerStatus.SYNCING
-    elif spec_sync in _SYNC_DISCONNECTED:
-        server_status = ServerStatus.DISCONNECTED
-    else:
-        server_status = _SERVER_STATUS_MAP.get(status.get("status") or "", ServerStatus.DISCONNECTED)
+    server_status = _SYNC_STATUS_CODEC.decode(spec.get("syncStatus"))
+    if server_status is None:
+        server_status = _SERVER_STATUS_CODEC.decode(status.get("status"))
     raw_fw = status.get("firmwareVer") or ""
     system_version = f"ABB {raw_fw}" if is_nas and raw_fw else raw_fw
 
@@ -347,7 +328,7 @@ def _parse_backup_server(raw: dict[str, Any], tiering_cache: _TieringPlanCache) 
         storage_used_bytes=storage_used,
         logical_backup_data_bytes=logical_bytes,
         physical_backup_data_bytes=physical_bytes,
-        role=_ROLE_MAP.get(raw.get("role") or ""),
+        role=_ROLE_CODEC.decode(raw.get("role")),
         description=spec.get("description") or "",
         tiering_plan_name=tiering_plan_name,
         tiering_plan_destination=tiering_plan_destination,

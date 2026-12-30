@@ -1,39 +1,49 @@
-"""synology-apm-cli infra — infrastructure information commands (Management Server + Backup Server)."""
+"""synology-apm-cli infra — Management Server, backup server, remote storage and hypervisor commands."""
 from __future__ import annotations
 
 import typer
 
+from synology_apm.cli import _prompt
 from synology_apm.cli._async import run_async
+from synology_apm.cli._columns import (
+    BACKUP_SERVER_COLUMNS,
+    HYPERVISOR_COLUMNS,
+    REMOTE_STORAGE_COLUMNS,
+    hypervisor_to_csv_row,
+    server_to_csv_row,
+)
+from synology_apm.cli._console import Markup, esc
+from synology_apm.cli._context import app_context
 from synology_apm.cli._display import (
     _COPY_PROGRESS_STATUSES,
-    _WORKLOAD_STAT_LABEL,
     fmt_bytes,
     fmt_copy_reason,
     fmt_copy_status,
+    fmt_count,
     fmt_encryption_enabled,
     fmt_hypervisor_type,
     fmt_management_url,
     fmt_remote_storage_status,
     fmt_remote_storage_type,
-    fmt_remote_storage_usage,
     fmt_server_status,
-    fmt_storage_usage,
     fmt_usage_pct,
     print_list_footer,
 )
 from synology_apm.cli._helpers import apm_session
+from synology_apm.cli._labels import _WORKLOAD_STAT_LABEL
 from synology_apm.cli._options import (
     LIMIT_OPTION,
     LIST_OUTPUT_OPTION,
     OFFSET_OPTION,
     OUTPUT_OPTION,
     PAGE_ALL_OPTION,
+    QUIET_OPTION,
     SEARCH_OPTION,
+    SERVER_ID_OPTION,
+    SERVER_NAME_ARGUMENT,
+    YES_OPTION,
 )
-from synology_apm.cli._serializers import (
-    hypervisor_to_csv_row,
-    server_to_csv_row,
-)
+from synology_apm.cli._render import Field, build_table, print_fields
 from synology_apm.cli._validate import (
     BACKUP_SERVER_TYPE_ARGS,
     SERVER_STATUS_ARGS,
@@ -42,7 +52,7 @@ from synology_apm.cli._validate import (
     resolve_by_name_or_id,
     validate_name_or_id_args,
 )
-from synology_apm.cli.errors import EXIT_ERROR, err_console
+from synology_apm.cli.errors import EXIT_USAGE, err_console
 from synology_apm.cli.output import (
     ListOutputFormat,
     OutputFormat,
@@ -51,22 +61,18 @@ from synology_apm.cli.output import (
     dispatch_list_output,
     dispatch_output,
     dispatch_paginated_list,
-    new_table,
 )
 from synology_apm.sdk import (
     BackupServer,
-    BackupServerRole,
     Hypervisor,
     RemoteStorage,
     SiteInfo,
+    SiteStorageStats,
     VersionCopyStatus,
     WorkloadStatType,
 )
 
-app = typer.Typer(
-    help="Show APM infrastructure information (Management Server and Backup Server).",
-    no_args_is_help=True,
-)
+app = typer.Typer()
 
 _server_app = typer.Typer(help="Manage backup servers.", no_args_is_help=True)
 app.add_typer(_server_app, name="server")
@@ -89,6 +95,42 @@ _WORKLOAD_STAT_ORDER = [
 
 # ── synology-apm-cli infra info ────────────────────────────────────────────────────────
 
+def _site_url(site: SiteInfo) -> str:
+    return fmt_management_url(site.external_address, site.port)
+
+
+_SITE_FIELDS: tuple[Field[SiteInfo], ...] = (
+    Field("UUID", lambda s: s.site_uuid),
+    Field("Management Center", _site_url),
+    Field("Recovery Portal", lambda s: f"{url}/portal" if (url := _site_url(s)) else None),
+)
+_MANAGEMENT_SERVER_FIELDS: tuple[Field[BackupServer], ...] = (
+    Field("Name", lambda s: s.name),
+    Field("Model", lambda s: s.model),
+    Field("IP", lambda s: s.hostname),
+    Field("System Version", lambda s: "Updating..." if s.is_updating else s.system_version),
+    Field("Serial", lambda s: s.serial),
+    Field("Status", markup=lambda s: fmt_server_status(s.status)),
+)
+_DATA_REDUCTION_FIELDS: tuple[Field[SiteStorageStats], ...] = (
+    Field("Total Logical Backup Data", lambda s: fmt_bytes(s.logical_backup_data_bytes)),
+    Field("Total Physical Backup Data", lambda s: fmt_bytes(s.physical_backup_data_bytes)),
+    Field("Data Reduced", markup=lambda s: (
+        f"{fmt_bytes(s.backup_data_reduction_bytes)} ([green]{s.backup_data_reduction_ratio:.1f}%[/green])"
+    )),
+)
+
+
+def _print_management_server(title: Markup, server: BackupServer | None, missing: Markup) -> None:
+    console.print(f"[bold]{title}[/bold]")
+    console.print("─" * 38)
+    if server is None:
+        console.print(f"[dim]{missing}[/dim]")
+    else:
+        print_fields(console, server, _MANAGEMENT_SERVER_FIELDS, width=17)
+    console.print()
+
+
 @app.command("info")
 @run_async
 async def infra_info(
@@ -102,62 +144,17 @@ async def infra_info(
     if dispatch_output(site, output, SiteInfo.to_dict):
         return
 
-    mgmt = site.primary_management_server
-    sec = site.secondary_management_server
-    storage = site.site_storage
-    base_url = fmt_management_url(site.external_address, site.port)
-
     console.print("[bold]Site Information[/bold]")
     console.print("─" * 38)
-    console.print(f"UUID:               {site.site_uuid}")
-    if base_url:
-        console.print(f"Management Center:  {base_url}")
-        console.print(f"Recovery Portal:    {base_url}/portal")
-    else:
-        console.print("Management Center:  -")
-        console.print("Recovery Portal:    -")
+    print_fields(console, site, _SITE_FIELDS, width=20)
     console.print()
 
-    console.print("[bold]Primary Management Server[/bold]")
-    console.print("─" * 38)
-    if mgmt is None:
-        console.print("[dim]Not available[/dim]")
-    else:
-        mgmt_status = fmt_server_status(mgmt.status)
-        version_str = "Updating..." if mgmt.is_updating else (mgmt.system_version or "-")
-        console.print(f"Name:            {mgmt.name}")
-        console.print(f"Model:           {mgmt.model}")
-        console.print(f"IP:              {mgmt.hostname}")
-        console.print(f"System Version:  {version_str}")
-        console.print(f"Serial:          {mgmt.serial}")
-        console.print(f"Status:          {mgmt_status}")
-    console.print()
-
-    console.print("[bold]Secondary Management Server[/bold]")
-    console.print("─" * 38)
-    if sec is None:
-        console.print("[dim]Not configured[/dim]")
-    else:
-        sec_status = fmt_server_status(sec.status)
-        sec_version = "Updating..." if sec.is_updating else (sec.system_version or "-")
-        console.print(f"Name:            {sec.name}")
-        console.print(f"Model:           {sec.model}")
-        console.print(f"IP:              {sec.hostname}")
-        console.print(f"System Version:  {sec_version}")
-        console.print(f"Serial:          {sec.serial}")
-        console.print(f"Status:          {sec_status}")
-    console.print()
-
-    logical_str     = fmt_bytes(storage.logical_backup_data_bytes)
-    physical_str    = fmt_bytes(storage.physical_backup_data_bytes)
-    reduced_str     = fmt_bytes(storage.backup_data_reduction_bytes)
-    reduction_ratio = storage.backup_data_reduction_ratio
+    _print_management_server("Primary Management Server", site.primary_management_server, "Not available")
+    _print_management_server("Secondary Management Server", site.secondary_management_server, "Not configured")
 
     console.print("[bold]Data Reduction Summary[/bold]")
     console.print("─" * 38)
-    console.print(f"Total Logical Backup Data:   {logical_str}")
-    console.print(f"Total Physical Backup Data:  {physical_str}")
-    console.print(f"Data Reduced:                {reduced_str} ([green]{reduction_ratio:.1f}%[/green])")
+    print_fields(console, site.site_storage, _DATA_REDUCTION_FIELDS, width=29)
     console.print()
 
     usage = site.workload_usage
@@ -223,55 +220,7 @@ async def server_list(
 
     servers, total = result
 
-    t = new_table()
-    t.add_column("Name", min_width=20)
-    t.add_column("Serial Number", min_width=12)
-    t.add_column("IP Address", min_width=14)
-    t.add_column("Model", min_width=8)
-    t.add_column("System Version", min_width=16)
-    t.add_column("Status", min_width=14, no_wrap=True)
-    t.add_column("Usage", min_width=26)
-    t.add_column("Tiering Plan", min_width=16)
-    t.add_column("Tiering Status", min_width=16)
-    if verbose:
-        t.add_column("Description", min_width=16)
-        t.add_column("Server ID", min_width=36)
-        t.add_column("Namespace", min_width=36)
-
-    for s in servers:
-        status_label = fmt_server_status(s.status)
-        if s.role == BackupServerRole.PRIMARY:
-            name_label = f"{s.name} [green dim](Primary)[/green dim]"
-        elif s.role == BackupServerRole.SECONDARY:
-            name_label = f"{s.name} [cyan dim](Secondary)[/cyan dim]"
-        else:
-            name_label = s.name
-        used = fmt_bytes(s.storage_used_bytes)
-        storage_total = fmt_bytes(s.storage_total_bytes)
-        usage = fmt_storage_usage(
-            used, storage_total,
-            s.storage_usage_pct if s.storage_total_bytes is not None else None,
-        )
-        ts = s.tiering_status
-        tiering_status_str = (
-            fmt_copy_status(ts)
-            if ts and ts.status != VersionCopyStatus.NOT_ENABLED
-            else "-"
-        )
-        row = [
-            cell(name_label, styled=True), cell(s.serial),
-            cell(s.hostname), cell(s.model),
-            cell("Updating..." if s.is_updating else (s.system_version or "-")),
-            cell(status_label, styled=True),
-            usage,
-            cell(s.tiering_plan_name or "-"),
-            cell(tiering_status_str, styled=True),
-        ]
-        if verbose:
-            row += [cell(s.description or "-"), cell(s.backup_server_id), cell(s.namespace)]
-        t.add_row(*row)
-
-    console.print(t)
+    console.print(build_table(BACKUP_SERVER_COLUMNS, servers, verbose=verbose))
     print_list_footer(console, len(servers), total, offset)
 
 
@@ -281,16 +230,14 @@ async def server_list(
 @run_async
 async def server_get(
     ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Server name keyword (search mode)"),
-    server_id: str | None = typer.Option(
-        None, "--id", help="Backup Server ID (direct mode; from synology-apm-cli infra server list --verbose)"
-    ),
+    name: str | None = SERVER_NAME_ARGUMENT,
+    server_id: str | None = SERVER_ID_OPTION,
     output: OutputFormat = OUTPUT_OPTION,
 ) -> None:
     """Show details for a backup server.
 
     \b
-    Search mode (name keyword):
+    Search mode (server name or hostname):
       synology-apm-cli infra server get "apm-server-01"
 
     \b
@@ -317,16 +264,16 @@ async def server_get(
     reduction_bytes = server.backup_data_reduction_bytes
     reduced_str     = fmt_bytes(reduction_bytes)
 
-    console.print(f"Backup Server: [bold]{server.name}[/bold]")
+    console.print(f"Backup Server: [bold]{esc(server.name)}[/bold]")
     console.print("─" * 38)
-    console.print(f"ID:             {server.backup_server_id}")
-    console.print(f"Namespace:      {server.namespace}")
-    console.print(f"Model:          {server.model}")
-    console.print(f"IP:             {server.hostname}")
-    console.print(f"Serial:         {server.serial}")
-    version_str = "Updating..." if server.is_updating else (server.system_version or "-")
+    console.print(f"ID:             {esc(server.backup_server_id)}")
+    console.print(f"Namespace:      {esc(server.namespace)}")
+    console.print(f"Model:          {cell(server.model)}")
+    console.print(f"IP:             {cell(server.hostname)}")
+    console.print(f"Serial:         {cell(server.serial)}")
+    version_str = "Updating..." if server.is_updating else cell(server.system_version)
     console.print(f"System Version: {version_str}")
-    console.print(f"Description:    {server.description or '-'}")
+    console.print(f"Description:    {cell(server.description)}")
     console.print(f"Status:         {status}")
     ts = server.tiering_status
     if ts and ts.status != VersionCopyStatus.NOT_ENABLED:
@@ -334,7 +281,7 @@ async def server_get(
         console.print(f"Tiering Status: {fmt_copy_status(ts)}", markup=True)
         if ts.status in _COPY_PROGRESS_STATUSES and ts.pending_version_count > 0:
             remaining = f", {fmt_bytes(ts.remaining_bytes)} remaining" if ts.remaining_bytes else ""
-            console.print(f"                {ts.pending_version_count} version(s) pending{remaining}")
+            console.print(f"                {fmt_count(ts.pending_version_count, 'version')} pending{remaining}")
         reason_str = fmt_copy_reason(ts.reason)
         if reason_str:
             console.print(f"                {reason_str}")
@@ -354,13 +301,13 @@ async def server_get(
     console.print()
     console.print("Tiering Plan:")
     if server.tiering_plan_name:
-        console.print(f"  Plan:         {server.tiering_plan_name}")
+        console.print(f"  Plan:         {esc(server.tiering_plan_name)}")
         dest = server.tiering_plan_destination
         if dest:
-            console.print(f"  Destination:  {dest.name}")
-            console.print(f"  Endpoint:     {dest.endpoint}")
+            console.print(f"  Destination:  {esc(dest.name)}")
+            console.print(f"  Endpoint:     {cell(dest.endpoint)}")
             if dest.vault:
-                console.print(f"  Vault:        {dest.vault}")
+                console.print(f"  Vault:        {esc(dest.vault)}")
     else:
         console.print("  [dim]Not configured[/dim]")
 
@@ -369,14 +316,12 @@ async def server_get(
 @run_async
 async def server_change_plan(
     ctx: typer.Context,
-    name: str | None = typer.Argument(None, help="Server name keyword (search mode)"),
-    server_id: str | None = typer.Option(
-        None, "--id", help="Backup Server ID (direct mode; from synology-apm-cli infra server list --verbose)"
-    ),
+    name: str | None = SERVER_NAME_ARGUMENT,
+    server_id: str | None = SERVER_ID_OPTION,
     plan: str | None = typer.Option(None, "--plan", help="Tiering plan name or ID to apply"),
     remove: bool = typer.Option(False, "--remove", help="Remove the current tiering plan"),
-    yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation prompt"),
-    quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress output; suitable for scripting"),
+    yes: bool = YES_OPTION,
+    quiet: bool = QUIET_OPTION,
 ) -> None:
     """Apply or remove a Tiering Plan on a backup server.
 
@@ -395,10 +340,9 @@ async def server_change_plan(
     validate_name_or_id_args(ctx, name, server_id, exclusive_msg="<name> cannot be used with --id")
     if plan and remove:
         err_console.print("[red]✗[/red] --plan and --remove are mutually exclusive")
-        raise typer.Exit(code=EXIT_ERROR)
+        raise typer.Exit(code=EXIT_USAGE)
     if not plan and not remove:
-        typer.echo(ctx.get_help())
-        raise typer.Exit(0)
+        ctx.fail("Specify --plan or --remove.")
     async with apm_session(ctx, abortable=True) as apm:
         server = await resolve_by_name_or_id(
             name, server_id, apm.backup_servers.get, apm.backup_servers.get_by_name,
@@ -408,8 +352,8 @@ async def server_change_plan(
         current = server.tiering_plan_name or "None"
         new_plan_name = resolved_plan.name if resolved_plan else "None"
         err_console.print("Changing tiering plan:")
-        err_console.print(f"  Server:   {server.name} (ID: {server.backup_server_id})")
-        err_console.print(f"\n[yellow]⚠[/yellow] Current plan: {current} -> {new_plan_name}")
+        err_console.print(f"  Server:   {esc(server.name)} (ID: {esc(server.backup_server_id)})")
+        err_console.print(f"\n[yellow]⚠[/yellow] Current plan: {esc(current)} -> {esc(new_plan_name)}")
 
         if resolved_plan is None:
             err_console.print(
@@ -419,15 +363,12 @@ async def server_change_plan(
             )
 
         if not yes:
-            typer.confirm("\nConfirm change plan?", abort=True)
+            _prompt.confirm_action(app_context(ctx), "\nConfirm change plan?")
 
         await apm.backup_servers.change_tiering_plan(server, resolved_plan)
 
     if not quiet:
-        console.print(f"[green]✓[/green] Tiering plan updated: {server.name}")
-
-
-# ── Serialization helpers ─────────────────────────────────────────────────
+        console.print(f"[green]✓[/green] Tiering plan updated: {esc(server.name)}")
 
 
 # ── synology-apm-cli infra storage list ────────────────────────────────────────────────
@@ -446,34 +387,24 @@ async def remote_storage_list(
     if dispatch_list_output(remote_storages, output, RemoteStorage.to_dict):
         return
 
-    t = new_table()
-    t.add_column("Name", min_width=12)
-    t.add_column("Endpoint", min_width=16)
-    t.add_column("Type", min_width=20)
-    t.add_column("Client-Side Encryption", min_width=22, no_wrap=True)
-    t.add_column("Status", min_width=22, no_wrap=True)
-    t.add_column("Usage", min_width=16)
-    if verbose:
-        t.add_column("Remote Storage ID", min_width=36)
-
-    for s in remote_storages:
-        status_label = fmt_remote_storage_status(s.status)
-        usage = fmt_remote_storage_usage(s.used_bytes, s.remaining_bytes)
-        type_label = cell(fmt_remote_storage_type(s.storage_type, s.device_model))
-        encryption_label = fmt_encryption_enabled(s.encryption_enabled)
-        row = [
-            cell(s.name), cell(s.endpoint), type_label,
-            cell(encryption_label, styled=True), cell(status_label, styled=True), cell(usage),
-        ]
-        if verbose:
-            row.append(cell(s.storage_id))
-        t.add_row(*row)
-
-    console.print(t)
+    console.print(build_table(REMOTE_STORAGE_COLUMNS, remote_storages, verbose=verbose))
     print_list_footer(console, len(remote_storages), total)
 
 
 # ── synology-apm-cli infra storage get ─────────────────────────────────────────────────
+
+_REMOTE_STORAGE_FIELDS: tuple[Field[RemoteStorage], ...] = (
+    Field("ID", markup=lambda s: esc(s.storage_id)),
+    Field("Type", lambda s: fmt_remote_storage_type(s.storage_type, s.device_model)),
+    Field("Endpoint", lambda s: s.endpoint),
+    Field("Client-Side Encryption", markup=lambda s: fmt_encryption_enabled(s.encryption_enabled)),
+    Field("Status", markup=lambda s: fmt_remote_storage_status(s.status)),
+)
+_REMOTE_STORAGE_USAGE_FIELDS: tuple[Field[RemoteStorage], ...] = (
+    Field("Used", lambda s: fmt_bytes(s.used_bytes)),
+    Field("Remaining", lambda s: fmt_bytes(s.remaining_bytes)),
+)
+
 
 @_remote_storage_app.command("get")
 @run_async
@@ -504,22 +435,12 @@ async def remote_storage_get(
     if dispatch_output(remote_storage, output, RemoteStorage.to_dict):
         return
 
-    status = fmt_remote_storage_status(remote_storage.status)
-    used = fmt_bytes(remote_storage.used_bytes)
-    remaining = fmt_bytes(remote_storage.remaining_bytes)
-    type_label = fmt_remote_storage_type(remote_storage.storage_type, remote_storage.device_model)
-
-    console.print(f"Remote Storage: [bold]{remote_storage.name}[/bold]")
+    console.print(f"Remote Storage: [bold]{esc(remote_storage.name)}[/bold]")
     console.print("─" * 38)
-    console.print(f"ID:                       {remote_storage.storage_id}")
-    console.print(f"Type:                     {type_label}")
-    console.print(f"Endpoint:                 {remote_storage.endpoint}")
-    console.print(f"Client-Side Encryption:   {fmt_encryption_enabled(remote_storage.encryption_enabled)}")
-    console.print(f"Status:                   {status}")
+    print_fields(console, remote_storage, _REMOTE_STORAGE_FIELDS, width=26)
     console.print()
     console.print("Storage Usage:")
-    console.print(f"  Used:      {used}")
-    console.print(f"  Remaining: {remaining}")
+    print_fields(console, remote_storage, _REMOTE_STORAGE_USAGE_FIELDS, width=11, indent=2)
 
 
 # ── synology-apm-cli infra hypervisor list ─────────────────────────────────────────────
@@ -538,29 +459,22 @@ async def hypervisor_list(
     if dispatch_list_output(hypervisors, output, Hypervisor.to_dict, hypervisor_to_csv_row):
         return
 
-    t = new_table()
-    t.add_column("Hostname", min_width=16)
-    t.add_column("Address", min_width=14)
-    t.add_column("Type", min_width=28)
-    t.add_column("Account", min_width=10)
-    t.add_column("Description", min_width=12)
-    if verbose:
-        t.add_column("Hypervisor ID", min_width=36)
-
-    for h in hypervisors:
-        row = [
-            cell(h.hostname), cell(h.address),
-            cell(fmt_hypervisor_type(h.host_type)), cell(h.account), cell(h.description),
-        ]
-        if verbose:
-            row.append(cell(h.hypervisor_id))
-        t.add_row(*row)
-
-    console.print(t)
+    console.print(build_table(HYPERVISOR_COLUMNS, hypervisors, verbose=verbose))
     print_list_footer(console, len(hypervisors), total)
 
 
 # ── synology-apm-cli infra hypervisor get ──────────────────────────────────────────────
+
+_HYPERVISOR_FIELDS: tuple[Field[Hypervisor], ...] = (
+    Field("ID", markup=lambda h: esc(h.hypervisor_id)),
+    Field("Type", markup=lambda h: fmt_hypervisor_type(h.host_type)),
+    Field("Address", lambda h: h.address),
+    Field("Port", lambda h: str(h.port) if h.port else None),
+    Field("Account", lambda h: h.account),
+    Field("Version", lambda h: h.version),
+    Field("Description", lambda h: h.description),
+)
+
 
 @_hypervisor_app.command("get")
 @run_async
@@ -591,15 +505,6 @@ async def hypervisor_get(
     if dispatch_output(hypervisor, output, Hypervisor.to_dict):
         return
 
-    type_label = fmt_hypervisor_type(hypervisor.host_type)
-    console.print(f"Hypervisor: [bold]{hypervisor.hostname}[/bold]")
+    console.print(f"Hypervisor: [bold]{esc(hypervisor.hostname)}[/bold]")
     console.print("─" * 38)
-    console.print(f"ID:          {hypervisor.hypervisor_id}")
-    console.print(f"Type:        {type_label}")
-    console.print(f"Address:     {hypervisor.address}")
-    console.print(f"Port:        {hypervisor.port}")
-    console.print(f"Account:     {hypervisor.account}")
-    console.print(f"Version:     {hypervisor.version or '-'}")
-    console.print(f"Description: {hypervisor.description or '-'}")
-
-
+    print_fields(console, hypervisor, _HYPERVISOR_FIELDS, width=13)

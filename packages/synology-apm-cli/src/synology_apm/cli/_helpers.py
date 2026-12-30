@@ -1,4 +1,4 @@
-"""Shared CLI helpers — client, session wrapper, spinner, polling, Ctrl+C waiting, overwrite confirmation."""
+"""Shared CLI helpers — client, session wrapper, polling, Ctrl+C waiting, overwrite confirmation."""
 from __future__ import annotations
 
 import asyncio
@@ -8,15 +8,18 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from types import FrameType
-from typing import Any, Generic, Literal, TypeVar
+from typing import Generic, Literal, TypeVar
 
 import typer
 
+from synology_apm.cli import _prompt
+from synology_apm.cli._console import esc
+from synology_apm.cli._context import AppContext, app_context
+from synology_apm.cli._spinner import api_spinner
 from synology_apm.cli.errors import (
     EXIT_AUTH,
     EXIT_CANCEL,
     EXIT_ERROR,
-    _dynamic_console,
     apm_error_handler,
     config_set_hint,
     err_console,
@@ -26,7 +29,6 @@ from synology_apm.cli.errors import (
 from synology_apm.cli.errors import (
     abortable as _abortable,
 )
-from synology_apm.cli.output import cell
 from synology_apm.sdk import (
     APMClient,
     KeyringUnavailableError,
@@ -35,35 +37,18 @@ from synology_apm.sdk import (
     resolve_connection,
 )
 
-_spinner_console = _dynamic_console(stderr=True)
-
-_debug_mode: bool = False
-
-
-def enable_debug() -> None:
-    """Enable debug mode (called by the --debug flag)."""
-    global _debug_mode
-    _debug_mode = True
-
-
-def is_debug() -> bool:
-    """Return whether debug mode is currently enabled."""
-    return _debug_mode
-
 
 @contextlib.asynccontextmanager
 async def get_client(ctx: typer.Context) -> AsyncIterator[APMClient]:
     """Resolve connection settings by priority and create an APMClient."""
-    obj: dict[str, Any] = ctx.obj or {}
-    if obj.get("debug"):
-        enable_debug()
+    options = app_context(ctx)
     try:
         resolved = resolve_connection(
-            host=obj.get("host"),
-            username=obj.get("username"),
-            password=obj.get("password"),
-            profile=obj.get("profile"),
-            no_verify_ssl=obj.get("no_verify_ssl"),
+            host=options.host,
+            username=options.username,
+            password=options.password,
+            profile=options.profile,
+            no_verify_ssl=options.no_verify_ssl,
         )
         eff_host, eff_username, eff_password = resolved.host, resolved.username, resolved.password
     except KeyringUnavailableError as exc:
@@ -73,20 +58,20 @@ async def get_client(ctx: typer.Context) -> AsyncIterator[APMClient]:
     if not resolved.is_complete():
         missing_config_hint(resolved.profile)  # NoReturn
     if not eff_password:
-        if obj.get("no_input"):
+        if options.no_input:
             err_console.print("[red]✗[/red] Password is required. Set APM_PASSWORD or use a config profile.")
             raise typer.Exit(code=EXIT_ERROR)
-        eff_password = typer.prompt("Password", hide_input=True)
+        eff_password = _prompt.prompt(options, "Password", hide_input=True, err=True)
     try:
         async with APMClient(
             eff_host, eff_username, eff_password,
             device_id=resolved.device_id or None,
             verify_ssl=resolved.verify_ssl,
-            debug=_debug_mode,
+            debug=options.debug,
         ) as apm:
             server = apm.my_server
             version_str = f" ({server.system_version})" if server.system_version else ""
-            err_console.print(f"[dim]Connected to {server.name}{version_str}[/dim]")
+            err_console.print(f"[dim]Connected to {esc(server.name)}{esc(version_str)}[/dim]")
             yield apm
     except (OTPRequiredError, OTPIncorrectError):
         # Ordinary commands never prompt for a two-factor code — only `config set`
@@ -98,7 +83,7 @@ async def get_client(ctx: typer.Context) -> AsyncIterator[APMClient]:
             "[red]✗[/red] Two-factor authentication is required and this profile has no "
             "valid trusted-device registration."
         )
-        err_console.print(f"  Run: {config_set_hint(resolved.profile)}")
+        err_console.print(f"  Run: {esc(config_set_hint(resolved.profile))}")
         raise typer.Exit(code=EXIT_AUTH) from None
 
 
@@ -123,16 +108,6 @@ async def apm_session(
             stack.enter_context(api_spinner(spinner))
         async with get_client(ctx) as apm:
             yield apm
-
-
-@contextlib.contextmanager
-def api_spinner(message: str = "Loading...") -> Iterator[None]:
-    """Show a transient spinner on stderr while waiting for API responses.
-
-    Automatically suppressed when stderr is not a TTY (CI, piped output).
-    """
-    with _spinner_console.status(f"[dim]{message}[/dim]"):
-        yield
 
 
 _T = TypeVar("_T")
@@ -182,6 +157,22 @@ async def wait_for_interrupt() -> None:
         await interrupt.wait()
 
 
+async def abort_on_interrupt(request: Awaitable[_T]) -> _T:
+    """Return the result of ``request``; Ctrl+C before it is there ends it and raises typer.Abort."""
+    with _sigint_event() as interrupt:
+        running = asyncio.ensure_future(request)
+        interrupted = asyncio.ensure_future(interrupt.wait())
+        try:
+            await asyncio.wait((running, interrupted), return_when=asyncio.FIRST_COMPLETED)
+            if not running.done():
+                raise typer.Abort
+            return running.result()
+        finally:
+            running.cancel()
+            interrupted.cancel()
+            await asyncio.gather(running, interrupted, return_exceptions=True)
+
+
 async def poll_until(
     fetch: Callable[[], Awaitable[_T | None]],
     is_done: Callable[[_T], bool],
@@ -207,13 +198,15 @@ async def poll_until(
     return PollResult("interrupted", last)
 
 
-def confirm_overwrite(path: str | Path, yes: bool) -> None:
-    """Ask before overwriting an existing file unless ``yes``; Exit(EXIT_CANCEL) when declined or on Ctrl+C."""
+def confirm_overwrite(options: AppContext, path: str | Path, yes: bool) -> None:
+    """Ask before overwriting an existing file unless ``yes``, the command's ``--yes`` option.
+
+    Exit(EXIT_CANCEL) when declined or on Ctrl+C, Exit(EXIT_ERROR) with ``--no-input``.
+    """
     if yes or not Path(path).exists():
         return
-    err_console.print(f"[yellow]![/yellow] File already exists: {cell(str(path))}", soft_wrap=True)
     try:
-        overwrite = typer.confirm("Overwrite?", default=False)
+        overwrite = _prompt.confirm_overwrite(options, str(path))
     except typer.Abort:
         overwrite = False
     if not overwrite:

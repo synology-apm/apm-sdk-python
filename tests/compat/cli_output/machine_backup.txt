@@ -1,0 +1,49 @@
+=== default
+$ synology-apm-cli machine backup vm-web-01
+exit code: 0
+--- stdout
+✓ Backup triggered.
+  Workload: vm-web-01
+
+  Use `synology-apm-cli activity backup list` to check progress.
+
+=== quiet
+$ synology-apm-cli machine backup vm-web-01 --quiet
+exit code: 0
+
+=== direct
+$ synology-apm-cli machine backup --id 'never backed up pc' --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 0
+--- stdout
+✓ Backup triggered.
+  Workload: CORP-PC-001
+
+  Use `synology-apm-cli activity backup list` to check progress.
+
+=== no arguments
+$ synology-apm-cli machine backup
+exit code: 2
+--- stderr
+Usage: synology-apm-cli machine backup [OPTIONS] [name]
+Try 'synology-apm-cli machine backup -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --id.                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli machine backup vm-web-01 --id vm --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ <name> cannot be used with --id / --namespace
+
+=== id without namespace
+$ synology-apm-cli machine backup --id vm
+exit code: 2
+--- stderr
+✗ --id requires --namespace
+
+=== namespace without id
+$ synology-apm-cli machine backup --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ --namespace requires --id

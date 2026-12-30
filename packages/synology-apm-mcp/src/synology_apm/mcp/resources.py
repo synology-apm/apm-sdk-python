@@ -10,9 +10,8 @@ from synology_apm.mcp._errors import run_resource
 from synology_apm.mcp._helpers import ToolResult, list_result
 from synology_apm.sdk import APMClient
 
-# (uri, description, collection accessor) — these 5 resources are otherwise
-# byte-for-byte identical: fetch via the collection's own default page size and wrap
-# via list_result().
+# (uri, description, collection accessor) of the resources that hold the first page of a
+# collection, at the SDK's default page size.
 _LIST_RESOURCES: list[tuple[str, str, Callable[[APMClient], Any]]] = [
     ("apm://servers", "All backup servers with storage summary.", lambda apm: apm.backup_servers),
     ("apm://plans/protection", "All protection plans (machine, M365, and GWS).", lambda apm: apm.plans),
@@ -22,17 +21,15 @@ _LIST_RESOURCES: list[tuple[str, str, Callable[[APMClient], Any]]] = [
 ]
 
 
-def register(server: FastMCP) -> None:  # pragma: no cover
+def register(server: FastMCP) -> None:
     @server.resource("apm://site", description="APM site overview: site UUID, external address, management servers, storage, and workload counts.")
-    async def site_resource(ctx: Context) -> ToolResult:  # pragma: no cover
+    async def site_resource(ctx: Context) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
         return await run_resource(apm.get_site_info(), lambda x: x.to_dict())
 
     def _make_list_resource(collection_fn: Callable[[APMClient], Any]) -> Callable[[Context], Awaitable[ToolResult]]:
-        # A factory (rather than a plain loop-body closure) so each resource captures
-        # its own collection_fn — a closure over the loop variable directly would have
-        # every resource see whatever collection_fn the loop last landed on.
-        async def _list_resource(ctx: Context) -> ToolResult:  # pragma: no cover
+        # A factory, because a closure over the loop variable would see only its last value.
+        async def _list_resource(ctx: Context) -> ToolResult:
             apm: APMClient = ctx.lifespan_context["apm"]
             return await run_resource(
                 list_result(collection_fn(apm).list(), lambda x: x.to_dict()),
@@ -46,7 +43,7 @@ def register(server: FastMCP) -> None:  # pragma: no cover
         resource_fn.__name__ = f"resource_{uri.split('://')[1].replace('/', '_')}"
         server.resource(uri, description=description)(resource_fn)
 
-    @server.resource("apm://server/{server_id}", description="A single backup server by ID.")
-    async def server_by_id_resource(server_id: str, ctx: Context) -> ToolResult:  # pragma: no cover
+    @server.resource("apm://server/{server_id}", description="A single backup server by its backup_server_id (see apm://servers).")
+    async def server_by_id_resource(server_id: str, ctx: Context) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
         return await run_resource(apm.backup_servers.get(server_id), lambda x: x.to_dict())

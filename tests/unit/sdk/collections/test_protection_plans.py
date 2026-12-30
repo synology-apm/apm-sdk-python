@@ -17,9 +17,6 @@ from synology_apm.sdk.collections._protection_plan_parsers import (
 from synology_apm.sdk.collections.protection_plans import (
     MachinePlanCollection,
     _build_location_cache,
-    _get_plan_by_id,
-    _get_plan_by_name,
-    _list_plans,
 )
 from synology_apm.sdk.enums import (
     CopyReason,
@@ -126,7 +123,7 @@ REMOTE_STORAGE_RAW: dict[str, Any] = {
 }
 
 # A plan whose backupCopy is JSON null (key present, value null) — distinct from an
-# absent key or {"enabled": false}. Observed on real servers for locked FS plans.
+# absent key or {"enabled": false}. APM returns it for locked FS plans.
 SAMPLE_PLAN_NULL_COPY: dict[str, Any] = {
     "id": "null-copy-plan-001",
     "spec": {
@@ -161,7 +158,7 @@ async def test_list_parses_plan_fields() -> None:
     assert plan.policy is not None
     assert plan.policy.retention.retention_type == RetentionType.KEEP_DAYS
     assert plan.policy.retention.days == 30
-    assert plan.policy.schedule is None  # list() does not include schedule info
+    assert plan.policy.schedule is None  # the fixture has none
     assert plan.backup_copy_policy is None
 
 
@@ -170,7 +167,7 @@ async def test_list_returns_empty_for_no_plans() -> None:
 
         m.get(PLANS_URL, payload={"plans": [], "total": 0})
         plans = make_collections(session)
-        result, total = await plans.list()
+        result, _total = await plans.list()
         await session.disconnect()
 
     assert result == []
@@ -246,7 +243,7 @@ async def test_get_by_name_raises_not_found_when_missing() -> None:
 
 
 @pytest.mark.parametrize(
-    "retention_raw, expected_type, checks",
+    ("retention_raw", "expected_type", "checks"),
     [
         (
             {"keepVersions": 7},
@@ -294,7 +291,7 @@ async def test_get_parses_retention_type(
     async with connected_session() as (session, m):
         m.get(PLANS_URL, payload={"plans": [plan_raw], "total": 1})
         plans = make_collections(session)
-        result, total = await plans.list()
+        result, _total = await plans.list()
         await session.disconnect()
 
     policy = result[0].policy
@@ -359,6 +356,26 @@ async def test_list_parses_backup_copy_policy_with_appliance_destination() -> No
     assert plan.backup_copy_policy.destination.name == "My NAS"
     assert plan.backup_copy_policy.destination.identifier == COPY_DEST_ID
     assert plan.backup_copy_policy.destination.endpoint == "192.168.1.10"
+
+
+async def test_list_resolves_an_appliance_destination_beyond_the_first_page_of_servers() -> None:
+    """With more backup servers than one page holds, a destination on the second page is resolved."""
+    servers_url = f"{BASE_URL}/api/v1/infra/backup_server?limit=3000"
+    list_url = f"{BASE_URL}/api/v1/plan/backup_plan?offset=0&limit=500&serviceType=DEVICE"
+    other_servers = [
+        {"id": f"bs-{i}", "namespace": f"ns-{i}", "spec": {"addr": "192.0.2.1"}, "status": {"hostName": f"server-{i}"}}
+        for i in range(3000)
+    ]
+    async with connected_session() as (session, m):
+        m.get(list_url, payload={"plans": [SAMPLE_PLAN_WITH_COPY_APPLIANCE], "total": 1})
+        m.get(f"{servers_url}&offset=0", payload={"backupServers": other_servers, "total": 3001})
+        m.get(f"{servers_url}&offset=3000", payload={"backupServers": [BACKUP_SERVER_RAW], "total": 3001})
+        result, _ = await make_collections(session).list()
+
+    policy = result[0].backup_copy_policy
+    assert policy is not None
+    assert policy.destination.name == "My NAS"
+    assert policy.destination.identifier == COPY_DEST_ID
 
 
 async def test_list_parses_backup_copy_policy_with_remote_storage() -> None:
@@ -438,7 +455,7 @@ async def test_list_backup_copy_policy_none_when_lookup_fails() -> None:
 
 
 @pytest.mark.parametrize(
-    "raw_schedule, expected_frequency, expected_start_time, expected_weekdays",
+    ("raw_schedule", "expected_frequency", "expected_start_time", "expected_weekdays"),
     [
         (
             {"scheduleType": "NONE", "repeatType": "DAILY", "runWeekday": [], "repeatHour": 0, "runHour": 0, "runMin": 0},
@@ -650,7 +667,6 @@ async def test_task_schedule_parses_event_only() -> None:
 
 
 async def test_task_schedule_no_events_parses_event_trigger_as_none() -> None:
-    """scheduleType=SCHEDULE with no event flags parses to event_trigger=None."""
     plan_raw: dict[str, Any] = {
         **_PLAN_WITH_SAE_TASK,
         "spec": {
@@ -693,7 +709,7 @@ _COPY_SKIP: Any = object()  # sentinel: skip this field assertion in copy-status
 
 
 @pytest.mark.parametrize(
-    "copy_status_dict, expected_status, expected_reason, expected_pending, expected_remaining",
+    ("copy_status_dict", "expected_status", "expected_reason", "expected_pending", "expected_remaining"),
     [
         # backupCopyStatus field absent → backup_copy_status is None
         (None, None, _COPY_SKIP, _COPY_SKIP, _COPY_SKIP),
@@ -744,9 +760,9 @@ _COPY_SKIP: Any = object()  # sentinel: skip this field assertion in copy-status
 async def test_parse_plan_copy_status(
     copy_status_dict: dict[str, Any] | None,
     expected_status: VersionCopyStatus | None,
-    expected_reason: CopyReason | None | object,
+    expected_reason: CopyReason | object | None,
     expected_pending: int | object,
-    expected_remaining: int | None | object,
+    expected_remaining: int | object | None,
 ) -> None:
     """backupCopyStatus is parsed to the correct status, reason, and progress fields."""
     plan_raw: dict[str, Any] = {**SAMPLE_PLAN_RAW}
@@ -776,7 +792,6 @@ async def test_parse_plan_copy_status(
 
 
 async def test_run_schedule_by_controller_time_absent_means_false() -> None:
-    """run_schedule_by_controller_time is False when the controller-time flag is absent."""
     async with connected_session() as (session, m):
         m.get(PLANS_URL, payload={"plans": [SAMPLE_PLAN_RAW], "total": 1})
         plans = make_collections(session)
@@ -787,7 +802,6 @@ async def test_run_schedule_by_controller_time_absent_means_false() -> None:
 
 
 async def test_run_schedule_by_controller_time_present_means_true() -> None:
-    """run_schedule_by_controller_time is True when the controller-time flag is present."""
     plan_raw = {
         **SAMPLE_PLAN_RAW,
         "spec": {**SAMPLE_PLAN_RAW["spec"], "controllerUtcOffset": 0},
@@ -1110,10 +1124,10 @@ async def test_build_location_cache_survives_null_backup_servers_list() -> None:
 async def test_list_plans_survives_null_plans_field() -> None:
     """A backup_plan list response whose plans key is JSON null (key present, value
     null — distinct from an absent key or an empty list) must not crash
-    _list_plans(); it yields an empty result instead of raising."""
+    list(); it yields an empty result instead of raising."""
     async with connected_session() as (session, m):
         m.get(PLANS_URL, payload={"plans": None, "total": 0})
-        result = await _list_plans(session, "DEVICE", None, 500, 0)
+        result = await make_collections(session).list()
         await session.disconnect()
 
     assert result.items == []
@@ -1128,7 +1142,7 @@ async def test_get_plan_by_id_survives_null_plan_wrapper() -> None:
     async with connected_session() as (session, m):
         m.get(f"{BASE_URL}/api/v1/plan/backup_plan/{PLAN_ID}", payload={"plan": None})
         with pytest.raises(KeyError):
-            await _get_plan_by_id(session, PLAN_ID)
+            await make_collections(session).get(PLAN_ID)
         await session.disconnect()
 
 
@@ -1144,7 +1158,7 @@ async def test_get_plan_by_name_survives_null_fields() -> None:
     keyword_url = f"{BASE_URL}/api/v1/plan/backup_plan?keyword=Daily+Backup&limit=100&offset=0&serviceType=DEVICE"
     async with connected_session() as (session, m):
         m.get(keyword_url, payload={"plans": [plan_null_name, SAMPLE_PLAN_RAW], "total": 2})
-        plan = await _get_plan_by_name(session, "DEVICE", "Daily Backup")
+        plan = await make_collections(session).get_by_name("Daily Backup")
         await session.disconnect()
 
     assert plan.plan_id == PLAN_ID
@@ -1154,5 +1168,5 @@ async def test_get_plan_by_name_survives_null_fields() -> None:
     async with connected_session() as (session, m):
         m.get(keyword_url_2, payload={"plans": None, "total": 0})
         with pytest.raises(ResourceNotFoundError):
-            await _get_plan_by_name(session, "DEVICE", "Anything")
+            await make_collections(session).get_by_name("Anything")
         await session.disconnect()

@@ -1,0 +1,70 @@
+=== default
+$ synology-apm-cli gws calendar backup alice@gwsdemo.example.com
+exit code: 0
+--- stdout
+✓ Backup triggered.
+  Workload: Alice
+
+  Use `synology-apm-cli activity backup list` to check progress.
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== quiet
+$ synology-apm-cli gws calendar backup alice@gwsdemo.example.com --quiet
+exit code: 0
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== direct
+$ synology-apm-cli gws calendar backup --id 'never backed up' --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 0
+--- stdout
+✓ Backup triggered.
+  Workload: Alice
+
+  Use `synology-apm-cli activity backup list` to check progress.
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== given tenant
+$ synology-apm-cli gws calendar backup alice@gwsdemo.example.com --domain example
+exit code: 0
+--- stdout
+✓ Backup triggered.
+  Workload: Alice
+
+  Use `synology-apm-cli activity backup list` to check progress.
+
+=== no tenant
+$ synology-apm-cli gws calendar backup alice@gwsdemo.example.com
+exit code: 1
+--- stderr
+✗ No GWS domain found. Add a domain in the APM UI or specify --domain.
+
+=== no arguments
+$ synology-apm-cli gws calendar backup
+exit code: 2
+--- stderr
+Usage: synology-apm-cli gws calendar backup [OPTIONS] [name]
+Try 'synology-apm-cli gws calendar backup -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --id.                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli gws calendar backup vm-web-01 --id vm --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ <name> cannot be used with --id / --namespace
+
+=== id without namespace
+$ synology-apm-cli gws calendar backup --id vm
+exit code: 2
+--- stderr
+✗ --id requires --namespace
+
+=== namespace without id
+$ synology-apm-cli gws calendar backup --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ --namespace requires --id

@@ -1,0 +1,104 @@
+=== table
+$ synology-apm-cli infra hypervisor list
+exit code: 0
+--- stdout
+ Hostname          ┃ Address        ┃ Type                         ┃ Account    ┃ Description  
+━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━
+ esxi1.example.com │ 192.0.2.40     │ VMware vSphere (ESXi)        │ root       │ Head office  
+ aws-account-01    │ -              │ Amazon Web Services          │ -          │ -            
+Showing 2 of 2
+
+=== json
+$ synology-apm-cli infra hypervisor list -o json
+exit code: 0
+--- stdout
+[
+  {
+    "hypervisor_id": "123e4567-e89b-12d3-a456-426614174035",
+    "hostname": "esxi1.example.com",
+    "address": "192.0.2.40",
+    "host_type": "vsphere_esxi",
+    "account": "root",
+    "description": "Head office",
+    "port": 443,
+    "version": "7.0.0"
+  },
+  {
+    "hypervisor_id": "123e4567-e89b-12d3-a456-426614174036",
+    "hostname": "aws-account-01",
+    "address": "",
+    "host_type": "aws",
+    "account": "",
+    "description": "",
+    "port": 0,
+    "version": ""
+  }
+]
+
+=== yaml
+$ synology-apm-cli infra hypervisor list -o yaml
+exit code: 0
+--- stdout
+- hypervisor_id: 123e4567-e89b-12d3-a456-426614174035
+  hostname: esxi1.example.com
+  address: 192.0.2.40
+  host_type: vsphere_esxi
+  account: root
+  description: Head office
+  port: 443
+  version: 7.0.0
+- hypervisor_id: 123e4567-e89b-12d3-a456-426614174036
+  hostname: aws-account-01
+  address: ''
+  host_type: aws
+  account: ''
+  description: ''
+  port: 0
+  version: ''
+
+
+=== csv
+$ synology-apm-cli infra hypervisor list -o csv
+exit code: 0
+--- stdout
+hostname,address,host_type,account,description,hypervisor_id
+esxi1.example.com,192.0.2.40,vsphere_esxi,root,Head office,123e4567-e89b-12d3-a456-426614174035
+aws-account-01,,aws,,,123e4567-e89b-12d3-a456-426614174036
+
+=== verbose
+$ synology-apm-cli infra hypervisor list --verbose
+exit code: 0
+--- stdout
+ Hostname          ┃ Address        ┃ Type                         ┃ Account    ┃ Description  ┃ Hypervisor ID                        
+━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ esxi1.example.com │ 192.0.2.40     │ VMware vSphere (ESXi)        │ root       │ Head office  │ 123e4567-e89b-12d3-a456-426614174035 
+ aws-account-01    │ -              │ Amazon Web Services          │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174036 
+Showing 2 of 2
+
+=== no items
+$ synology-apm-cli infra hypervisor list
+exit code: 0
+--- stdout
+ Hostname         ┃ Address        ┃ Type                         ┃ Account    ┃ Description  
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━
+Showing 0 of 0
+
+=== every label
+$ synology-apm-cli infra hypervisor list
+exit code: 0
+--- stdout
+ Hostname          ┃ Address        ┃ Type                                 ┃ Account    ┃ Description  
+━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━
+ esxi1.example.com │ 192.0.2.40     │ VMware vSphere (ESXi)                │ root       │ Head office  
+ esxi1.example.com │ 192.0.2.40     │ VMware vSphere (vCenter)             │ root       │ Head office  
+ esxi1.example.com │ 192.0.2.40     │ Microsoft Hyper-V (Standalone)       │ root       │ Head office  
+ esxi1.example.com │ 192.0.2.40     │ Microsoft Hyper-V (SCVMM)            │ root       │ Head office  
+ esxi1.example.com │ 192.0.2.40     │ Microsoft Hyper-V (Failover Cluster) │ root       │ Head office  
+ esxi1.example.com │ 192.0.2.40     │ Nutanix (Prism Element)              │ root       │ Head office  
+ esxi1.example.com │ 192.0.2.40     │ Nutanix (Prism Central)              │ root       │ Head office  
+ esxi1.example.com │ 192.0.2.40     │ Proxmox VE (Node)                    │ root       │ Head office  
+ esxi1.example.com │ 192.0.2.40     │ Proxmox VE (Cluster)                 │ root       │ Head office  
+ esxi1.example.com │ 192.0.2.40     │ Amazon Web Services                  │ root       │ Head office  
+ esxi1.example.com │ 192.0.2.40     │ Microsoft Azure                      │ root       │ Head office  
+ esxi1.example.com │ 192.0.2.40     │ Unknown                              │ root       │ Head office  
+Showing 12 of 12

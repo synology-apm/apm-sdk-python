@@ -4,7 +4,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from .._http import WebAPISession
+from .._codec import EnumCodec
+from .._transport import WebAPISession
 from ..enums import WorkloadStatType
 from ..models.system import (
     SiteInfo,
@@ -14,14 +15,14 @@ from ..models.system import (
 )
 from .backup_servers import BackupServerCollection
 
-_WORKLOAD_STAT_TYPE_MAP: dict[str, WorkloadStatType] = {
+_WORKLOAD_STAT_TYPE_CODEC = EnumCodec({
     "MACHINE_PC":       WorkloadStatType.MACHINE_PC,
     "MACHINE_PS":       WorkloadStatType.MACHINE_PS,
     "MACHINE_VM":       WorkloadStatType.MACHINE_VM,
     "MACHINE_FS":       WorkloadStatType.MACHINE_FS,
     "APPLICATION_M365": WorkloadStatType.M365,
     "APPLICATION_GW":   WorkloadStatType.GWS,
-}
+})
 
 
 class SystemCollection:
@@ -41,10 +42,6 @@ class SystemCollection:
     async def get_site_info(self) -> SiteInfo:
         """Fetch complete APM site information.
 
-        Makes concurrent calls to retrieve license info, cluster info, storage statistics,
-        and workload statistics; also scans all backup servers to locate the Primary and
-        Secondary Management Servers.
-
         Returns:
             SiteInfo object containing site_uuid, external_address, port,
             primary_management_server (BackupServer or None), secondary_management_server (BackupServer
@@ -55,7 +52,7 @@ class SystemCollection:
             self._session.get("/api/v1/cluster/site_info"),
             self._session.get("/api/v1/infra/backup_server/storage_statistics"),
             self._session.get("/api/v1/dashboard/get_workload_statistics"),
-            self._backup_servers._find_management_servers(),
+            self._backup_servers._find_management_servers(),  # noqa: SLF001 -- internal to the SDK, on a public class
         )
         primary_management_server, secondary_management_server = management_servers
 
@@ -80,7 +77,7 @@ def _parse_site_storage_stats(raw: dict[str, Any]) -> SiteStorageStats:
 def _parse_workload_usage_summary(raw: dict[str, Any]) -> WorkloadUsageSummary:
     stats: list[WorkloadTypeStat] = []
     for item in raw.get("workloadStatistics") or []:
-        wtype = _WORKLOAD_STAT_TYPE_MAP.get(item.get("workloadType") or "")
+        wtype = _WORKLOAD_STAT_TYPE_CODEC.decode(item.get("workloadType"))
         if wtype is None:
             continue
         total = (

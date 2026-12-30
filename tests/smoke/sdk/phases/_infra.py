@@ -209,7 +209,7 @@ async def _run_tiering_plan_roundtrip(
         if original_plan_name is not None:
             try:
                 original_plan = await apm.tiering_plans.get_by_name(original_plan_name)
-            except Exception:
+            except Exception:  # noqa: BLE001 -- without the original plan the restore step is not run
                 original_plan = None
             if original_plan is not None:
                 orig = original_plan

@@ -15,7 +15,7 @@ from ..enums import (
     SandboxVideoCard,
 )
 from ..exceptions import SandboxSettingsError
-from ._shared import auto_to_dict
+from ._base import _Model
 
 _NAME_MAX_LEN = 80
 _NAME_FORBIDDEN = frozenset('{}|^[]?=:+/*()$!"#%&\',;<>@`~\\')
@@ -46,7 +46,7 @@ def default_sandbox_name(workload_name: str, created_at: datetime, taken: Collec
 
 
 @dataclass(frozen=True)
-class SandboxNetworkAdapter:
+class SandboxNetworkAdapter(_Model):
     """One network adapter of a sandbox VM.
 
     Attributes:
@@ -58,13 +58,9 @@ class SandboxNetworkAdapter:
     model: SandboxAdapterModel
     sriov: bool
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class SandboxDisk:
+class SandboxDisk(_Model):
     """One sandbox virtual disk, in the order of the backed-up disks.
 
     Attributes:
@@ -74,13 +70,9 @@ class SandboxDisk:
     controller: SandboxDiskController
     space_reclamation: bool
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class SandboxSettings:
+class SandboxSettings(_Model):
     """Every setting of a sandbox.
 
     Get the default values from ``MachineSandboxCollection.get_default_settings()`` and change
@@ -171,10 +163,6 @@ class SandboxSettings:
             self, **{key: _CONVERTERS[key](value, key, key) for key, value in changes.items()},
         )
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 # ── with_changes() value conversion ──────────────────────────────────────────
 # A converter takes (value, field, label): ``field`` is the SandboxSettings field an error
@@ -243,7 +231,7 @@ _CONVERTERS: dict[str, _Converter] = {
 
 
 @dataclass(frozen=True)
-class SandboxNetwork:
+class SandboxNetwork(_Model):
     """A network a sandbox can connect to.
 
     Attributes:
@@ -255,13 +243,9 @@ class SandboxNetwork:
     name: str
     supports_sriov: bool
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class SandboxLocation:
+class SandboxLocation(_Model):
     """Limits and choices for a sandbox restored from one version location.
 
     Attributes:
@@ -279,13 +263,9 @@ class SandboxLocation:
     max_memory_mb: int
     networks: tuple[SandboxNetwork, ...]
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class SandboxResources:
+class SandboxResources(_Model):
     """What a sandbox of one version can use, per location it can be restored from.
 
     Attributes:
@@ -293,13 +273,9 @@ class SandboxResources:
     """
     locations: tuple[SandboxLocation, ...]
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class SandboxVncEndpoint:
+class SandboxVncEndpoint(_Model):
     """A local address that relays VNC clients to a sandbox's screen.
 
     Attributes:
@@ -313,7 +289,3 @@ class SandboxVncEndpoint:
     def url(self) -> str:
         """The address as a ``vnc://host:port`` URL."""
         return f"vnc://{self.host}:{self.port}"
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)

@@ -118,7 +118,7 @@ _VALID_CFG = (
 )
 
 
-@pytest.mark.parametrize("argv,cfg_yaml,exit_code,stderr_match", [
+@pytest.mark.parametrize(("argv", "cfg_yaml", "exit_code", "stderr_match"), [
     (["-o", "xlsx"], None, 2, "-o xlsx requires --output-file"),
     (["--config", "{cfg}", "--charge-per-instance", "3.0"], _VALID_CFG, 2, "--config cannot be combined with"),
     (["--show-not-configured"], None, 2, "--show-not-configured requires --config"),
@@ -185,7 +185,7 @@ def test_main_flat_rate_builds_unnamed_pricing_plan(monkeypatch: pytest.MonkeyPa
     assert captured["configured_only"] is False
 
 
-@pytest.mark.parametrize("extra_argv,expected_configured_only", [
+@pytest.mark.parametrize(("extra_argv", "expected_configured_only"), [
     ([], True),
     (["--show-not-configured"], False),
 ], ids=["default", "show-not-configured"])
@@ -426,7 +426,7 @@ def test_print_csv_details_sections(capsys: pytest.CaptureFixture[str]) -> None:
 # ── table output ──────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("plan_type,expected", [
+@pytest.mark.parametrize(("plan_type", "expected"), [
     ("Protection Plan", "Protection"),
     ("Retirement Plan", "Retirement"),
     ("Mixed", "Mixed"),
@@ -453,7 +453,7 @@ def test_print_billing_table_rows_and_total(capsys: pytest.CaptureFixture[str]) 
     assert "$15.00" in row
     assert "$0.40" in row
     assert "$15.40" in row
-    total_row = [line for line in out.splitlines() if line.startswith("Total")][0]
+    total_row = next(line for line in out.splitlines() if line.startswith("Total"))
     assert "$15.40" in total_row
 
 
@@ -489,7 +489,7 @@ def test_print_dist_table(capsys: pytest.CaptureFixture[str]) -> None:
 def test_print_details_tables_group_blocks_and_type_sections(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    plan_charges, group_charges, server_charges, details = _make_detail_scenario()
+    _plan_charges, group_charges, _server_charges, details = _make_detail_scenario()
     _print_details_tables(group_charges, details, make_two_plan_config(), "")
     out = capsys.readouterr().out
 

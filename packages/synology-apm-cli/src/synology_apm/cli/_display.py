@@ -6,24 +6,52 @@ from datetime import datetime
 
 from rich.console import Console
 
-from synology_apm.cli.output import cell, new_table, to_local_iso
+from synology_apm.cli._console import Markup, esc, pad
+from synology_apm.cli._labels import (
+    _ACTIVITY_LOG_TYPE_DISPLAY,
+    _BACKUP_ACTIVITY_STATUS_DISPLAY,
+    _COPY_REASON_MESSAGES,
+    _EXPORT_STATUS_DISPLAY,
+    _FILE_SERVER_TYPE_DISPLAY,
+    _HYPERVISOR_TYPE_DISPLAY,
+    _LOG_LEVEL_DISPLAY,
+    _PLAN_CATEGORY_DISPLAY,
+    _REMOTE_STORAGE_STATUS_DISPLAY,
+    _REMOTE_STORAGE_TYPE_DISPLAY,
+    _RESTORE_ACTIVITY_STATUS_DISPLAY,
+    _RESTORE_TYPE_DISPLAY,
+    _SANDBOX_ADAPTER_MODEL_DISPLAY,
+    _SANDBOX_DISK_CONTROLLER_DISPLAY,
+    _SANDBOX_MACHINE_TYPE_DISPLAY,
+    _SANDBOX_VIDEO_CARD_DISPLAY,
+    _SCHEDULE_FREQUENCY_LABELS,
+    _SERVER_LOG_LEVEL_DISPLAY,
+    _SERVER_STATUS_DISPLAY,
+    _VERIFY_STATUS_DISPLAY,
+    _VERSION_COPY_STATUS_DISPLAY,
+    _VERSION_STATUS_DISPLAY,
+    _WEEKDAY_LABELS,
+    _WORKLOAD_STATUS_DISPLAY,
+    _WORKLOAD_TYPE_DISPLAY,
+    BACKUP_SCOPE_LABELS,
+)
+from synology_apm.cli._render import Column, Field, build_table, field_rows, print_fields, print_rows
+from synology_apm.cli.output import to_local_iso
 from synology_apm.sdk import (
+    Activity,
     ActivityLogEntry,
     APMActivityLogType,
     BackupActivity,
     BackupActivityStatus,
-    BackupScope,
     CopyReason,
-    FileServerType,
+    GWSWorkload,
     GWSWorkloadType,
     HypervisorType,
     LocationInfo,
     LogLevel,
     M365ExportStatus,
-    M365WorkloadType,
+    M365Workload,
     MachineBackupWindow,
-    MachineOsType,
-    MachineTaskScope,
     MachineWorkload,
     MachineWorkloadType,
     PlanBackupCopyStatus,
@@ -51,7 +79,6 @@ from synology_apm.sdk import (
     WeekDay,
     Workload,
     WorkloadCategory,
-    WorkloadStatType,
     WorkloadStatus,
     WorkloadVersion,
 )
@@ -61,391 +88,74 @@ _COPY_PROGRESS_STATUSES: frozenset[VersionCopyStatus] = frozenset({
     VersionCopyStatus.IN_PROGRESS, VersionCopyStatus.RETRY, VersionCopyStatus.FAILED,
 })
 
-BACKUP_SCOPE_LABELS: dict[BackupScope, str] = {
-    BackupScope.ENTIRE_DEVICE_WITH_EXT_DRIVES: "Entire Device with External Drives",
-    BackupScope.ENTIRE_DEVICE:                 "Entire Device",
-    BackupScope.VOLUME:                        "Volume",
-    BackupScope.FILE:                          "File / Folder",
-}
 
-_VERSION_STATUS_DISPLAY: dict[VersionStatus, str] = {
-    VersionStatus.SUCCESS:       "[green]✓ Success[/green]",
-    VersionStatus.FAILED:        "[red]✗ Failed[/red]",
-    VersionStatus.PARTIAL:       "[yellow]⚠ Partial[/yellow]",
-    VersionStatus.BACKING_UP:    "[blue]⠸ Backing up[/blue]",
-    VersionStatus.CANCELED:      "[bright_black]⊘ Canceled[/bright_black]",
-    VersionStatus.PAUSED:        "[bright_black]‖ Paused[/bright_black]",
-    VersionStatus.DELETING:      "[bright_black]Deleting[/bright_black]",
-    VersionStatus.DELETE_FAILED: "[red]Delete Failed[/red]",
-    VersionStatus.NO_BACKUPS:    "-",
-}
-
-_VERIFY_STATUS_DISPLAY: dict[VerifyStatus, str] = {
-    VerifyStatus.SUCCESS:       "[green]✓ Success[/green]",
-    VerifyStatus.FAILED:        "[red]✗ Failed[/red]",
-    VerifyStatus.PARTIAL:       "[yellow]⚠ Partial[/yellow]",
-    VerifyStatus.CANCELED:      "[bright_black]⊘ Canceled[/bright_black]",
-    VerifyStatus.VERIFYING:     "[blue]⠸ Verifying[/blue]",
-    VerifyStatus.WAITING:       "[blue]⠸ Waiting[/blue]",
-    VerifyStatus.NOT_SUPPORTED: "[bright_black]Unable to perform[/bright_black]",
-    VerifyStatus.NOT_ENABLED:   "[bright_black]Not enabled[/bright_black]",
-}
-
-_VERSION_COPY_STATUS_DISPLAY: dict[VersionCopyStatus, str] = {
-    VersionCopyStatus.COMPLETED:   "[green]Completed[/green]",
-    VersionCopyStatus.NOT_ENABLED: "[bright_black]Not enabled[/bright_black]",
-    VersionCopyStatus.WAITING:     "[blue]⠸ Waiting[/blue]",
-    VersionCopyStatus.SCHEDULED:   "[blue]⠸ Waiting for schedule[/blue]",
-    VersionCopyStatus.IN_PROGRESS: "[blue]⠸ Copying[/blue]",
-    VersionCopyStatus.SKIPPED:     "[yellow]⊘ Skipped[/yellow]",
-    VersionCopyStatus.RETRY:       "[yellow]⠸ Waiting for retry[/yellow]",
-    VersionCopyStatus.FAILED:      "[red]✗ Unable to perform[/red]",
-}
-
-_WORKLOAD_STATUS_DISPLAY: dict[WorkloadStatus, str] = {
-    WorkloadStatus.QUEUING:   "[blue]⠸ Waiting for Backup[/blue]",
-    WorkloadStatus.BACKING_UP: "[blue]⠸ Backing up[/blue]",
-    WorkloadStatus.SUCCESS:   "[green]✓ Success[/green]",
-    WorkloadStatus.FAILED:    "[red]✗ Failed[/red]",
-    WorkloadStatus.PARTIAL:   "[yellow]⚠ Partial[/yellow]",
-    WorkloadStatus.CANCELED:  "[bright_black]⊘ Canceled[/bright_black]",
-    WorkloadStatus.DELETING:  "[bright_black]⟳ Deleting[/bright_black]",
-    WorkloadStatus.RETIRED:   "[bright_black]— Retired[/bright_black]",
-    WorkloadStatus.NO_BACKUPS: "[bright_black]— No Backups[/bright_black]",
-}
-
-_BACKUP_ACTIVITY_STATUS_DISPLAY: dict[BackupActivityStatus, str] = {
-    BackupActivityStatus.QUEUING:   "[blue]⠸ Waiting for Backup[/blue]",
-    BackupActivityStatus.BACKING_UP: "[blue]⠸ Backing up[/blue]",  # base; enriched at runtime (kept for set-coverage)
-    BackupActivityStatus.CANCELING: "[yellow]⊗ Canceling[/yellow]",
-    BackupActivityStatus.SUCCESS:   "[green]✓ Success[/green]",
-    BackupActivityStatus.FAILED:    "[red]✗ Failed[/red]",
-    BackupActivityStatus.PARTIAL:   "[yellow]⚠ Partial[/yellow]",
-    BackupActivityStatus.CANCELED:  "[bright_black]⊘ Canceled[/bright_black]",
-}
-
-_RESTORE_ACTIVITY_STATUS_DISPLAY: dict[RestoreActivityStatus, str] = {
-    RestoreActivityStatus.PREPARING:           "[blue]⠸ Preparing[/blue]",
-    # base; enriched at runtime (kept for set-coverage)
-    RestoreActivityStatus.RESTORING:           "[blue]⠸ Restoring[/blue]",
-    RestoreActivityStatus.CANCELING:           "[yellow]⊗ Canceling[/yellow]",
-    RestoreActivityStatus.SANDBOX_READY:       "[blue]● Ready[/blue]",
-    RestoreActivityStatus.READY_FOR_MIGRATE:   "[blue]⠸ Ready to migrate[/blue]",
-    RestoreActivityStatus.MIGRATE_VM_MANUALLY: "[yellow]⚠ Manual migration required[/yellow]",
-    RestoreActivityStatus.MIGRATING:           "[blue]⠸ Migrating[/blue]",
-    RestoreActivityStatus.SUCCESS:             "[green]✓ Success[/green]",
-    RestoreActivityStatus.FAILED:              "[red]✗ Failed[/red]",
-    RestoreActivityStatus.PARTIAL:             "[yellow]⚠ Partial[/yellow]",
-    RestoreActivityStatus.CANCELED:            "[bright_black]⊘ Canceled[/bright_black]",
-}
-
-_LOG_LEVEL_DISPLAY: dict[LogLevel, str] = {
-    LogLevel.INFO:    "[bright_black]INFO   [/bright_black]",
-    LogLevel.WARNING: "[yellow]WARNING[/yellow]",
-    LogLevel.ERROR:   "[red]ERROR  [/red]",
-}
-
-# Word-style LogLevel labels for the `log <kind> list` tables — intentionally
-# distinct from the padded _LOG_LEVEL_DISPLAY style used by render_log_table's
-# activity-log entries; do not merge the two.
-_SERVER_LOG_LEVEL_DISPLAY: dict[LogLevel, str] = {
-    LogLevel.INFO:    "Information",
-    LogLevel.WARNING: "[yellow]Warning[/yellow]",
-    LogLevel.ERROR:   "[red]Error[/red]",
-}
-
-_ACTIVITY_LOG_TYPE_DISPLAY: dict[APMActivityLogType, str] = {
-    APMActivityLogType.PROTECTION:  "Data protection",
-    APMActivityLogType.SYSTEM:      "System management",
-    APMActivityLogType.DATA_ACCESS: "Data access",
-}
-
-
-def fmt_server_log_level(level: LogLevel) -> str:
+def fmt_server_log_level(level: LogLevel) -> Markup:
     """Word-style severity label for the server log list tables."""
     return _SERVER_LOG_LEVEL_DISPLAY.get(level, level.value)
 
 
-def fmt_activity_log_type(log_type: APMActivityLogType | None) -> str:
+def fmt_activity_log_type(log_type: APMActivityLogType | None) -> Markup:
     """Display label for an activity log type; '-' when absent."""
     if log_type is None:
         return "-"
     return _ACTIVITY_LOG_TYPE_DISPLAY.get(log_type, "-")
 
-_COPY_REASON_MESSAGES: dict[CopyReason, str] = {
-    CopyReason.DESTINATION_DISCONNECTED: "Destination is disconnected.",
-    CopyReason.VERSION_INCOMPATIBLE:     "Backup server version is incompatible.",
-    CopyReason.DESTINATION_UPDATING:     "Destination is updating.",
-    CopyReason.AUTH_FAILED:              "Authentication error occurred.",
-    CopyReason.STORAGE_FULL:             "Storage is full.",
-    CopyReason.QUOTA_EXCEEDED:           "Server count exceeds the limit, or there are connection issues.",
-    CopyReason.INFRASTRUCTURE_ERROR:     (
-        "Issue detected. The system will retry every 24 hours. "
-        "This error status may persist for a while, even after the issue is resolved."
-    ),
-    CopyReason.VAULT_SETUP_ISSUE:        (
-        "Improper vault setup. This may be caused by a missing shared folder or incorrect vault settings."
-    ),
-    CopyReason.DATA_CORRUPTED:           "Data on the destination is corrupted.",
-    CopyReason.DESTINATION_MISSING:      "Destination is missing.",
-    CopyReason.VOLUME_READONLY:          "Destination volume is read-only.",
-    CopyReason.CERT_AUTH_FAILED:         "Certificate authentication failed.",
-    CopyReason.NO_DESTINATION:           "Destination is not set.",
-    CopyReason.SKIPPED_DB_OUTDATED:      (
-        "The backup copy destination is running an outdated APM version. "
-        "Update the system before performing backup copies."
-    ),
-    CopyReason.SKIPPED_NAS_ENCRYPTED:    (
-        "The backup location is encrypted, preventing the execution of backup copies."
-    ),
-    CopyReason.SKIPPED_NAS_TO_EXTERNAL:  (
-        "Backup data on a Synology NAS cannot be copied to remote storage."
-    ),
-    CopyReason.SKIPPED_SOURCE_EQ_DEST:   (
-        "The backup copy destination is the same as the assigned backup server, "
-        "so no backup copies will be created."
-    ),
-}
 
-# ── Command-level enum display tables (migrated from commands/*.py) ───────────────
-
-_SERVER_STATUS_DISPLAY: dict[ServerStatus, str] = {
-    ServerStatus.HEALTHY:      "[green]● Healthy[/green]",
-    ServerStatus.WARNING:      "[yellow]⚠ Warning[/yellow]",
-    ServerStatus.CRITICAL:     "[red]✗ Critical[/red]",
-    ServerStatus.DISCONNECTED: "[dim]○ Disconnected[/dim]",
-    ServerStatus.SYNCING:      "[cyan]⟳ Syncing...[/cyan]",
-}
-
-_REMOTE_STORAGE_STATUS_DISPLAY: dict[RemoteStorageStatus, str] = {
-    RemoteStorageStatus.CONNECTED:         "[green]● Connected[/green]",
-    RemoteStorageStatus.AUTH_FAILED:       "[red]✗ Authentication Failed[/red]",
-    RemoteStorageStatus.DISCONNECTED:      "[dim]○ Disconnected[/dim]",
-    RemoteStorageStatus.UNKNOWN:           "[dim]? Unknown[/dim]",
-    RemoteStorageStatus.VAULT_NOT_MOUNTED: "[yellow]⚠ Vault Not Mounted[/yellow]",
-    RemoteStorageStatus.DATA_CORRUPTED:    "[red]✗ Vault Missing[/red]",
-    RemoteStorageStatus.UNMANAGED_CATALOG: "[yellow]⚠ Unmanaged Catalog[/yellow]",
-}
-
-_REMOTE_STORAGE_TYPE_DISPLAY: dict[RemoteStorageType, str] = {
-    RemoteStorageType.ACTIVE_PROTECT_VAULT: "ActiveProtect Vault",
-    RemoteStorageType.C2_OBJECT_STORAGE:    "Synology C2 Object Storage",
-    RemoteStorageType.AMAZON_S3:            "Amazon S3",
-    RemoteStorageType.AMAZON_S3_CHINA:      "Amazon S3 (China)",
-    RemoteStorageType.WASABI:               "Wasabi Cloud Object Storage",
-    RemoteStorageType.AZURE_BLOB:           "Azure Blob Storage",
-    RemoteStorageType.AZURE_BLOB_CHINA:     "Azure Blob Storage (China)",
-    RemoteStorageType.S3_COMPATIBLE:        "S3 Compatible",
-    RemoteStorageType.UNKNOWN:              "Unknown",
-}
-
-_HYPERVISOR_TYPE_DISPLAY: dict[HypervisorType, str] = {
-    HypervisorType.VSPHERE_ESXI:            "VMware vSphere (ESXi)",
-    HypervisorType.VSPHERE_VCENTER:         "VMware vSphere (vCenter)",
-    HypervisorType.HYPERV_STANDALONE:       "Microsoft Hyper-V (Standalone)",
-    HypervisorType.HYPERV_SCVMM:           "Microsoft Hyper-V (SCVMM)",
-    HypervisorType.HYPERV_FAILOVER_CLUSTER: "Microsoft Hyper-V (Failover Cluster)",
-    HypervisorType.NUTANIX_PRISM_ELEMENT:   "Nutanix (Prism Element)",
-    HypervisorType.NUTANIX_PRISM_CENTRAL:   "Nutanix (Prism Central)",
-    HypervisorType.PROXMOX_NODE:            "Proxmox VE (Node)",
-    HypervisorType.PROXMOX_CLUSTER:         "Proxmox VE (Cluster)",
-    HypervisorType.AWS:                     "Amazon Web Services",
-    HypervisorType.AZURE:                   "Microsoft Azure",
-    HypervisorType.UNKNOWN:                 "Unknown",
-}
-
-_WORKLOAD_STAT_LABEL: dict[WorkloadStatType, str] = {
-    WorkloadStatType.MACHINE_PC: "PC",
-    WorkloadStatType.MACHINE_PS: "PS",
-    WorkloadStatType.MACHINE_VM: "VM",
-    WorkloadStatType.MACHINE_FS: "FS",
-    WorkloadStatType.M365:       "M365",
-    WorkloadStatType.GWS:        "GWS",
-}
-
-_WORKLOAD_TYPE_DISPLAY: dict[MachineWorkloadType, str] = {
-    MachineWorkloadType.PC: "PC/Mac",
-    MachineWorkloadType.PS: "Physical Server",
-    MachineWorkloadType.FS: "File Server",
-    MachineWorkloadType.VM: "Virtual Machine",
-}
-
-_OS_TYPE_DISPLAY: dict[MachineOsType, str] = {
-    MachineOsType.WINDOWS: "Windows",
-    MachineOsType.MAC:     "Mac",
-    MachineOsType.LINUX:   "Linux",
-    MachineOsType.NONE:    "-",
-}
-
-_SCOPE_DISPLAY: dict[MachineTaskScope, str] = {
-    MachineTaskScope.ENTIRE_MACHINE: "Entire Machine",
-    MachineTaskScope.SYSTEM_VOLUME:  "System Volume",
-    MachineTaskScope.CUSTOM_VOLUME:  "Custom Volume",
-}
-
-_WEEKDAY_LABELS: dict[WeekDay, str] = {
-    WeekDay.SUNDAY:    "Sun.",
-    WeekDay.MONDAY:    "Mon.",
-    WeekDay.TUESDAY:   "Tue.",
-    WeekDay.WEDNESDAY: "Wed.",
-    WeekDay.THURSDAY:  "Thu.",
-    WeekDay.FRIDAY:    "Fri.",
-    WeekDay.SATURDAY:  "Sat.",
-}
-
-_SCHEDULE_FREQUENCY_LABELS: dict[ScheduleFrequency, str] = {
-    ScheduleFrequency.MANUAL:       "Manual Backup",
-    ScheduleFrequency.HOURLY:       "Hourly Backup",
-    ScheduleFrequency.DAILY:        "Daily Backup",
-    ScheduleFrequency.WEEKLY:       "Weekly Backup",
-    ScheduleFrequency.AFTER_BACKUP: "After Backup",
-}
-
-
-def fmt_schedule_frequency(freq: ScheduleFrequency) -> str:
+def fmt_schedule_frequency(freq: ScheduleFrequency) -> Markup:
     """Convert a ScheduleFrequency to a short human-readable schedule label."""
     return _SCHEDULE_FREQUENCY_LABELS.get(freq, str(freq.value))
 
 
-def fmt_schedule_label(policy: ProtectionPlanPolicy) -> str | None:
+def fmt_schedule_label(policy: ProtectionPlanPolicy) -> Markup | None:
     """Short schedule-type label for a plan policy; None when no schedule is set."""
     if policy.schedule is None:
         return None
     return _SCHEDULE_FREQUENCY_LABELS.get(policy.schedule.frequency, str(policy.schedule.frequency.value))
 
-_RESTORE_TYPE_DISPLAY: dict[RestoreType, str] = {
-    RestoreType.FILE_LEVEL:        "File Level Restore",
-    RestoreType.FULL:              "Full Restore",
-    RestoreType.SYSTEM_VOLUME:     "System Volume Restore",
-    RestoreType.CUSTOMIZED_VOLUME: "Volume Restore",
-    RestoreType.VM_FULL:           "VM Full Restore",
-    RestoreType.INSTANT_SANDBOX:   "Instant Restore (Sandbox)",
-    RestoreType.INSTANT_VMWARE:    "Instant Restore (VMware)",
-    RestoreType.INSTANT_HYPERV:    "Instant Restore (Hyper-V)",
-    RestoreType.ORACLE_DATABASE:   "Oracle DB Restore",
-    RestoreType.MSSQL_DATABASE:    "MSSQL DB Restore",
-    RestoreType.INSTANT_NUTANIX:   "Instant Restore (Nutanix)",
-    RestoreType.INSTANT_PROXMOX:   "Instant Restore (Proxmox)",
-    RestoreType.UNKNOWN:           "-",
-}
 
-
-def fmt_restore_type(restore_type: RestoreType | None) -> str:
+def fmt_restore_type(restore_type: RestoreType | None) -> Markup:
     """Format a RestoreType as a short human-readable string, or '-' when absent."""
     if restore_type is None:
         return "-"
     return _RESTORE_TYPE_DISPLAY.get(restore_type, restore_type.value)
 
-_FILE_SERVER_TYPE_DISPLAY: dict[FileServerType, str] = {
-    FileServerType.SMB:           "SMB",
-    FileServerType.SYNOLOGY_NAS:  "Synology NAS",
-    FileServerType.NUTANIX_FILES: "Nutanix",
-    FileServerType.NETAPP_ONTAP:  "NetApp",
-    FileServerType.UNKNOWN:       "Unknown",
-}
 
-_M365_WORKLOAD_TYPE_DISPLAY: dict[M365WorkloadType, str] = {
-    M365WorkloadType.EXCHANGE:   "Exchange",
-    M365WorkloadType.ONEDRIVE:   "OneDrive",
-    M365WorkloadType.CHAT:       "Chat",
-    M365WorkloadType.GROUP:      "Group",
-    M365WorkloadType.SHAREPOINT: "SharePoint",
-    M365WorkloadType.TEAMS:      "Teams",
-}
-
-_GWS_WORKLOAD_TYPE_DISPLAY: dict[GWSWorkloadType, str] = {
-    GWSWorkloadType.DRIVE:        "Drive",
-    GWSWorkloadType.MAIL:         "Mail",
-    GWSWorkloadType.CONTACT:      "Contact",
-    GWSWorkloadType.CALENDAR:     "Calendar",
-    GWSWorkloadType.SHARED_DRIVE: "Shared Drive",
-}
-
-# Detail/table column header for each service sub-type's identifier field.
-_M365_INFO_COL_LABELS: dict[M365WorkloadType, str] = {
-    M365WorkloadType.EXCHANGE:   "UPN",
-    M365WorkloadType.ONEDRIVE:   "UPN",
-    M365WorkloadType.CHAT:       "UPN",
-    M365WorkloadType.GROUP:      "Email",
-    M365WorkloadType.SHAREPOINT: "URL",
-    M365WorkloadType.TEAMS:      "URL",
-}
-
-_GWS_INFO_COL_LABELS: dict[GWSWorkloadType, str] = {
-    GWSWorkloadType.MAIL:         "Email",
-    GWSWorkloadType.CALENDAR:     "Email",
-    GWSWorkloadType.CONTACT:      "Email",
-    GWSWorkloadType.DRIVE:        "Email",
-    GWSWorkloadType.SHARED_DRIVE: "Backup User",
-}
-
-_PLAN_CATEGORY_DISPLAY: dict[WorkloadCategory, str] = {
-    WorkloadCategory.MACHINE: "Machine",
-    WorkloadCategory.M365:    "M365",
-    WorkloadCategory.GWS:     "GWS",
-}
-
-
-_SANDBOX_VIDEO_CARD_DISPLAY: dict[SandboxVideoCard, str] = {
-    SandboxVideoCard.CIRRUS: "Cirrus",
-    SandboxVideoCard.VGA:    "VGA",
-    SandboxVideoCard.VMVGA:  "VMware SVGA",
-}
-
-_SANDBOX_MACHINE_TYPE_DISPLAY: dict[SandboxMachineType, str] = {
-    SandboxMachineType.PC:  "PC",
-    SandboxMachineType.Q35: "Q35",
-}
-
-_SANDBOX_ADAPTER_MODEL_DISPLAY: dict[SandboxAdapterModel, str] = {
-    SandboxAdapterModel.RTL8139: "RTL8139",
-    SandboxAdapterModel.E1000:   "E1000",
-    SandboxAdapterModel.VIRTIO:  "VirtIO",
-}
-
-_SANDBOX_DISK_CONTROLLER_DISPLAY: dict[SandboxDiskController, str] = {
-    SandboxDiskController.IDE:  "IDE controller",
-    SandboxDiskController.SATA: "SATA controller",
-    SandboxDiskController.SCSI: "SCSI controller",
-}
-
-
-def fmt_sandbox_video_card(v: SandboxVideoCard) -> str:
+def fmt_sandbox_video_card(v: SandboxVideoCard) -> Markup:
     """Convert a SandboxVideoCard to its display label."""
     return _SANDBOX_VIDEO_CARD_DISPLAY.get(v, v.value)
 
 
-def fmt_sandbox_machine_type(v: SandboxMachineType) -> str:
+def fmt_sandbox_machine_type(v: SandboxMachineType) -> Markup:
     """Convert a SandboxMachineType to its display label."""
     return _SANDBOX_MACHINE_TYPE_DISPLAY.get(v, v.value)
 
 
-def fmt_sandbox_adapter_model(v: SandboxAdapterModel) -> str:
+def fmt_sandbox_adapter_model(v: SandboxAdapterModel) -> Markup:
     """Convert a SandboxAdapterModel to its display label."""
     return _SANDBOX_ADAPTER_MODEL_DISPLAY.get(v, v.value)
 
 
-def fmt_sandbox_disk_controller(v: SandboxDiskController) -> str:
+def fmt_sandbox_disk_controller(v: SandboxDiskController) -> Markup:
     """Convert a SandboxDiskController to its display label."""
     return _SANDBOX_DISK_CONTROLLER_DISPLAY.get(v, v.value)
 
 
-def fmt_on_off(enabled: bool) -> str:
+def fmt_on_off(enabled: bool) -> Markup:
     """Convert an on/off setting to its display label (also its CLI flag value)."""
     return "on" if enabled else "off"
 
 
-def fmt_sriov_support(supported: bool) -> str:
+def fmt_sriov_support(supported: bool) -> Markup:
     """Convert a network's SR-IOV support to its display label."""
     return "supported" if supported else "-"
 
 
-def fmt_memory_mb(mb: int) -> str:
+def fmt_memory_mb(mb: int) -> Markup:
     """Format a memory size given in MB."""
     return f"{mb} MB"
 
 
-def fmt_machine_workload_type(wl: MachineWorkload) -> str:
+def fmt_machine_workload_type(wl: MachineWorkload) -> Markup:
     """Display label of a machine workload's type, with the file server type for FS."""
     base = _WORKLOAD_TYPE_DISPLAY.get(wl.workload_type, wl.workload_type.value)
     if wl.workload_type == MachineWorkloadType.FS and wl.fs_config is not None:
@@ -453,12 +163,17 @@ def fmt_machine_workload_type(wl: MachineWorkload) -> str:
     return base
 
 
-def fmt_category(cat: WorkloadCategory) -> str:
+def fmt_category(cat: WorkloadCategory) -> Markup:
     """Convert a WorkloadCategory to its display label."""
     return _PLAN_CATEGORY_DISPLAY.get(cat, cat.value)
 
 
-def fmt_bytes(n: int | None) -> str:
+def fmt_count(n: int, noun: Markup) -> Markup:
+    """Format a count with its noun agreeing in number (e.g. '1 version', '2 versions'); the plural adds "s"."""
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
+def fmt_bytes(n: int | None) -> Markup:
     """Convert bytes to a human-readable string (e.g. '1.2 GB'). Returns '-' when n is None."""
     if n is None:
         return "-"
@@ -471,7 +186,7 @@ def fmt_bytes(n: int | None) -> str:
     return f"{n:.1f} PB"
 
 
-def fmt_datetime(dt: datetime | None) -> str:
+def fmt_datetime(dt: datetime | None) -> Markup:
     """Format a datetime as a local time string; returns '-' when None."""
     if dt is None:
         return "-"
@@ -484,7 +199,7 @@ def fmt_datetime_iso(dt: datetime | None) -> str | None:
     return to_local_iso(dt)
 
 
-def fmt_duration(seconds: int | None) -> str:
+def fmt_duration(seconds: int | None) -> Markup:
     """Format seconds as H:MM:SS; returns '-' when None or negative."""
     if seconds is None or seconds < 0:
         return "-"
@@ -495,44 +210,44 @@ def fmt_duration(seconds: int | None) -> str:
     return f"{m}:{s:02d}"
 
 
-def fmt_version_status(status: VersionStatus) -> str:
+def fmt_version_status(status: VersionStatus) -> Markup:
     """Convert a VersionStatus to a color-coded display string."""
     return _VERSION_STATUS_DISPLAY.get(status, str(status.value))
 
 
-def fmt_backup_activity_status(act: BackupActivity) -> str:
+def fmt_backup_activity_status(act: BackupActivity) -> Markup:
     """Convert a BackupActivity's status to a color-coded display string."""
     if act.status == BackupActivityStatus.BACKING_UP:
         if act.items_processed is not None:
-            return f"[blue]⠸ Backing up ({act.items_processed} items)[/blue]"
+            return f"[blue]⠸ Backing up ({fmt_count(act.items_processed, 'item')})[/blue]"
         return f"[blue]⠸ Backing up ({act.progress}%)[/blue]"
     return _BACKUP_ACTIVITY_STATUS_DISPLAY.get(act.status, str(act.status.value))
 
 
-def fmt_restore_activity_status(act: RestoreActivity) -> str:
+def fmt_restore_activity_status(act: RestoreActivity) -> Markup:
     """Convert a RestoreActivity's status to a color-coded display string."""
     if act.status == RestoreActivityStatus.RESTORING:
         if act.items_processed is not None:
-            return f"[blue]⠸ Restoring ({act.items_processed} items)[/blue]"
+            return f"[blue]⠸ Restoring ({fmt_count(act.items_processed, 'item')})[/blue]"
         return f"[blue]⠸ Restoring ({act.progress}%)[/blue]"
     return _RESTORE_ACTIVITY_STATUS_DISPLAY.get(act.status, str(act.status.value))
 
 
-def fmt_verify_status(vs: VerifyStatus | None) -> str:
+def fmt_verify_status(vs: VerifyStatus | None) -> Markup:
     """Convert a VerifyStatus to a color-coded display string; returns '-' when None."""
     if vs is None:
         return "-"
     return _VERIFY_STATUS_DISPLAY.get(vs, str(vs.value))
 
 
-def fmt_version_copy_status(status: VersionCopyStatus | None) -> str:
+def fmt_version_copy_status(status: VersionCopyStatus | None) -> Markup:
     """Convert a VersionCopyStatus to a color-coded display string; returns '-' when None."""
     if status is None:
         return "-"
     return _VERSION_COPY_STATUS_DISPLAY.get(status, str(status.value))
 
 
-def fmt_copy_reason(reason: CopyReason | None) -> str | None:
+def fmt_copy_reason(reason: CopyReason | None) -> Markup | None:
     """Return a human-readable detail string for a CopyReason; returns None when no message applies.
 
     Shared helper for version copy status, plan backup copy status, and tiering status detail.
@@ -543,7 +258,7 @@ def fmt_copy_reason(reason: CopyReason | None) -> str | None:
     return _COPY_REASON_MESSAGES.get(reason)
 
 
-def fmt_copy_status(info: TieringStatus | PlanBackupCopyStatus | None) -> str:
+def fmt_copy_status(info: TieringStatus | PlanBackupCopyStatus | None) -> Markup:
     """Format a TieringStatus or PlanBackupCopyStatus for display; handles NO_VERSIONS_TO_COPY override."""
     if info is None:
         return "-"
@@ -552,26 +267,26 @@ def fmt_copy_status(info: TieringStatus | PlanBackupCopyStatus | None) -> str:
     return fmt_version_copy_status(info.status)
 
 
-def fmt_retention(retention: ProtectionRetentionPolicy) -> str:
+def fmt_retention(retention: ProtectionRetentionPolicy) -> Markup:
     """Format a ProtectionRetentionPolicy as a short human-readable string (e.g. '30 days', '10 versions')."""
     r = retention
     if r.retention_type == RetentionType.KEEP_ALL:
         return "Keep all"
     if r.retention_type == RetentionType.KEEP_DAYS and r.days:
-        return f"{r.days} {'day' if r.days == 1 else 'days'}"
+        return fmt_count(r.days, "day")
     if r.retention_type == RetentionType.KEEP_VERSIONS and r.versions:
-        return f"{r.versions} versions"
+        return fmt_count(r.versions, "version")
     if r.retention_type == RetentionType.KEEP_ADVANCED:
         return "Advanced rules"
     return "-"
 
 
-def fmt_retirement_retention(r: RetirementRetentionPolicy) -> str:
+def fmt_retirement_retention(r: RetirementRetentionPolicy) -> Markup:
     """Format a RetirementRetentionPolicy as a short human-readable string."""
     if r.days is not None and r.keep_latest_version:
-        return f"{r.days} {'day' if r.days == 1 else 'days'} + latest"
+        return f"{fmt_count(r.days, 'day')} + latest"
     if r.days is not None:
-        return f"{r.days} {'day' if r.days == 1 else 'days'}"
+        return fmt_count(r.days, "day")
     if r.keep_latest_version:
         return "Latest version"
     return "Keep all"
@@ -601,11 +316,26 @@ def fmt_backup_copy(wl: Workload) -> str:
     return f"{loc.name} ({loc.vault})" if loc.vault else loc.name
 
 
-def fmt_workload_status(wl: Workload) -> str:
+def fmt_m365_info(wl: M365Workload) -> str:
+    """Return the value that identifies an M365 workload (e.g. its UPN); '-' when unknown."""
+    return wl.info.label if wl.info else "-"
+
+
+def fmt_gws_info(wl: GWSWorkload) -> str:
+    """Return the value that identifies a GWS workload; '-' when unknown.
+
+    The backup user for a Shared Drive, the info label (email) for every other sub-type.
+    """
+    if wl.workload_type == GWSWorkloadType.SHARED_DRIVE:
+        return wl.backup_user or "-"
+    return wl.info.label if wl.info else "-"
+
+
+def fmt_workload_status(wl: Workload) -> Markup:
     """Convert a Workload's current backup status to a color-coded display string."""
     if wl.status == WorkloadStatus.BACKING_UP:
         if wl.items_backed_up is not None:
-            return f"[blue]⠸ Backing up ({wl.items_backed_up} items)[/blue]"
+            return f"[blue]⠸ Backing up ({fmt_count(wl.items_backed_up, 'item')})[/blue]"
         if wl.backup_progress is not None:
             return f"[blue]⠸ Backing up ({wl.backup_progress}%)[/blue]"
     return _WORKLOAD_STATUS_DISPLAY.get(wl.status, str(wl.status.value))
@@ -626,70 +356,78 @@ def print_list_footer(console: Console, n: int, total: int | None, offset: int =
         console.print(f"[dim]Showing {n} of {total}[/dim]")
 
 
+_LOG_ENTRY_COLUMNS: tuple[Column[ActivityLogEntry], ...] = (
+    Column("Time", lambda e: fmt_datetime(e.timestamp), {"min_width": 19}),
+    Column("Level", markup=lambda e: _LOG_LEVEL_DISPLAY.get(e.level, e.level.value), options={"width": 8}),
+    Column("Message", lambda e: e.message),
+)
+
+
 def render_log_table(console: Console, log_entries: tuple[ActivityLogEntry, ...] | None) -> None:
     """Render activity log entries as a Rich table; no-op when log_entries is empty or None."""
     if not log_entries:
         return
     console.print()
     console.print("[bold]── Logs[/bold]")
-    t = new_table()
-    t.add_column("Time", min_width=19)
-    t.add_column("Level", width=8)
-    t.add_column("Message")
-    for entry in log_entries:
-        level_label: str = _LOG_LEVEL_DISPLAY.get(entry.level, entry.level.value)
-        t.add_row(
-            cell(fmt_datetime(entry.timestamp)),
-            cell(level_label, styled=True),
-            cell(entry.message),
-        )
-    console.print(t)
+    console.print(build_table(_LOG_ENTRY_COLUMNS, log_entries))
 
 
-def render_version_table(
-    console: Console,
-    versions: Sequence[WorkloadVersion],
-    offset: int,
-    wl: Workload,
-    verbose: bool,
-    *,
-    show_verify: bool = False,
-) -> None:
-    """Render the version list header + table (without footer) for machine, M365, and GWS commands."""
-    console.print(f"Versions: [bold]{wl.name}[/bold]")
-    if verbose:
-        console.print(f"Workload ID: {wl.workload_id}")
-        console.print(f"Namespace:   {wl.namespace}")
-    console.print()
-    t = new_table()
-    t.add_column("#", style="bright_black", width=4)
-    t.add_column("Created", min_width=19)
-    t.add_column("Status", min_width=12)
-    t.add_column("Locked", min_width=6)
-    if show_verify:
-        t.add_column("Verification", min_width=12)
-    t.add_column("Changed Size", min_width=12)
-    t.add_column("Copy Status", min_width=16)
-    t.add_column("Locations", min_width=16)
-    t.add_column("Version ID", min_width=36)
-    for i, v in enumerate(versions, offset + 1):
-        row = [
-            cell(str(i)),
-            cell(fmt_datetime(v.created_at)),
-            cell(fmt_version_status(v.status), styled=True),
-            cell("🔒" if v.locked else "", ""),
-        ]
-        if show_verify:
-            row.append(cell(fmt_verify_status(v.verify_status), styled=True))
-        loc_names = ", ".join(fmt_location_name(loc) for loc in v.locations) or "-"
-        row += [
-            cell(fmt_bytes(v.changed_size_bytes)),
-            cell(fmt_version_copy_status(v.copy_status), styled=True),
-            cell(loc_names),
-            cell(v.version_id),
-        ]
-        t.add_row(*row)
-    console.print(t)
+_ACTIVITY_LABEL_WIDTH = 24
+
+
+def _destination_hypervisor(act: RestoreActivity) -> Markup:
+    hypervisor = act.destination_inventory
+    assert hypervisor is not None  # the line is shown only then
+    return esc(f"{hypervisor.hostname} ({hypervisor.address})" if hypervisor.address else hypervisor.hostname)
+
+
+_ACTIVITY_STATUS: Field[BackupActivity] = Field("Status", markup=fmt_backup_activity_status)
+_ACTIVITY_WORKLOAD: Field[Activity] = Field("Workload", markup=lambda a: esc(a.workload_name))
+_ACTIVITY_PLAN: tuple[Field[BackupActivity], ...] = (
+    Field("Plan", lambda a: a.plan_name),
+    Field(
+        "Backup Scope",
+        lambda a: BACKUP_SCOPE_LABELS.get(a.backup_scope, a.backup_scope.value) if a.backup_scope else None,
+        shown=lambda a: a.backup_scope is not None,
+    ),
+)
+_ACTIVITY_TIMES: tuple[Field[Activity], ...] = (
+    Field("Start", lambda a: fmt_datetime(a.started_at)),
+    Field("End", lambda a: fmt_datetime(a.finished_at)),
+    Field("Duration", lambda a: fmt_duration(a.duration_seconds)),
+)
+_ACTIVITY_TRANSFERRED: Field[Activity] = Field("Transferred", lambda a: fmt_bytes(a.data_transferred_bytes))
+_ACTIVITY_PROCESSED: Field[Activity] = Field(
+    "Processed items",
+    markup=lambda a: (
+        f"{a.processed_success_count} succeeded, "
+        f"{fmt_count(a.processed_warning_count or 0, 'warning')}, "
+        f"{fmt_count(a.processed_error_count or 0, 'error')}"
+    ),
+    shown=lambda a: a.processed_success_count is not None,
+)
+_BACKUP_ACTIVITY_DATA: tuple[Field[BackupActivity], ...] = (
+    Field("Data Change", lambda a: fmt_bytes(a.data_change_bytes)),
+    _ACTIVITY_TRANSFERRED,
+    Field("Actual Capacity Used", lambda a: fmt_bytes(a.data_deduped_bytes)),
+    _ACTIVITY_PROCESSED,
+)
+_RESTORE_ACTIVITY_FIELDS: tuple[Field[RestoreActivity], ...] = (
+    Field("Status", markup=fmt_restore_activity_status),
+    _ACTIVITY_WORKLOAD,
+    Field("Restore Type", lambda a: fmt_restore_type(a.restore_type), shown=lambda a: a.restore_type is not None),
+    Field("Version", lambda a: fmt_datetime(a.version_timestamp), shown=lambda a: a.version_timestamp is not None),
+    Field(
+        "Restore from", markup=lambda a: esc(fmt_location_info(a.restore_from_info)) if a.restore_from_info else "",
+        shown=lambda a: a.restore_from_info is not None,
+    ),
+    Field("Destination", lambda a: a.restore_destination, shown=lambda a: bool(a.restore_destination)),
+    Field("Destination path", lambda a: a.destination_path, shown=lambda a: bool(a.destination_path)),
+    Field(
+        "Destination hypervisor", markup=_destination_hypervisor, shown=lambda a: a.destination_inventory is not None,
+    ),
+    Field("Operator", lambda a: a.operator, shown=lambda a: bool(a.operator)),
+)
 
 
 def print_activity_detail(console: Console, act: BackupActivity, *, show_workload: bool = False) -> None:
@@ -701,72 +439,58 @@ def print_activity_detail(console: Console, act: BackupActivity, *, show_workloa
     Workload: line (print_version_detail's own header already names the workload, so it
     omits that line).
     """
-    status_label = fmt_backup_activity_status(act)
-    console.print(f"Status:          {status_label}")
-    if show_workload:
-        console.print(f"Workload:        {act.workload_name}")
-    console.print(f"Plan:            {act.plan_name or '-'}")
-    if act.backup_scope:
-        scope_label = BACKUP_SCOPE_LABELS.get(act.backup_scope, act.backup_scope.value)
-        console.print(f"Backup Scope:    {scope_label}")
-    console.print()
-    console.print(f"Start:           {fmt_datetime(act.started_at)}")
-    console.print(f"End:             {fmt_datetime(act.finished_at)}")
-    console.print(f"Duration:        {fmt_duration(act.duration_seconds)}")
-    console.print()
-    change_str  = fmt_bytes(act.data_change_bytes)      if act.data_change_bytes      is not None else "-"
-    xfr_str     = fmt_bytes(act.data_transferred_bytes)
-    deduped_str = fmt_bytes(act.data_deduped_bytes)     if act.data_deduped_bytes     is not None else "-"
-    console.print(f"Data Change:     {change_str}")
-    console.print(f"Transferred:     {xfr_str}")
-    console.print(f"Actual Capacity Used: {deduped_str}")
-    if act.processed_success_count is not None:
-        console.print(
-            f"Processed items: {act.processed_success_count} succeeded, "
-            f"{act.processed_warning_count} warning, "
-            f"{act.processed_error_count} error"
-        )
+    workload = (_ACTIVITY_WORKLOAD,) if show_workload else ()
+    print_fields(
+        console, act, (_ACTIVITY_STATUS, *workload, *_ACTIVITY_PLAN), _ACTIVITY_TIMES, _BACKUP_ACTIVITY_DATA,
+        width=_ACTIVITY_LABEL_WIDTH,
+    )
     render_log_table(console, act.log_entries)
+
+
+def print_restore_activity_detail(console: Console, act: RestoreActivity) -> None:
+    """Render the body of the detail view of a restore activity."""
+    print_fields(
+        console, act, _RESTORE_ACTIVITY_FIELDS, _ACTIVITY_TIMES, (_ACTIVITY_TRANSFERRED, _ACTIVITY_PROCESSED),
+        width=_ACTIVITY_LABEL_WIDTH,
+    )
+    render_log_table(console, act.log_entries)
+
+
+def _version_row(label: Markup, value: Markup) -> Markup:
+    """Format one `Label: value` line of the version detail view.
+
+    An empty label continues the value of the line above. Both are Rich markup.
+    """
+    return pad(label, _ACTIVITY_LABEL_WIDTH) + value
 
 
 def print_version_detail(console: Console, v: WorkloadVersion, act: BackupActivity) -> None:
     """Render the version + activity detail view for TABLE output mode."""
     console.print("[bold]── Version[/bold]")
-    console.print(f"Version ID:      {v.version_id}")
-    console.print(f"Workload ID:     {v.workload_id}")
-    console.print(f"Namespace:       {v.namespace}")
+    console.print(_version_row("Version ID:", esc(v.version_id)))
+    console.print(_version_row("Workload ID:", esc(v.workload_id)))
+    console.print(_version_row("Namespace:", esc(v.namespace)))
     if v.locked:
-        console.print("Locked:          🔒")
+        console.print(_version_row("Locked:", "🔒"))
     if v.locations:
-        loc_lines = [fmt_location_name(loc) for loc in v.locations]
-        console.print(f"Locations:       {loc_lines[0]}")
+        loc_lines = [esc(fmt_location_name(loc)) for loc in v.locations]
+        console.print(_version_row("Locations:", loc_lines[0]))
         for line in loc_lines[1:]:
-            console.print(f"                 {line}")
+            console.print(_version_row("", line))
     if v.copy_status is not None:
-        console.print(f"Copy Status:     {fmt_version_copy_status(v.copy_status)}", markup=True)
+        console.print(_version_row("Copy Status:", fmt_version_copy_status(v.copy_status)))
         reason_str = fmt_copy_reason(v.copy_reason)
         if reason_str:
-            console.print(f"                 {reason_str}")
+            console.print(_version_row("", reason_str))
     console.print()
-    console.print(f"[bold]── Activity Detail — {act.workload_name}[/bold]")
+    console.print(f"[bold]── Activity Detail — {esc(act.workload_name)}[/bold]")
     print_activity_detail(console, act)
 
 
 # ── M365 export status ────────────────────────────────────────────────────────
 
-_EXPORT_STATUS_DISPLAY: dict[M365ExportStatus, str] = {
-    M365ExportStatus.READY_TO_DOWNLOAD: "[green]Ready to download[/green]",
-    M365ExportStatus.DOWNLOADED:        "[bright_black]Downloaded[/bright_black]",
-    M365ExportStatus.CANCELED:          "[bright_black]Canceled[/bright_black]",
-    M365ExportStatus.PREPARING:         "[blue]Preparing[/blue]",
-    M365ExportStatus.EXPIRED:           "[yellow]Expired[/yellow]",
-    M365ExportStatus.FAILED:            "[red]Failed[/red]",
-    M365ExportStatus.WARNING:           "[yellow]Warning[/yellow]",
-    M365ExportStatus.UNKNOWN:           "[bright_black]Unknown[/bright_black]",
-}
 
-
-def fmt_export_status(status: M365ExportStatus) -> str:
+def fmt_export_status(status: M365ExportStatus) -> Markup:
     """Return a Rich-formatted label for an M365ExportStatus value."""
     return _EXPORT_STATUS_DISPLAY.get(status, "[bright_black]Unknown[/bright_black]")
 
@@ -774,12 +498,12 @@ def fmt_export_status(status: M365ExportStatus) -> str:
 # ── Infrastructure formatters ─────────────────────────────────────────────────
 
 
-def fmt_server_status(status: ServerStatus) -> str:
+def fmt_server_status(status: ServerStatus) -> Markup:
     """Rich-formatted label for a backup server status."""
     return _SERVER_STATUS_DISPLAY.get(status, f"[dim]{status.value}[/dim]")
 
 
-def fmt_usage_pct(pct: float, *, fixed_width: bool = True) -> str:
+def fmt_usage_pct(pct: float, *, fixed_width: bool = True) -> Markup:
     """Color-coded percentage label; yellow >= 80%, red >= 90%."""
     s = f"{pct:>3.0f}%" if fixed_width else f"{pct:.0f}%"
     if pct >= 90:
@@ -789,7 +513,7 @@ def fmt_usage_pct(pct: float, *, fixed_width: bool = True) -> str:
     return s
 
 
-def fmt_storage_usage(used: str, total: str, pct: float | None) -> str:
+def fmt_storage_usage(used: Markup, total: Markup, pct: float | None) -> Markup:
     """Format combined storage usage cell: 'Z% (X / Y)' with color-coded percentage."""
     if pct is None:
         return "-"
@@ -805,12 +529,12 @@ def fmt_management_url(address: str, port: str) -> str:
     return f"https://{address}"
 
 
-def fmt_remote_storage_status(status: RemoteStorageStatus) -> str:
+def fmt_remote_storage_status(status: RemoteStorageStatus) -> Markup:
     """Rich-formatted label for a remote storage status."""
     return _REMOTE_STORAGE_STATUS_DISPLAY.get(status, f"[dim]{status.value}[/dim]")
 
 
-def fmt_encryption_enabled(enabled: bool) -> str:
+def fmt_encryption_enabled(enabled: bool) -> Markup:
     """Rich-formatted label for the remote storage encryption flag."""
     return "[green]✓ Enabled[/green]" if enabled else "[dim]✗ Disabled[/dim]"
 
@@ -823,12 +547,12 @@ def fmt_remote_storage_type(storage_type: RemoteStorageType, device_model: str) 
     return label
 
 
-def fmt_hypervisor_type(host_type: HypervisorType) -> str:
+def fmt_hypervisor_type(host_type: HypervisorType) -> Markup:
     """Display label for a hypervisor host type."""
     return _HYPERVISOR_TYPE_DISPLAY.get(host_type, f"[dim]{host_type.value}[/dim]")
 
 
-def fmt_remote_storage_usage(used_bytes: int | None, remaining_bytes: int | None) -> str:
+def fmt_remote_storage_usage(used_bytes: int | None, remaining_bytes: int | None) -> Markup:
     """Format the Remote Storage usage column.
 
     Both used and remaining available → "442.8 KB (341.8 GB left)"
@@ -851,7 +575,7 @@ _WEEKDAY_DISPLAY_ORDER = [
 ]
 
 
-def fmt_schedule_str(sch: ProtectionSchedule) -> str:
+def fmt_schedule_str(sch: ProtectionSchedule) -> Markup:
     """Render a ProtectionSchedule to a human-readable string."""
     if sch.frequency == ScheduleFrequency.AFTER_BACKUP:
         return "After Backup"
@@ -868,7 +592,7 @@ def fmt_schedule_str(sch: ProtectionSchedule) -> str:
     return f"Weekly on {days}, {t.hour:02d}:{t.minute:02d}" if t else f"Weekly on {days}"
 
 
-def fmt_hour_ranges(hours: frozenset[int]) -> str:
+def fmt_hour_ranges(hours: frozenset[int]) -> Markup:
     """Collapse a set of allowed hours into 'HH:00–HH:00' range strings."""
     if len(hours) == 24:
         return "unrestricted"
@@ -885,31 +609,27 @@ def fmt_hour_ranges(hours: frozenset[int]) -> str:
     return ", ".join(ranges)
 
 
-def fmt_advanced_rules(retention: ProtectionRetentionPolicy) -> list[str]:
+def fmt_advanced_rules(retention: ProtectionRetentionPolicy) -> list[Markup]:
     """Return individual rule lines for KEEP_ADVANCED retention in detail view."""
     r = retention
-
-    def _d(n: int, unit: str) -> str:
-        return f"{n} {unit}" if n == 1 else f"{n} {unit}s"
-
     lines: list[str] = []
     if r.days:
-        lines.append(f"Keep all versions for {_d(r.days, 'day')}")
+        lines.append(f"Keep all versions for {fmt_count(r.days, 'day')}")
     if r.gfs:
         if r.gfs.daily_versions:
-            lines.append(f"Keep the latest version of the day for {_d(r.gfs.daily_versions, 'day')}")
+            lines.append(f"Keep the latest version of the day for {fmt_count(r.gfs.daily_versions, 'day')}")
         if r.gfs.weekly_versions:
-            lines.append(f"Keep the latest version of the week for {_d(r.gfs.weekly_versions, 'week')}")
+            lines.append(f"Keep the latest version of the week for {fmt_count(r.gfs.weekly_versions, 'week')}")
         if r.gfs.monthly_versions:
-            lines.append(f"Keep the latest version of the month for {_d(r.gfs.monthly_versions, 'month')}")
+            lines.append(f"Keep the latest version of the month for {fmt_count(r.gfs.monthly_versions, 'month')}")
         if r.gfs.yearly_versions:
-            lines.append(f"Keep the latest version of the year for {_d(r.gfs.yearly_versions, 'year')}")
+            lines.append(f"Keep the latest version of the year for {fmt_count(r.gfs.yearly_versions, 'year')}")
     if r.versions:
-        lines.append(f"Number of latest version to keep: {_d(r.versions, 'version')}")
+        lines.append(f"Number of latest versions to keep: {r.versions}")
     return lines
 
 
-def print_retention_detail(console: Console, label: str, retention: ProtectionRetentionPolicy) -> None:
+def print_retention_detail(console: Console, label: Markup, retention: ProtectionRetentionPolicy) -> None:
     """Print a retention field in the get detail view, with multi-line output for KEEP_ADVANCED."""
     if retention.retention_type == RetentionType.KEEP_ADVANCED:
         console.print(f"  {label}")
@@ -931,15 +651,38 @@ def print_backup_window(console: Console, window: MachineBackupWindow) -> None:
         console.print(f"    {_WEEKDAY_LABELS[day]}  {value}")
 
 
+_WORKLOAD_LABEL_WIDTH = 16
+_WORKLOAD_ID_FIELDS: tuple[Field[Workload], ...] = (
+    Field("ID", markup=lambda wl: esc(wl.workload_id)),
+    Field("Namespace", markup=lambda wl: esc(wl.namespace)),
+)
+_WORKLOAD_STATUS_FIELDS: tuple[Field[Workload], ...] = (
+    Field("Status", markup=fmt_workload_status, shown=lambda wl: not wl.is_retired),
+)
+_WORKLOAD_BACKUP_FIELDS: tuple[Field[Workload], ...] = (
+    Field("Plan", markup=lambda wl: esc(wl.plan.name)),
+    Field("Plan ID", markup=lambda wl: esc(wl.plan.plan_id)),
+    Field("Last Backup", lambda wl: fmt_datetime(wl.last_backup_at)),
+    Field("Protected Size", lambda wl: fmt_bytes(wl.protected_data_bytes)),
+    Field(
+        "Copy Size", lambda wl: fmt_bytes(wl.backup_copy_data_bytes), shown=lambda wl: bool(wl.backup_copy_data_bytes),
+    ),
+    Field("Backup Server", markup=lambda wl: esc(fmt_backup_server(wl))),
+    Field("Copy Dest", markup=lambda wl: esc(fmt_backup_copy(wl))),
+)
+
+
 def print_workload_detail(
     console: Console,
     wl: Workload,
     *,
-    type_label: str,
-    info_rows: Sequence[tuple[str, str]] = (),
-    status_rows: Sequence[tuple[str, str]] = (),
+    type_label: Markup,
+    info_rows: Sequence[tuple[Markup, Markup]] = (),
+    status_rows: Sequence[tuple[Markup, Markup]] = (),
 ) -> None:
     """Render the workload detail view shared by the machine, m365, and gws get commands.
+
+    Every row is Rich markup.
 
     Args:
         type_label:  Value of the ``Type:`` row (e.g. "Machine / PC/Mac").
@@ -947,27 +690,16 @@ def print_workload_detail(
         status_rows: Extra (label, value) rows inserted after the Status row in the
                      Backup Status block.
     """
-    def row(label: str, value: str) -> None:
-        console.print(f"  {label}:{' ' * (15 - len(label))}{value}")
-
-    console.print(f"Workload: [bold]{wl.name}[/bold]")
+    console.print(f"Workload: [bold]{esc(wl.name)}[/bold]")
     console.print("[bold]── Workload Information[/bold]")
-    row("ID", wl.workload_id)
-    row("Namespace", wl.namespace)
-    row("Type", type_label)
-    for label, value in info_rows:
-        row(label, value)
+    print_rows(
+        console, [*field_rows(_WORKLOAD_ID_FIELDS, wl), ("Type", type_label), *info_rows],
+        width=_WORKLOAD_LABEL_WIDTH, indent=2,
+    )
     console.print()
     console.print("[bold]── Backup Status[/bold]")
-    if not wl.is_retired:
-        row("Status", fmt_workload_status(wl))
-    for label, value in status_rows:
-        row(label, value)
-    row("Plan", wl.plan.name)
-    row("Plan ID", wl.plan.plan_id)
-    row("Last Backup", fmt_datetime(wl.last_backup_at))
-    row("Protected Size", fmt_bytes(wl.protected_data_bytes))
-    if wl.backup_copy_data_bytes:
-        row("Copy Size", fmt_bytes(wl.backup_copy_data_bytes))
-    row("Backup Server", fmt_backup_server(wl))
-    row("Copy Dest", fmt_backup_copy(wl))
+    print_rows(
+        console,
+        [*field_rows(_WORKLOAD_STATUS_FIELDS, wl), *status_rows, *field_rows(_WORKLOAD_BACKUP_FIELDS, wl)],
+        width=_WORKLOAD_LABEL_WIDTH, indent=2,
+    )

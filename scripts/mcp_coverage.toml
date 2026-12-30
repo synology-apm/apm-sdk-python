@@ -1,10 +1,9 @@
 # mcp_coverage.toml — SDK → MCP tool coverage manifest.
 #
-# Every SDK public method must appear in exactly one [[mapping]] or [[not_exposed]] entry.
-# `make test` runs `scripts/check_mcp_coverage.py` to verify this.
+# Every public async method of the SDK has exactly one entry; scripts/check_mcp_coverage.py verifies this.
 #
-# [[mapping]]   sdk_path is exposed as mcp_tool at the given mode.
-# [[not_exposed]] sdk_path is explicitly excluded with a reason.
+# [[mapping]]     sdk_path is exposed as mcp_tool at the given mode.
+# [[not_exposed]] sdk_path is excluded, for the given reason.
 
 # ── System ────────────────────────────────────────────────────────────────────
 
@@ -90,31 +89,31 @@ mode      = "readonly"
 
 [[mapping]]
 sdk_path = "machine.workloads.get"
-mcp_tool  = "get_machine_workload"
+mcp_tool  = "get_workload"
 mode      = "readonly"
 
 [[not_exposed]]
 sdk_path = "machine.workloads.get_by_name"
-reason   = "internal resolution alias; use list_machine_workloads (keyword) to find the ID, then get_machine_workload by ID"
+reason   = "internal resolution alias; use list_machine_workloads (keyword) to find the ID, then get_workload by its key"
 
 [[mapping]]
 sdk_path = "machine.workloads.backup_now"
-mcp_tool  = "backup_machine_workload"
+mcp_tool  = "backup_workload"
 mode      = "operator"
 
 [[mapping]]
 sdk_path = "machine.workloads.cancel_backup"
-mcp_tool  = "cancel_machine_backup"
+mcp_tool  = "cancel_workload_backup"
 mode      = "operator"
 
 [[mapping]]
 sdk_path = "machine.workloads.lock_version"
-mcp_tool  = "lock_machine_version"
+mcp_tool  = "lock_workload_version"
 mode      = "admin"
 
 [[mapping]]
 sdk_path = "machine.workloads.unlock_version"
-mcp_tool  = "unlock_machine_version"
+mcp_tool  = "unlock_workload_version"
 mode      = "admin"
 
 [[mapping]]
@@ -129,32 +128,32 @@ mode      = "admin"
 
 [[mapping]]
 sdk_path = "machine.workloads.change_plan"
-mcp_tool  = "change_machine_workload_plan"
+mcp_tool  = "change_workload_plan"
 mode      = "admin"
 
 [[mapping]]
 sdk_path = "machine.workloads.retire"
-mcp_tool  = "retire_machine_workload"
+mcp_tool  = "retire_workload"
 mode      = "admin"
 
 [[mapping]]
 sdk_path = "machine.workloads.delete"
-mcp_tool  = "delete_machine_workload"
+mcp_tool  = "delete_workload"
 mode      = "admin"
 
 [[mapping]]
 sdk_path = "machine.workloads.list_versions"
-mcp_tool  = "list_machine_versions"
+mcp_tool  = "list_workload_versions"
 mode      = "readonly"
 
 [[mapping]]
 sdk_path = "machine.workloads.get_version"
-mcp_tool  = "get_machine_version"
+mcp_tool  = "get_workload_version"
 mode      = "readonly"
 
 [[mapping]]
 sdk_path = "machine.workloads.get_latest_version"
-mcp_tool  = "get_machine_version"
+mcp_tool  = "get_workload_version"
 mode      = "readonly"
 note      = "get_latest_version is used when version_id is omitted"
 
@@ -242,61 +241,61 @@ mode      = "readonly"
 
 [[mapping]]
 sdk_path = "m365.workloads.get"
-mcp_tool  = "get_m365_workload"
+mcp_tool  = "get_workload"
 mode      = "readonly"
 
 [[not_exposed]]
 sdk_path = "m365.workloads.get_by_name"
-reason   = "internal resolution alias; use list_m365_workloads (keyword) to find the ID, then get_m365_workload by ID"
+reason   = "internal resolution alias; use list_m365_workloads (keyword) to find the ID, then get_workload by its key"
 
 [[mapping]]
 sdk_path = "m365.workloads.backup_now"
-mcp_tool  = "backup_m365_workload"
+mcp_tool  = "backup_workload"
 mode      = "operator"
 
 [[mapping]]
 sdk_path = "m365.workloads.cancel_backup"
-mcp_tool  = "cancel_m365_backup"
+mcp_tool  = "cancel_workload_backup"
 mode      = "operator"
 
 [[mapping]]
 sdk_path = "m365.workloads.lock_version"
-mcp_tool  = "lock_m365_version"
+mcp_tool  = "lock_workload_version"
 mode      = "admin"
 
 [[mapping]]
 sdk_path = "m365.workloads.unlock_version"
-mcp_tool  = "unlock_m365_version"
+mcp_tool  = "unlock_workload_version"
 mode      = "admin"
 
 [[mapping]]
 sdk_path = "m365.workloads.change_plan"
-mcp_tool  = "change_m365_workload_plan"
+mcp_tool  = "change_workload_plan"
 mode      = "admin"
 
 [[mapping]]
 sdk_path = "m365.workloads.retire"
-mcp_tool  = "retire_m365_workload"
+mcp_tool  = "retire_workload"
 mode      = "admin"
 
 [[mapping]]
 sdk_path = "m365.workloads.delete"
-mcp_tool  = "delete_m365_workload"
+mcp_tool  = "delete_workload"
 mode      = "admin"
 
 [[mapping]]
 sdk_path = "m365.workloads.list_versions"
-mcp_tool  = "list_m365_versions"
+mcp_tool  = "list_workload_versions"
 mode      = "readonly"
 
 [[mapping]]
 sdk_path = "m365.workloads.get_version"
-mcp_tool  = "get_m365_version"
+mcp_tool  = "get_workload_version"
 mode      = "readonly"
 
 [[mapping]]
 sdk_path = "m365.workloads.get_latest_version"
-mcp_tool  = "get_m365_version"
+mcp_tool  = "get_workload_version"
 mode      = "readonly"
 note      = "get_latest_version is used when version_id is omitted"
 
@@ -359,61 +358,63 @@ mode      = "admin"
 
 [[mapping]]
 sdk_path = "m365.exchange_export.list"
-mcp_tool  = "list_exchange_exports"
-mode      = "operator"
+mcp_tool  = "list_m365_exports"
+mode      = "readonly"
 
 [[mapping]]
 sdk_path = "m365.exchange_export.start"
-mcp_tool  = "start_exchange_export"
+mcp_tool  = "start_m365_export"
 mode      = "operator"
 
 [[mapping]]
 sdk_path = "m365.exchange_export.cancel"
-mcp_tool  = "cancel_exchange_export"
+mcp_tool  = "cancel_m365_export"
 mode      = "operator"
 
 [[mapping]]
 sdk_path = "m365.exchange_export.get_download_url_by_activity"
-mcp_tool  = "get_exchange_export_download_url"
+mcp_tool  = "get_m365_export_download_url"
 mode      = "operator"
 
 [[not_exposed]]
 sdk_path = "m365.exchange_export.get_download_url_by_ready_result"
-reason   = "lower-level internal method; covered by get_exchange_export_download_url (by activity)"
+reason   = "lower-level internal method; covered by get_m365_export_download_url (by activity)"
 
-[[not_exposed]]
+[[mapping]]
 sdk_path = "m365.exchange_export.get_activity_by_result"
-reason   = "lower-level internal method used to retrieve activity status from a result object"
+mcp_tool  = "start_m365_export"
+mode      = "operator"
 
 # ── M365 Group Export ─────────────────────────────────────────────────────────
 
 [[mapping]]
 sdk_path = "m365.group_export.list"
-mcp_tool  = "list_group_exports"
-mode      = "operator"
+mcp_tool  = "list_m365_exports"
+mode      = "readonly"
 
 [[mapping]]
 sdk_path = "m365.group_export.start"
-mcp_tool  = "start_group_export"
+mcp_tool  = "start_m365_export"
 mode      = "operator"
 
 [[mapping]]
 sdk_path = "m365.group_export.cancel"
-mcp_tool  = "cancel_group_export"
+mcp_tool  = "cancel_m365_export"
 mode      = "operator"
 
 [[mapping]]
 sdk_path = "m365.group_export.get_download_url_by_activity"
-mcp_tool  = "get_group_export_download_url"
+mcp_tool  = "get_m365_export_download_url"
 mode      = "operator"
 
 [[not_exposed]]
 sdk_path = "m365.group_export.get_download_url_by_ready_result"
-reason   = "lower-level internal method; covered by get_group_export_download_url (by activity)"
+reason   = "lower-level internal method; covered by get_m365_export_download_url (by activity)"
 
-[[not_exposed]]
+[[mapping]]
 sdk_path = "m365.group_export.get_activity_by_result"
-reason   = "lower-level internal method used to retrieve activity status from a result object"
+mcp_tool  = "start_m365_export"
+mode      = "operator"
 
 # ── GWS Workloads ─────────────────────────────────────────────────────────────
 
@@ -424,61 +425,61 @@ mode      = "readonly"
 
 [[mapping]]
 sdk_path = "gws.workloads.get"
-mcp_tool  = "get_gws_workload"
+mcp_tool  = "get_workload"
 mode      = "readonly"
 
 [[not_exposed]]
 sdk_path = "gws.workloads.get_by_name"
-reason   = "internal resolution alias; use list_gws_workloads (keyword) to find the ID, then get_gws_workload by ID"
+reason   = "internal resolution alias; use list_gws_workloads (keyword) to find the ID, then get_workload by its key"
 
 [[mapping]]
 sdk_path = "gws.workloads.backup_now"
-mcp_tool  = "backup_gws_workload"
+mcp_tool  = "backup_workload"
 mode      = "operator"
 
 [[mapping]]
 sdk_path = "gws.workloads.cancel_backup"
-mcp_tool  = "cancel_gws_backup"
+mcp_tool  = "cancel_workload_backup"
 mode      = "operator"
 
 [[mapping]]
 sdk_path = "gws.workloads.lock_version"
-mcp_tool  = "lock_gws_version"
+mcp_tool  = "lock_workload_version"
 mode      = "admin"
 
 [[mapping]]
 sdk_path = "gws.workloads.unlock_version"
-mcp_tool  = "unlock_gws_version"
+mcp_tool  = "unlock_workload_version"
 mode      = "admin"
 
 [[mapping]]
 sdk_path = "gws.workloads.change_plan"
-mcp_tool  = "change_gws_workload_plan"
+mcp_tool  = "change_workload_plan"
 mode      = "admin"
 
 [[mapping]]
 sdk_path = "gws.workloads.retire"
-mcp_tool  = "retire_gws_workload"
+mcp_tool  = "retire_workload"
 mode      = "admin"
 
 [[mapping]]
 sdk_path = "gws.workloads.delete"
-mcp_tool  = "delete_gws_workload"
+mcp_tool  = "delete_workload"
 mode      = "admin"
 
 [[mapping]]
 sdk_path = "gws.workloads.list_versions"
-mcp_tool  = "list_gws_versions"
+mcp_tool  = "list_workload_versions"
 mode      = "readonly"
 
 [[mapping]]
 sdk_path = "gws.workloads.get_version"
-mcp_tool  = "get_gws_version"
+mcp_tool  = "get_workload_version"
 mode      = "readonly"
 
 [[mapping]]
 sdk_path = "gws.workloads.get_latest_version"
-mcp_tool  = "get_gws_version"
+mcp_tool  = "get_workload_version"
 mode      = "readonly"
 note      = "get_latest_version is used when version_id is omitted"
 

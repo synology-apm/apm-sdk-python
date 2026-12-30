@@ -1,0 +1,59 @@
+=== default
+$ synology-apm-cli machine sandbox vnc prod-server-01
+exit code: 0
+--- stdout
+vnc://127.0.0.1:50123
+--- stderr
+⚠ No password: anyone on this computer can connect. Press Ctrl+C to close.
+VNC relay closed.
+
+=== direct
+$ synology-apm-cli machine sandbox vnc --id sandbox --port 5901
+exit code: 0
+--- stdout
+vnc://127.0.0.1:5901
+--- stderr
+⚠ No password: anyone on this computer can connect. Press Ctrl+C to close.
+VNC relay closed.
+
+=== no arguments
+$ synology-apm-cli machine sandbox vnc
+exit code: 2
+--- stderr
+Usage: synology-apm-cli machine sandbox vnc [OPTIONS] [name]
+Try 'synology-apm-cli machine sandbox vnc -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --id.                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli machine sandbox vnc vm-web-01 --id vm
+exit code: 2
+--- stderr
+✗ NAME and --id are mutually exclusive
+
+=== no sandbox
+$ synology-apm-cli machine sandbox vnc vm-web-01
+exit code: 1
+--- stderr
+✗ vm-web-01 has no ongoing sandbox.
+
+=== several sandboxes
+$ synology-apm-cli machine sandbox vnc prod-server-01
+exit code: 1
+--- stderr
+✗ prod-server-01 has 2 ongoing sandboxes; choose one with --id:
+  rst-uid-001  drill-01
+  123e4567-e89b-12d3-a456-426614174096  -
+
+=== port in use
+$ synology-apm-cli machine sandbox vnc prod-server-01 --port 5901
+exit code: 1
+--- stderr
+✗ Could not open the VNC relay: Address already in use
+
+=== port out of range
+$ synology-apm-cli machine sandbox vnc prod-server-01 --port 65536
+exit code: 2
+--- stderr
+✗ --port 65536 is not between 0 and 65535

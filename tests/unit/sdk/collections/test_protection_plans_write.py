@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from yarl import URL
 
-from synology_apm.sdk._http import WebAPISession
+from synology_apm.sdk._transport import WebAPISession
 from synology_apm.sdk.collections.protection_plans import GWSPlanCollection, M365PlanCollection, MachinePlanCollection
 from synology_apm.sdk.enums import (
     MachineOsType,
@@ -92,7 +92,7 @@ async def test_machine_create_missing_id_in_response_raises_api_error() -> None:
 
 def test_machine_create_immutable_non_keep_days_raises_value_error() -> None:
     """MachinePlanCreateRequest with is_immutable=True and non-KEEP_DAYS retention raises ValueError."""
-    with pytest.raises(ValueError, match="(?i)immutable"):
+    with pytest.raises(ValueError, match=r"(?i)immutable"):
         MachinePlanCreateRequest(
             name="Immutable Plan",
             retention=ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_ALL),
@@ -579,7 +579,6 @@ def test_event_trigger_on_use_main_schedule_task_allowed() -> None:
 
 
 def test_machine_plan_weekly_main_schedule_no_weekdays_raises() -> None:
-    """MachinePlanCreateRequest with WEEKLY main schedule and no weekdays raises ValueError."""
     with pytest.raises(ValueError, match="weekday"):
         MachinePlanCreateRequest(
             name="Daily Backup",
@@ -589,7 +588,6 @@ def test_machine_plan_weekly_main_schedule_no_weekdays_raises() -> None:
 
 
 def test_machine_plan_task_after_backup_schedule_raises() -> None:
-    """MachinePlanCreateRequest with AFTER_BACKUP task schedule raises ValueError."""
     _DAILY = ProtectionSchedule(frequency=ScheduleFrequency.DAILY, start_time=time(9, 0))
     _KEEP_DAYS = ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=7)
     tasks = (
@@ -625,7 +623,6 @@ def test_machine_plan_task_invalid_os_type_raises() -> None:
 
 
 def test_machine_plan_task_vm_scope_not_none_raises() -> None:
-    """MachinePlanCreateRequest with VM task scope != None raises ValueError."""
     _DAILY = ProtectionSchedule(frequency=ScheduleFrequency.DAILY, start_time=time(9, 0))
     _KEEP_DAYS = ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=7)
     tasks = (

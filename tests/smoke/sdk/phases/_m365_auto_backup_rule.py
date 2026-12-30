@@ -4,6 +4,7 @@ Tests user-service rule create/update/delete and the duplicate-create error path
 collaboration service settings enable/change-plan/disable.
 
 Reads from ctx.data:
+  m365_tenant: M365TenantInfo | None — from m365 phase (optional); if absent, fetches directly
   servers: list[BackupServer]  — from infra phase (optional); if absent, fetches servers directly
 
 Writes to ctx.data: nothing (self-contained; test plans and test rule deleted before phase exits)
@@ -136,7 +137,7 @@ async def run(ctx: SmokeContext) -> None:
                     await apm.m365.plans.delete(_p)
                     deleted = True
                     break
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 -- cleanup: retried, then reported
                     last_exc = exc
                     removed_workloads += await _delete_plan_workloads(apm, tenant_id, _p)
                     if attempt < _M365_PLAN_DELETE_RETRIES:
@@ -160,13 +161,13 @@ async def _delete_plan_workloads(apm: APMClient, tenant_id: str, plan: Protectio
     for workload_type in M365WorkloadType:
         try:
             workloads, _total = await apm.m365.workloads.list(tenant_id, workload_type, plan=[plan])
-        except Exception:
+        except Exception:  # noqa: BLE001 -- best-effort cleanup
             continue
         for workload in workloads:
             try:
                 await apm.m365.workloads.delete(workload)
                 removed += 1
-            except Exception:
+            except Exception:  # noqa: BLE001 -- best-effort cleanup
                 pass
     return removed
 

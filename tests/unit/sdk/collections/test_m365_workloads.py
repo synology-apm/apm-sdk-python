@@ -119,7 +119,7 @@ async def test_list_requires_tenant_id_and_does_not_call_tenants_endpoint() -> N
         m.post(WORKLOAD_POST_URL, payload={"m365Workloads": [SAMPLE_M365_WORKLOAD]})
 
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
         await session.disconnect()
 
     assert len(workloads) == 1
@@ -180,7 +180,7 @@ async def test_list_namespace_resolves_backup_server_id_and_filters_server_side(
         mock_post.return_value = {"m365Workloads": [SAMPLE_M365_WORKLOAD]}
 
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE, namespace=[BS_NAMESPACE])
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE, namespace=[BS_NAMESPACE])
 
     # backupServerUids contains the resolved backup_server_id (not namespace)
     posted_filter = mock_post.call_args[1]["json"]["filter"]
@@ -268,7 +268,7 @@ async def test_list_parses_workload_category() -> None:
         m.post(WORKLOAD_POST_URL, payload={"m365Workloads": [SAMPLE_M365_WORKLOAD]})
 
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
         await session.disconnect()
 
     assert workloads[0].category == WorkloadCategory.M365
@@ -280,7 +280,7 @@ async def test_list_parses_workload_fields() -> None:
         m.post(WORKLOAD_POST_URL, payload={"m365Workloads": [SAMPLE_M365_WORKLOAD]})
 
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
         await session.disconnect()
 
     wl = workloads[0]
@@ -308,7 +308,7 @@ async def test_list_parses_archive_plan_type_as_retirement_plan() -> None:
         m.post(WORKLOAD_POST_URL, payload={"m365Workloads": [archived_workload]})
 
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE, is_retired=True)
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE, is_retired=True)
         await session.disconnect()
 
     wl = workloads[0]
@@ -318,13 +318,12 @@ async def test_list_parses_archive_plan_type_as_retirement_plan() -> None:
 
 
 async def test_list_parses_backup_server() -> None:
-    """backup_server should be correctly parsed from backupServerInfo."""
     async with connected_session() as (session, m):
 
         m.post(WORKLOAD_POST_URL, payload={"m365Workloads": [SAMPLE_M365_WORKLOAD]})
 
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
         await session.disconnect()
 
     loc = workloads[0].backup_server
@@ -343,7 +342,7 @@ async def test_list_backup_server_none_when_missing() -> None:
         m.post(WORKLOAD_POST_URL, payload={"m365Workloads": [raw]})
 
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
         await session.disconnect()
 
     assert workloads[0].backup_server is None
@@ -356,14 +355,13 @@ async def test_list_backup_copy_destination_none_when_empty() -> None:
         m.post(WORKLOAD_POST_URL, payload={"m365Workloads": [SAMPLE_M365_WORKLOAD]})
 
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
         await session.disconnect()
 
     assert workloads[0].backup_copy_destination is None
 
 
 async def test_list_parses_backup_copy_data_bytes() -> None:
-    """copyUsage from the response should be parsed into backup_copy_data_bytes."""
     async with connected_session() as (session, m):
 
         raw = {**SAMPLE_M365_WORKLOAD, "copyUsage": "209715200"}
@@ -398,7 +396,7 @@ async def test_list_skips_unknown_workload_type() -> None:
         m.post(WORKLOAD_POST_URL, payload={"m365Workloads": [SAMPLE_M365_WORKLOAD, unknown]})
 
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
         await session.disconnect()
 
     assert len(workloads) == 1
@@ -442,7 +440,7 @@ async def test_get_raises_not_found() -> None:
 
 
 async def test_get_raises_not_found_for_http_404() -> None:
-    """get() populates the resource fields when the lookup answers HTTP 404 (observed live behavior)."""
+    """get() populates the resource fields when the lookup answers HTTP 404."""
     async with connected_session() as (session, m):
         m.post(WORKLOAD_POST_URL, status=404)
         with pytest.raises(ResourceNotFoundError) as exc_info:
@@ -453,6 +451,19 @@ async def test_get_raises_not_found_for_http_404() -> None:
 
     assert_resource_error(exc_info, resource_type="M365Workload", resource_id="bad-uid")
     assert exc_info.value.error_code == 404
+
+
+async def test_get_skips_entry_of_unknown_workload_type() -> None:
+    """get() passes over an entry whose workload type is unknown and returns the next one."""
+    unknown = {**SAMPLE_M365_WORKLOAD, "uid": "wl-unknown", "workloadType": "NO_SUCH_TYPE"}
+    async with connected_session() as (session, m):
+        m.post(WORKLOAD_POST_URL, payload={"m365Workloads": [unknown, SAMPLE_M365_WORKLOAD]})
+        wl = await M365WorkloadCollection(session).get(
+            WORKLOAD_UID, NAMESPACE, tenant_id=TENANT_ID, workload_type=M365WorkloadType.EXCHANGE
+        )
+        await session.disconnect()
+
+    assert wl.workload_id == WORKLOAD_UID
 
 
 # ── M365WorkloadCollection.get_by_name() ──────────────────────────────────
@@ -504,6 +515,52 @@ async def test_get_by_name_matches_user_principal_name(name: str) -> None:
     assert wl.workload_id == WORKLOAD_UID
 
 
+async def test_get_by_name_matches_a_site_by_name_only() -> None:
+    """get_by_name() does not match a SharePoint site by its URL."""
+    site_url = "https://contoso.sharepoint.com/sites/hr"
+    site = {
+        **SAMPLE_M365_WORKLOAD,
+        "workloadType": "SITE",
+        "entityMeta": {"spec": {"tenantId": TENANT_ID, "siteInfo": {"url": site_url, "siteName": "HR"}}},
+    }
+    async with connected_session() as (session, m):
+        m.post(WORKLOAD_POST_URL, payload={"m365Workloads": [site], "total": 1})
+        with pytest.raises(ResourceNotFoundError) as exc_info:
+            await M365WorkloadCollection(session).get_by_name(
+                site_url, TENANT_ID, workload_type=M365WorkloadType.SHAREPOINT
+            )
+        await session.disconnect()
+
+    assert_resource_error(exc_info, resource_type="M365Workload", resource_id=site_url)
+
+
+def _user_workload(uid: str, user_info: dict[str, str]) -> dict[str, Any]:
+    entity_meta = {"spec": {"tenantId": TENANT_ID, "userInfo": user_info}}
+    return {**SAMPLE_M365_WORKLOAD, "uid": uid, "entityMeta": entity_meta}
+
+
+async def test_get_by_name_empty_name_does_not_match_a_missing_upn() -> None:
+    """get_by_name("") does not match a user that has a display name but no UPN."""
+    async with connected_session() as (session, m):
+        m.post(WORKLOAD_POST_URL, payload={"m365Workloads": [_user_workload("wl-1", {"userName": "Alice"})]})
+        with pytest.raises(ResourceNotFoundError) as exc_info:
+            await M365WorkloadCollection(session).get_by_name("", TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        await session.disconnect()
+
+    assert_resource_error(exc_info, resource_type="M365Workload", resource_id="")
+
+
+async def test_get_by_name_empty_name_matches_an_empty_display_name() -> None:
+    workloads = [_user_workload("wl-1", {"userName": "Alice"}), _user_workload("wl-2", {})]
+    async with connected_session() as (session, m):
+        m.post(WORKLOAD_POST_URL, payload={"m365Workloads": workloads})
+        wl = await M365WorkloadCollection(session).get_by_name("", TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        await session.disconnect()
+
+    assert wl.workload_id == "wl-2"
+    assert wl.name == ""
+
+
 async def test_get_by_name_raises_not_found_when_keyword_returns_empty() -> None:
     """get_by_name("no-such-name") raises ResourceNotFoundError when keyword search returns nothing."""
     async with connected_session() as (session, m):
@@ -549,7 +606,7 @@ async def test_get_by_name_does_not_match_workload_id() -> None:
 # ── M365WorkloadCollection.list(keyword=) ────────────────────────────────
 
 
-@pytest.mark.parametrize("is_retired,expected_plan_type", [
+@pytest.mark.parametrize(("is_retired", "expected_plan_type"), [
     (False, "BACKUP"),
     (True, "ARCHIVE"),
 ])
@@ -600,7 +657,6 @@ async def test_get_by_name_default_sends_plantype_backup() -> None:
 
 
 async def test_list_keyword_is_passed_in_filter_body() -> None:
-    """list(keyword=...) should include keyword in the POST body."""
     from unittest.mock import AsyncMock, patch
 
     session = make_session()
@@ -613,6 +669,16 @@ async def test_list_keyword_is_passed_in_filter_body() -> None:
     _, kwargs = mock_post.call_args
     body = kwargs["json"]["filter"]
     assert body["keyword"] == "testuser4"
+
+
+async def test_list_does_not_send_an_empty_keyword() -> None:
+    async with connected_session() as (session, m):
+        m.post(WORKLOAD_POST_URL, payload={"m365Workloads": [], "total": 0})
+        await M365WorkloadCollection(session).list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE, keyword="")
+        body = request_json(m, ("POST", URL(WORKLOAD_POST_URL)))["filter"]
+        await session.disconnect()
+
+    assert "keyword" not in body
 
 
 @pytest.mark.parametrize("field_name", ["keyword", "planUids", "backupStatus"])
@@ -782,7 +848,7 @@ async def test_list_parses_deleting_backup_status() -> None:
         m.post(WORKLOAD_POST_URL, payload={"m365Workloads": [deleting_workload]})
 
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
         await session.disconnect()
 
     wl = workloads[0]
@@ -930,7 +996,7 @@ async def test_list_survives_null_m365_workloads_key() -> None:
         m.post(WORKLOAD_POST_URL, payload={"m365Workloads": None})
 
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
         await session.disconnect()
 
     assert workloads == []

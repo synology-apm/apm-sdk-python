@@ -1,8 +1,8 @@
 """Plan domain phase: apm.plans, apm.retirement_plans, apm.tiering_plans.
 
-Runs first among the workload-related phases (before machine/m365) so that
-ctx.data["protection_plans"] and ctx.data["retirement_plans"] are available to the machine
-phase's apm.machine.workloads.change_plan() round trips. Reads ctx.data["remote_storages"]
+Runs before the workload phases so that ctx.data["protection_plans"] and
+ctx.data["retirement_plans"] are available to the m365 and gws phases' change_plan() round trips
+and to the guard checks of all three. Reads ctx.data["remote_storages"]
 (from the infra phase) for the tiering destination-resolution check.
 """
 from __future__ import annotations

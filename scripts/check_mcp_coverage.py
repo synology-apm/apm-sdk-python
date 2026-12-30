@@ -35,6 +35,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from synology_apm.sdk import APMError
+
 MANIFEST = Path(__file__).parent / "mcp_coverage.toml"
 
 # Session lifecycle methods, not domain operations — excluded from SDK surface walk.
@@ -57,7 +59,7 @@ def _resolve_sdk_path(client: Any, path: str) -> bool:
     for segment in path.split("."):
         try:
             obj = getattr(obj, segment)
-        except Exception:
+        except (AttributeError, APMError):
             return False
     return _is_async_api(obj)
 
@@ -67,7 +69,7 @@ def _walk_sdk_surface(obj: Any, prefix: str = "") -> set[str]:
 
     Recurses into properties/attributes that are themselves SDK collection
     instances (identified by their module living under synology_apm.sdk.collections);
-    a try/except around each getattr safely skips properties that raise before
+    a try/except around each getattr skips properties that raise an APMError before
     connect() (e.g. APMClient.my_server) without needing to special-case them.
     """
     paths: set[str] = set()
@@ -76,7 +78,7 @@ def _walk_sdk_surface(obj: Any, prefix: str = "") -> set[str]:
             continue
         try:
             member = getattr(obj, name)
-        except Exception:
+        except APMError:
             continue
         path = f"{prefix}.{name}" if prefix else name
         if _is_async_api(member):
@@ -124,7 +126,7 @@ def main() -> int:
 
     try:
         required_modes = tool_required_modes()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 -- reported as a finding of this check
         errors.append(f"failed to instantiate MCP server: {exc}")
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)

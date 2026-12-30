@@ -1,4 +1,4 @@
-"""Unit tests for synology_apm.sdk._http.WebAPISession: downloads and debug logging.
+"""Unit tests for synology_apm.sdk._transport.WebAPISession: downloads and debug logging.
 
 Covers download_file(), debug-mode request/response logging, response-body
 preservation on errors, and non-JSON body handling. Uses aiointercept to mock
@@ -87,7 +87,6 @@ def test_apm_error_str_includes_response_body() -> None:
 
 
 def test_apm_error_str_without_response_body_returns_message_only() -> None:
-    """`__str__` should return only the message when response_body is absent."""
     from synology_apm.sdk.exceptions import APIError
 
     err = APIError("Simple error")
@@ -132,7 +131,7 @@ async def test_download_file_reassembles_content_across_buffer_flushes(tmp_path:
 
     # A 1-byte threshold forces the >= _DOWNLOAD_WRITE_BUFFER_SIZE branch to flush-and-clear
     # on every network chunk received, instead of only the single trailing flush after the loop.
-    with patch("synology_apm.sdk._http._DOWNLOAD_WRITE_BUFFER_SIZE", 1):
+    with patch("synology_apm.sdk._transport.download._DOWNLOAD_WRITE_BUFFER_SIZE", 1):
         async with aiointercept(mock_external_urls=True) as m:
             m.get(TESTUSER_LOGIN_URL, payload=LOGIN_OK)
             await session.connect()
@@ -182,7 +181,7 @@ async def test_download_file_removes_partial_file_on_error(tmp_path: Path) -> No
 
         # Simulate an error during iter_chunked by making write() raise
         with (
-            patch("synology_apm.sdk._http.os.unlink") as mock_unlink,
+            patch("synology_apm.sdk._transport.download.os.unlink") as mock_unlink,
             patch("builtins.open", side_effect=OSError("disk full")),
             pytest.raises(OSError, match="disk full"),
         ):
@@ -242,7 +241,6 @@ async def test_download_file_raises_api_error_on_4xx(tmp_path: Path) -> None:
 
 
 async def test_download_file_not_connected_raises_authentication_error(tmp_path: Path) -> None:
-    """download_file() raises AuthenticationError when called without connecting first."""
     session = make_session()
     dest = tmp_path / "out.pst"
     with pytest.raises(AuthenticationError, match="not connected"):
@@ -274,7 +272,7 @@ async def test_download_file_unlink_failure_during_write_error_is_swallowed(tmp_
         m.get(f"{BASE_URL}/portal/download/token4", body=b"partial")
 
         with (
-            patch("synology_apm.sdk._http.os.unlink", side_effect=OSError("unlink failed")),
+            patch("synology_apm.sdk._transport.download.os.unlink", side_effect=OSError("unlink failed")),
             patch("builtins.open", side_effect=OSError("disk full")),
             pytest.raises(OSError, match="disk full"),
         ):
@@ -375,7 +373,6 @@ _DEBUG_RESP_RE = re.compile(
 
 
 async def test_debug_mode_logs_login_request_and_response(capsys: pytest.CaptureFixture[str]) -> None:
-    """With debug=True, _do_login() calls _debug_print_request and _debug_print_response."""
     session = make_session(debug=True)
     async with aiointercept(mock_external_urls=True) as m:
         await connect_session(m, session)
@@ -385,7 +382,6 @@ async def test_debug_mode_logs_login_request_and_response(capsys: pytest.Capture
 
 
 async def test_debug_mode_logs_api_request_and_response(capsys: pytest.CaptureFixture[str]) -> None:
-    """With debug=True, _request() calls _debug_print_request and _debug_print_response."""
     session = make_session(debug=True)
     async with aiointercept(mock_external_urls=True) as m:
         await connect_session(m, session)
@@ -397,20 +393,23 @@ async def test_debug_mode_logs_api_request_and_response(capsys: pytest.CaptureFi
 
 
 async def test_download_file_debug_mode_logs_request_and_response(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """With debug=True, download_file() logs the URL and response status to stderr."""
+    """With debug=True, download_file() logs the host and response status to stderr, but not
+    the rest of the URL: the link alone is enough to download the file."""
     session = make_session(debug=True)
     dest = tmp_path / "out.pst"
+    url = f"{BASE_URL}/portal/download/SeCrEt1?token=SeCrEt2"
     async with aiointercept(mock_external_urls=True) as m:
         await connect_session(m, session)
-        m.get(f"{BASE_URL}/portal/download/dbg", body=b"data")
-        await session.download_file(f"{BASE_URL}/portal/download/dbg", str(dest))
+        m.get(url, body=b"data")
+        await session.download_file(url, str(dest))
         await disconnect_session(m, session)
-    captured = capsys.readouterr()
-    assert "/portal/download/dbg" in captured.err
+    err = capsys.readouterr().err
+    assert re.search(rf"→ \[#\d+\] GET {re.escape(BASE_URL)}/\*\*\*\x1b", err)
+    assert re.search(rf"← \[#\d+\] 200\S* \S*GET {re.escape(BASE_URL)}/\*\*\* \(", err)
+    assert "SeCrEt" not in err
 
 
 async def test_debug_mode_post_request_logs_body(capsys: pytest.CaptureFixture[str]) -> None:
-    """With debug=True, _request() logs the POST body to stderr."""
     session = make_session(debug=True)
     async with aiointercept(mock_external_urls=True) as m:
         await connect_session(m, session)

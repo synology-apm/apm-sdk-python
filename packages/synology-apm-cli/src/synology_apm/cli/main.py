@@ -3,15 +3,8 @@ from __future__ import annotations
 
 import typer
 
-from synology_apm.cli.commands import activity as activity_commands
-from synology_apm.cli.commands import config as config_commands
-from synology_apm.cli.commands import gws as gws_commands
-from synology_apm.cli.commands import infra as infra_commands
-from synology_apm.cli.commands import log as log_commands
-from synology_apm.cli.commands import m365 as m365_commands
-from synology_apm.cli.commands import machine as machine_commands
-from synology_apm.cli.commands import plan as plan_commands
-from synology_apm.cli.commands import saas as saas_commands
+from synology_apm.cli._context import AppContext
+from synology_apm.cli._lazy import add_lazy_group
 
 app = typer.Typer(
     name="synology-apm-cli",
@@ -21,7 +14,8 @@ app = typer.Typer(
 Connection settings (priority: high → low):
   1. CLI flags     --profile / --host / --username / --password / --no-verify-ssl
   2. Env vars      APM_PROFILE, APM_HOST, APM_USERNAME, APM_PASSWORD, APM_NO_VERIFY_SSL
-  3. Config file   ~/.config/synology-apm/config.toml (set with synology-apm-cli config set)
+  3. Config file   $XDG_CONFIG_HOME/synology-apm/config.toml if that variable is set, else
+                   ~/.config/synology-apm/config.toml (set with synology-apm-cli config set)
 
 \b
 Examples:
@@ -34,12 +28,13 @@ Output format (-o / --output):
   table   Rich table (default)
   json    JSON; pipe to jq: synology-apm-cli machine list -o json | jq '.[].name'
   yaml    YAML format
+  csv     CSV (list commands only)
 
 \b
 Exit codes:
   0  Success
-  1  General error (API error, invalid argument)
-  2  Authentication failure (bad credentials, session expired)
+  1  General error (API error, failed operation)
+  2  Usage error (missing, unknown or invalid input), or authentication failure
   3  Connection failure (host unreachable, TLS error)
   4  User cancelled (answered no to a confirmation prompt)
   5  Feature not supported by this APM version
@@ -65,27 +60,31 @@ def _root_callback(
     ),
     debug: bool = typer.Option(False, "--debug", hidden=True, help="Print API requests/responses to stderr."),
 ) -> None:
-    ctx.ensure_object(dict)
-    ctx.obj.update({
-        "host": host,
-        "username": username,
-        "password": password,
-        "profile": profile,
-        "no_verify_ssl": no_verify_ssl,
-        "no_input": no_input,
-        "debug": debug,
-    })
+    ctx.obj = AppContext(
+        host=host,
+        username=username,
+        password=password,
+        profile=profile,
+        no_verify_ssl=no_verify_ssl,
+        no_input=no_input,
+        debug=debug,
+    )
 
 
-app.add_typer(config_commands.app, name="config")
-app.add_typer(machine_commands.app, name="machine")
-app.add_typer(saas_commands.app, name="saas")
-app.add_typer(m365_commands.app, name="m365")
-app.add_typer(gws_commands.app, name="gws")
-app.add_typer(plan_commands.app, name="plan")
-app.add_typer(activity_commands.app, name="activity")
-app.add_typer(infra_commands.app, name="infra")
-app.add_typer(log_commands.app, name="log")
+# A group's module is imported when its commands are needed, so its help text is here, where `--help`
+# finds it without the import.
+add_lazy_group(app, "config", help=(
+    "Manage APM connection settings ($XDG_CONFIG_HOME/synology-apm/config.toml if that variable is set, "
+    "else ~/.config/synology-apm/config.toml)."
+))
+add_lazy_group(app, "machine", help="Manage Machine Workloads (PC / PS / VM / FS).")
+add_lazy_group(app, "saas", help="List connected SaaS applications (M365 / GWS).")
+add_lazy_group(app, "m365", help="Manage Microsoft 365 backup resources.")
+add_lazy_group(app, "gws", help="Manage Google Workspace backup resources.")
+add_lazy_group(app, "plan", help="Manage Protection Plans, Retirement Plans, and Tiering Plans.")
+add_lazy_group(app, "activity", help="Query activity records.")
+add_lazy_group(app, "infra", help="Show APM infrastructure information (Management Server and Backup Server).")
+add_lazy_group(app, "log", help="Query backup server logs.")
 
 
 def main() -> None:

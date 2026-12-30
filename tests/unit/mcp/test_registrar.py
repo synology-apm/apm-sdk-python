@@ -1,9 +1,12 @@
 """Tests for _registrar.py: ToolRegistrar."""
 from __future__ import annotations
 
+import json
+from typing import Any
+
 import pytest
 from fastmcp import FastMCP
-from fastmcp.exceptions import NotFoundError
+from fastmcp.exceptions import NotFoundError, ToolError
 
 
 class TestToolRegistrar:
@@ -58,12 +61,12 @@ class TestToolRegistrar:
         registrar = ToolRegistrar(server, "admin")
 
         @registrar.tool("operator", description="...")
-        async def backup_machine_workload() -> str:
+        async def backup_workload() -> str:
             return "ok"
 
-        tool = await server.get_tool("backup_machine_workload")
+        tool = await server.get_tool("backup_workload")
         assert tool is not None
-        assert tool.name == "backup_machine_workload"
+        assert tool.name == "backup_workload"
 
     @pytest.mark.asyncio
     async def test_direct_call_form_registers_under_given_name(self) -> None:
@@ -112,6 +115,38 @@ class TestToolRegistrar:
             await server.call_tool("delete_thing", {})
 
 
+class TestErrorConversion:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("name", [None, "get_thing"], ids=["decorator", "given-name"])
+    async def test_a_registered_function_fails_with_the_structured_error(self, name: str | None) -> None:
+        from synology_apm.mcp._registrar import ToolRegistrar
+
+        server = FastMCP("test")
+
+        async def get_thing(thing_id: str) -> str:
+            raise ValueError(f"bad {thing_id}")
+
+        ToolRegistrar(server, "admin").tool(name=name, description="...")(get_thing)
+
+        with pytest.raises(ToolError) as exc_info:
+            await server.call_tool("get_thing", {"thing_id": "t-1"})
+        assert json.loads(str(exc_info.value)) == {"error": "invalid_argument", "message": "bad t-1"}
+
+    @pytest.mark.asyncio
+    async def test_an_already_structured_error_passes_unchanged(self) -> None:
+        from synology_apm.mcp._registrar import ToolRegistrar
+
+        server = FastMCP("test")
+
+        @ToolRegistrar(server, "admin").tool(description="...")
+        async def get_thing() -> str:
+            raise ToolError('{"error": "not_found"}')
+
+        with pytest.raises(ToolError) as exc_info:
+            await server.call_tool("get_thing", {})
+        assert str(exc_info.value) == '{"error": "not_found"}'
+
+
 class TestToolAnnotations:
     @pytest.mark.asyncio
     async def test_readonly_tool_gets_read_only_hint(self) -> None:
@@ -132,63 +167,55 @@ class TestToolAnnotations:
         assert tool.annotations.idempotent_hint is True
 
     @pytest.mark.asyncio
-    async def test_delete_tool_gets_destructive_hint(self) -> None:
+    @pytest.mark.parametrize(
+        ("declared", "destructive", "idempotent"),
+        [({}, False, False), ({"destructive": True}, True, False), ({"idempotent": True}, False, True)],
+        ids=["nothing", "destructive", "idempotent"],
+    )
+    @pytest.mark.parametrize("name", ["delete_x", "retire_x", "update_x", "cancel_x"])
+    async def test_hints_follow_the_declaration_and_not_the_name(
+        self, name: str, declared: dict[str, Any], destructive: bool, idempotent: bool,
+    ) -> None:
         from synology_apm.mcp._registrar import ToolRegistrar
 
         server = FastMCP("test")
-        registrar = ToolRegistrar(server, "admin")
 
-        @registrar.tool("admin", description="A delete tool.")
-        async def delete_thing() -> str:
-            return "deleted"
+        async def _tool(thing_id: str) -> str:
+            return thing_id
 
-        tool = await server.get_tool("delete_thing")
+        ToolRegistrar(server, "admin").tool("admin", name=name, description="A tool.", **declared)(_tool)
+
+        tool = await server.get_tool(name)
         assert tool is not None
         assert tool.annotations is not None
-        assert tool.annotations.destructive_hint is True
         assert tool.annotations.read_only_hint is False
-        assert tool.annotations.idempotent_hint is False
+        assert tool.annotations.destructive_hint is destructive
+        assert tool.annotations.idempotent_hint is idempotent
 
-    @pytest.mark.asyncio
-    async def test_retire_tool_gets_destructive_hint(self) -> None:
+    @pytest.mark.parametrize("declared", [{"destructive": True}, {"idempotent": True}], ids=lambda d: next(iter(d)))
+    def test_a_readonly_tool_declares_neither(self, declared: dict[str, Any]) -> None:
         from synology_apm.mcp._registrar import ToolRegistrar
 
-        server = FastMCP("test")
-        registrar = ToolRegistrar(server, "admin")
+        with pytest.raises(ValueError, match="A readonly tool is never destructive and is always idempotent"):
+            ToolRegistrar(FastMCP("test"), "admin").tool(description="A tool.", **declared)
 
-        @registrar.tool("admin", description="A retire tool.")
-        async def retire_thing() -> str:
-            return "retired"
-
-        tool = await server.get_tool("retire_thing")
-        assert tool is not None
-        assert tool.annotations is not None
-        assert tool.annotations.destructive_hint is True
-
-    @pytest.mark.asyncio
-    async def test_update_tool_gets_idempotent_hint(self) -> None:
+    def test_unknown_required_mode_is_rejected(self) -> None:
         from synology_apm.mcp._registrar import ToolRegistrar
 
-        server = FastMCP("test")
-        registrar = ToolRegistrar(server, "admin")
+        with pytest.raises(ValueError, match="'superuser' is not an operation mode"):
+            ToolRegistrar(FastMCP("test"), "admin").tool("superuser", description="A tool.")
 
-        @registrar.tool("admin", description="An update tool.")
-        async def update_thing() -> str:
-            return "updated"
+    def test_create_server_rejects_an_unknown_mode(self) -> None:
+        from synology_apm.mcp._server import create_server
 
-        tool = await server.get_tool("update_thing")
-        assert tool is not None
-        assert tool.annotations is not None
-        assert tool.annotations.idempotent_hint is True
-        assert tool.annotations.destructive_hint is False
-        assert tool.annotations.read_only_hint is False
+        with pytest.raises(ValueError, match="'superuser' is not an operation mode"):
+            create_server(mode="superuser")
 
     @pytest.mark.asyncio
     async def test_plain_mutation_tool_gets_no_hints(self) -> None:
-        """A tool that is neither list/get, delete_*/retire_*, nor update_* (e.g. an
-        operator-mode action like backup_*) should get all hints False -- not left
-        unset -- since "not read-only, not destructive, not idempotent" is itself a
-        meaningful, accurate signal for a plain triggered action."""
+        """A tool that declares nothing (e.g. an operator-mode action like backup_*)
+        should get all hints False -- not left unset -- since "not read-only, not
+        destructive, not idempotent" is itself a meaningful, accurate signal for a plain triggered action."""
         from synology_apm.mcp._registrar import ToolRegistrar
 
         server = FastMCP("test")
@@ -205,25 +232,6 @@ class TestToolAnnotations:
         assert tool.annotations.destructive_hint is False
         assert tool.annotations.idempotent_hint is False
 
-    @pytest.mark.asyncio
-    async def test_direct_call_form_derives_hints_from_given_name(self) -> None:
-        """The name= override (used by dynamically-named factory tools) must drive
-        the annotation heuristics too, not just the underlying function's __name__."""
-        from synology_apm.mcp._registrar import ToolRegistrar
-
-        server = FastMCP("test")
-        registrar = ToolRegistrar(server, "admin")
-
-        async def _delete(plan_id: str) -> str:
-            return plan_id
-
-        registrar.tool("admin", name="delete_tiering_plan", description="...")(_delete)
-
-        tool = await server.get_tool("delete_tiering_plan")
-        assert tool is not None
-        assert tool.annotations is not None
-        assert tool.annotations.destructive_hint is True
-
 
 class TestToolRequiredModes:
     def test_returns_complete_table(self) -> None:
@@ -234,9 +242,9 @@ class TestToolRequiredModes:
         table = tool_required_modes()
 
         assert table["list_machine_workloads"] == "readonly"
-        assert table["backup_machine_workload"] == "operator"
-        assert table["lock_machine_version"] == "admin"
-        assert table["delete_machine_workload"] == "admin"
+        assert table["backup_workload"] == "operator"
+        assert table["lock_workload_version"] == "admin"
+        assert table["delete_workload"] == "admin"
 
     @pytest.mark.asyncio
     async def test_matches_admin_mode_registered_tools(self) -> None:

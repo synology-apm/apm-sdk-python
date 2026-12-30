@@ -1,0 +1,335 @@
+=== table
+$ synology-apm-cli activity backup get vm-web-01
+exit code: 0
+--- stdout
+Activity Detail — vm-web-01
+────────────────────────────────────────────
+Status:                 ⚠ Partial
+Workload:               vm-web-01
+Plan:                   Daily Backup
+Backup Scope:           Entire Device with External Drives
+
+Start:                  2026-04-22 03:15:30
+End:                    2026-04-22 04:20:35
+Duration:               1:05:05
+
+Data Change:            3.0 GB
+Transferred:            2.0 GB
+Actual Capacity Used:   1.0 GB
+Processed items:        120 succeeded, 2 warnings, 1 error
+
+── Logs
+ Time                ┃ Level    ┃ Message                            
+━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 2026-04-22 03:15:00 │ INFO     │ Message at level info [step 0].    
+ 2026-04-22 03:15:01 │ WARNING  │ Message at level warning [step 1]. 
+ 2026-04-22 03:15:02 │ ERROR    │ Message at level error [step 2].   
+
+=== json
+$ synology-apm-cli activity backup get vm-web-01 -o json
+exit code: 0
+--- stdout
+{
+  "activity_id": "123e4567-e89b-12d3-a456-426614174080",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "category": "machine",
+  "workload_type": "machine_vm",
+  "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+  "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "workload_name": "vm-web-01",
+  "plan_name": "Daily Backup",
+  "started_at": "2026-04-22T03:15:30+05:30",
+  "finished_at": "2026-04-22T04:20:35+05:30",
+  "duration_seconds": 3905,
+  "data_transferred_bytes": 2147483648,
+  "progress": 100,
+  "log_entries": [
+    {
+      "timestamp": "2026-04-22T03:15:00+05:30",
+      "level": "info",
+      "message": "Message at level info [step 0]."
+    },
+    {
+      "timestamp": "2026-04-22T03:15:01+05:30",
+      "level": "warning",
+      "message": "Message at level warning [step 1]."
+    },
+    {
+      "timestamp": "2026-04-22T03:15:02+05:30",
+      "level": "error",
+      "message": "Message at level error [step 2]."
+    }
+  ],
+  "processed_success_count": 120,
+  "processed_warning_count": 2,
+  "processed_error_count": 1,
+  "status": "partial",
+  "verify_status": "success",
+  "data_change_bytes": 3221225472,
+  "data_deduped_bytes": 1073741824,
+  "backup_scope": "entire_device_with_ext_drives",
+  "items_processed": 123,
+  "activity_type": "backup"
+}
+
+=== yaml
+$ synology-apm-cli activity backup get vm-web-01 -o yaml
+exit code: 0
+--- stdout
+activity_id: 123e4567-e89b-12d3-a456-426614174080
+namespace: 123e4567-e89b-12d3-a456-426614174003
+category: machine
+workload_type: machine_vm
+workload_id: 123e4567-e89b-12d3-a456-426614174050
+workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+workload_name: vm-web-01
+plan_name: Daily Backup
+started_at: '2026-04-22T03:15:30+05:30'
+finished_at: '2026-04-22T04:20:35+05:30'
+duration_seconds: 3905
+data_transferred_bytes: 2147483648
+progress: 100
+log_entries:
+- timestamp: '2026-04-22T03:15:00+05:30'
+  level: info
+  message: Message at level info [step 0].
+- timestamp: '2026-04-22T03:15:01+05:30'
+  level: warning
+  message: Message at level warning [step 1].
+- timestamp: '2026-04-22T03:15:02+05:30'
+  level: error
+  message: Message at level error [step 2].
+processed_success_count: 120
+processed_warning_count: 2
+processed_error_count: 1
+status: partial
+verify_status: success
+data_change_bytes: 3221225472
+data_deduped_bytes: 1073741824
+backup_scope: entire_device_with_ext_drives
+items_processed: 123
+activity_type: backup
+
+
+=== table: ongoing
+$ synology-apm-cli activity backup get --id ongoing
+exit code: 0
+--- stdout
+Activity Detail — vm-web-01
+────────────────────────────────────────────
+Status:                 ⠸ Backing up (40%)
+Workload:               vm-web-01
+Plan:                   -
+
+Start:                  2026-04-21 08:30:00
+End:                    -
+Duration:               -
+
+Data Change:            -
+Transferred:            -
+Actual Capacity Used:   -
+
+=== json: ongoing
+$ synology-apm-cli activity backup get --id ongoing -o json
+exit code: 0
+--- stdout
+{
+  "activity_id": "123e4567-e89b-12d3-a456-426614174081",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "category": "machine",
+  "workload_type": "machine_vm",
+  "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+  "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "workload_name": "vm-web-01",
+  "plan_name": "",
+  "started_at": "2026-04-21T08:30:00+05:30",
+  "finished_at": null,
+  "duration_seconds": null,
+  "data_transferred_bytes": null,
+  "progress": 40,
+  "status": "backing_up",
+  "data_change_bytes": null,
+  "data_deduped_bytes": null,
+  "items_processed": null,
+  "activity_type": "backup"
+}
+
+=== table: scope entire_device_with_ext_drives
+$ synology-apm-cli activity backup get --id 'scope entire_device_with_ext_drives'
+exit code: 0
+--- stdout
+Activity Detail — vm-web-01
+────────────────────────────────────────────
+Status:                 ⠸ Backing up (40%)
+Workload:               vm-web-01
+Plan:                   -
+Backup Scope:           Entire Device with External Drives
+
+Start:                  2026-04-21 08:30:00
+End:                    -
+Duration:               -
+
+Data Change:            -
+Transferred:            -
+Actual Capacity Used:   -
+
+=== json: scope entire_device_with_ext_drives
+$ synology-apm-cli activity backup get --id 'scope entire_device_with_ext_drives' -o json
+exit code: 0
+--- stdout
+{
+  "activity_id": "123e4567-e89b-12d3-a456-426614174081",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "category": "machine",
+  "workload_type": "machine_vm",
+  "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+  "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "workload_name": "vm-web-01",
+  "plan_name": "",
+  "started_at": "2026-04-21T08:30:00+05:30",
+  "finished_at": null,
+  "duration_seconds": null,
+  "data_transferred_bytes": null,
+  "progress": 40,
+  "status": "backing_up",
+  "data_change_bytes": null,
+  "data_deduped_bytes": null,
+  "backup_scope": "entire_device_with_ext_drives",
+  "items_processed": null,
+  "activity_type": "backup"
+}
+
+=== table: scope entire_device
+$ synology-apm-cli activity backup get --id 'scope entire_device'
+exit code: 0
+--- stdout
+Activity Detail — vm-web-01
+────────────────────────────────────────────
+Status:                 ⠸ Backing up (40%)
+Workload:               vm-web-01
+Plan:                   -
+Backup Scope:           Entire Device
+
+Start:                  2026-04-21 08:30:00
+End:                    -
+Duration:               -
+
+Data Change:            -
+Transferred:            -
+Actual Capacity Used:   -
+
+=== json: scope entire_device
+$ synology-apm-cli activity backup get --id 'scope entire_device' -o json
+exit code: 0
+--- stdout
+{
+  "activity_id": "123e4567-e89b-12d3-a456-426614174081",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "category": "machine",
+  "workload_type": "machine_vm",
+  "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+  "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "workload_name": "vm-web-01",
+  "plan_name": "",
+  "started_at": "2026-04-21T08:30:00+05:30",
+  "finished_at": null,
+  "duration_seconds": null,
+  "data_transferred_bytes": null,
+  "progress": 40,
+  "status": "backing_up",
+  "data_change_bytes": null,
+  "data_deduped_bytes": null,
+  "backup_scope": "entire_device",
+  "items_processed": null,
+  "activity_type": "backup"
+}
+
+=== table: scope volume
+$ synology-apm-cli activity backup get --id 'scope volume'
+exit code: 0
+--- stdout
+Activity Detail — vm-web-01
+────────────────────────────────────────────
+Status:                 ⠸ Backing up (40%)
+Workload:               vm-web-01
+Plan:                   -
+Backup Scope:           Volume
+
+Start:                  2026-04-21 08:30:00
+End:                    -
+Duration:               -
+
+Data Change:            -
+Transferred:            -
+Actual Capacity Used:   -
+
+=== json: scope volume
+$ synology-apm-cli activity backup get --id 'scope volume' -o json
+exit code: 0
+--- stdout
+{
+  "activity_id": "123e4567-e89b-12d3-a456-426614174081",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "category": "machine",
+  "workload_type": "machine_vm",
+  "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+  "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "workload_name": "vm-web-01",
+  "plan_name": "",
+  "started_at": "2026-04-21T08:30:00+05:30",
+  "finished_at": null,
+  "duration_seconds": null,
+  "data_transferred_bytes": null,
+  "progress": 40,
+  "status": "backing_up",
+  "data_change_bytes": null,
+  "data_deduped_bytes": null,
+  "backup_scope": "volume",
+  "items_processed": null,
+  "activity_type": "backup"
+}
+
+=== table: scope file
+$ synology-apm-cli activity backup get --id 'scope file'
+exit code: 0
+--- stdout
+Activity Detail — vm-web-01
+────────────────────────────────────────────
+Status:                 ⠸ Backing up (40%)
+Workload:               vm-web-01
+Plan:                   -
+Backup Scope:           File / Folder
+
+Start:                  2026-04-21 08:30:00
+End:                    -
+Duration:               -
+
+Data Change:            -
+Transferred:            -
+Actual Capacity Used:   -
+
+=== json: scope file
+$ synology-apm-cli activity backup get --id 'scope file' -o json
+exit code: 0
+--- stdout
+{
+  "activity_id": "123e4567-e89b-12d3-a456-426614174081",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "category": "machine",
+  "workload_type": "machine_vm",
+  "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+  "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "workload_name": "vm-web-01",
+  "plan_name": "",
+  "started_at": "2026-04-21T08:30:00+05:30",
+  "finished_at": null,
+  "duration_seconds": null,
+  "data_transferred_bytes": null,
+  "progress": 40,
+  "status": "backing_up",
+  "data_change_bytes": null,
+  "data_deduped_bytes": null,
+  "backup_scope": "file",
+  "items_processed": null,
+  "activity_type": "backup"
+}

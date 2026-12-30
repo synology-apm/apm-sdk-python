@@ -15,7 +15,10 @@ from typing import Any
 
 import typer
 
+from synology_apm.cli import _prompt
 from synology_apm.cli._async import run_async
+from synology_apm.cli._console import esc, pad, printable
+from synology_apm.cli._context import app_context
 from synology_apm.cli._display import (
     fmt_datetime,
     fmt_machine_workload_type,
@@ -27,8 +30,17 @@ from synology_apm.cli._display import (
     fmt_sandbox_video_card,
     fmt_sriov_support,
 )
-from synology_apm.cli._helpers import api_spinner, apm_session, confirm_overwrite, wait_for_interrupt
-from synology_apm.cli._options import OUTPUT_OPTION
+from synology_apm.cli._helpers import apm_session, confirm_overwrite, wait_for_interrupt
+from synology_apm.cli._options import (
+    NAMESPACE_OPTION,
+    OUTPUT_OPTION,
+    OWNER_WORKLOAD_ID_OPTION,
+    WORKLOAD_NAME_ARGUMENT,
+    YES_OPTION,
+)
+from synology_apm.cli._paging import iter_pages
+from synology_apm.cli._render import Column, Field, build_table, print_fields
+from synology_apm.cli._spinner import api_spinner
 from synology_apm.cli._validate import (
     SANDBOX_KEY_ARGS,
     SANDBOX_MACHINE_TYPE_ARGS,
@@ -37,18 +49,17 @@ from synology_apm.cli._validate import (
     parse_enum_list,
     parse_enum_scalar,
     print_resolved_version,
-    require_or_help,
+    require_input,
     resolve_by_name_or_id,
     validate_name_or_id_args,
     validate_version_workload_args,
 )
-from synology_apm.cli.errors import EXIT_ERROR, err_console, fail
+from synology_apm.cli.errors import EXIT_ERROR, EXIT_USAGE, err_console, fail
 from synology_apm.cli.output import (
     OutputFormat,
     cell,
     console,
     dispatch_output,
-    new_table,
 )
 from synology_apm.sdk import (
     APMClient,
@@ -58,6 +69,8 @@ from synology_apm.sdk import (
     SandboxAdapterModel,
     SandboxDisk,
     SandboxDiskController,
+    SandboxLocation,
+    SandboxNetwork,
     SandboxNetworkAdapter,
     SandboxResources,
     SandboxSettings,
@@ -87,9 +100,6 @@ _PRESS_HELP = "Key to press before the capture; repeat for several keys, pressed
 _VIDEO_CARD_HELP = "Video card: " + ", ".join(SANDBOX_VIDEO_CARD_ARGS)
 _MACHINE_TYPE_HELP = "Machine type: " + ", ".join(SANDBOX_MACHINE_TYPE_ARGS)
 
-_NAME_ARG = typer.Argument(None, help="Workload name (search mode)")
-_WORKLOAD_ID_OPTION = typer.Option(None, "--workload-id", help="Workload ID (direct mode)")
-_NAMESPACE_OPTION = typer.Option(None, "--namespace", "-n", help="Backup server namespace (direct mode)")
 _VERSION_ID_OPTION = typer.Option(
     None, "--version-id", help="Version ID (from version list; omit for the latest successful or partial version)",
 )
@@ -101,19 +111,19 @@ _ACTIVITY_ID_OPTION = typer.Option(None, "--id", help="Restore activity ID of th
 
 def _parse_on_off(raw: str, flag: str, fmt: str, value: str) -> bool:
     if raw not in _ON_OFF:
-        fail(cell(f"{flag} '{value}': expected {fmt}"))
+        fail(cell(f"{flag} '{value}': expected {fmt}"), code=EXIT_USAGE)
     return _ON_OFF[raw]
 
 
 def _parse_nic(value: str) -> SandboxNetworkAdapter:
     parts = value.rsplit(":", 2)
     if len(parts) != 3 or not parts[0]:
-        fail(cell(f"--nic '{value}': expected {_NIC_FORMAT}"))
+        fail(cell(f"--nic '{value}': expected {_NIC_FORMAT}"), code=EXIT_USAGE)
     network_id, model, sriov = parts
     try:
         model_enum = SandboxAdapterModel(model)
     except ValueError:
-        fail(cell(f"--nic '{value}': expected {_NIC_FORMAT}"))
+        fail(cell(f"--nic '{value}': expected {_NIC_FORMAT}"), code=EXIT_USAGE)
     return SandboxNetworkAdapter(
         network_id=network_id, model=model_enum, sriov=_parse_on_off(sriov, "--nic", _NIC_FORMAT, value),
     )
@@ -122,11 +132,11 @@ def _parse_nic(value: str) -> SandboxNetworkAdapter:
 def _parse_disk(value: str) -> SandboxDisk:
     parts = value.split(":")
     if len(parts) != 2:
-        fail(cell(f"--disk '{value}': expected {_DISK_FORMAT}"))
+        fail(cell(f"--disk '{value}': expected {_DISK_FORMAT}"), code=EXIT_USAGE)
     try:
         controller = SandboxDiskController(parts[0])
     except ValueError:
-        fail(cell(f"--disk '{value}': expected {_DISK_FORMAT}"))
+        fail(cell(f"--disk '{value}': expected {_DISK_FORMAT}"), code=EXIT_USAGE)
     return SandboxDisk(controller=controller, space_reclamation=_parse_on_off(parts[1], "--disk", _DISK_FORMAT, value))
 
 
@@ -149,7 +159,7 @@ def _parse_changes(
     Exits with an error for a malformed flag value.
     """
     if nics and no_network:
-        fail("--nic and --no-network are mutually exclusive")
+        fail("--nic and --no-network are mutually exclusive", code=EXIT_USAGE)
     changes: dict[str, Any] = {
         "location_id": location_id,
         "name": vm_name,
@@ -187,14 +197,16 @@ async def _resolve_version(
 async def _ongoing_sandbox(apm: APMClient, name: str) -> RestoreActivity:
     """The one ongoing sandbox of the workload named ``name``; exits when there is none or several."""
     found: list[RestoreActivity] = []
-    while True:
-        page, total = await apm.activities.restore.list(
-            keyword=name, restore_types=[RestoreType.INSTANT_SANDBOX], limit=_PAGE_SIZE, offset=len(found),
-        )
+    async for page, _ in iter_pages(
+        lambda offset, limit: apm.activities.restore.list(
+            keyword=name, restore_types=[RestoreType.INSTANT_SANDBOX], limit=limit, offset=offset,
+        ),
+        limit=_PAGE_SIZE,
+    ):
         found.extend(page)
-        if len(page) < _PAGE_SIZE or (total is not None and len(found) >= total):
-            break
-    sandboxes = [a for a in found if a.workload_name == name]
+    sandboxes = [a for a in found if a.workload_name == name] or [
+        a for a in found if a.workload_name.casefold() == name.casefold()
+    ]
     if len(sandboxes) == 1:
         return sandboxes[0]
     if not sandboxes:
@@ -223,7 +235,7 @@ def _wl_args(wl: MachineWorkload) -> str:
 
 def _row(label: str, value: str, *, changed: bool = False) -> None:
     note = " [bright_black](set)[/bright_black]" if changed else ""
-    err_console.print(f"  {label + ':':<{_LABEL_WIDTH}}{cell(value)}{note}", soft_wrap=True)
+    err_console.print(f"  {pad(esc(label) + ':', _LABEL_WIDTH)}{cell(value)}{note}", soft_wrap=True)
 
 
 # Single-row settings: (label, SandboxSettings field, formatter); network adapters and disks
@@ -289,23 +301,36 @@ def _settings_error(
     err_console.print(f"[red]✗[/red] {cell(flags)}: {cell(exc.message)}", soft_wrap=True)
     if exc.field in _RESOURCE_FIELDS:
         err_console.print(
-            f"  Allowed values: synology-apm-cli machine sandbox resources {_wl_args(wl)} "
-            f"--version-id {shlex.quote(version.version_id)}",
-            markup=False, highlight=False, soft_wrap=True,
+            f"  Allowed values: synology-apm-cli machine sandbox resources {esc(_wl_args(wl))} "
+            f"--version-id {esc(shlex.quote(version.version_id))}",
+            highlight=False, soft_wrap=True,
         )
     return typer.Exit(code=EXIT_ERROR)
 
 
 # ── synology-apm-cli machine sandbox resources ─────────────────────────────────────────
 
+_LOCATION_FIELDS: tuple[Field[SandboxLocation], ...] = (
+    Field("Location ID", lambda loc: loc.location_id),
+    Field("CPU", lambda loc: f"1 - {loc.max_cpu_count}"),
+    Field("Memory", lambda loc: f"{loc.min_memory_mb} - {fmt_memory_mb(loc.max_memory_mb)}"),
+    Field("Networks", lambda loc: "none", shown=lambda loc: not loc.networks),
+)
+_NETWORK_COLUMNS: tuple[Column[SandboxNetwork], ...] = (
+    Column("Network ID", lambda n: n.network_id),
+    Column("Network", lambda n: n.name),
+    Column("SR-IOV", lambda n: fmt_sriov_support(n.supports_sriov)),
+)
+
+
 @sandbox_app.command("resources")
 @run_async
 async def sandbox_resources(
     ctx: typer.Context,
-    name: str | None = _NAME_ARG,
+    name: str | None = WORKLOAD_NAME_ARGUMENT,
     version_id: str | None = _VERSION_ID_OPTION,
-    workload_id: str | None = _WORKLOAD_ID_OPTION,
-    namespace: str | None = _NAMESPACE_OPTION,
+    workload_id: str | None = OWNER_WORKLOAD_ID_OPTION,
+    namespace: str | None = NAMESPACE_OPTION,
     output: OutputFormat = OUTPUT_OPTION,
 ) -> None:
     """Show allowed sandbox settings per location: CPU and memory limits, networks.
@@ -328,19 +353,9 @@ async def sandbox_resources(
         suffix = " (default)" if i == 0 else ""
         console.print()
         console.print(f"[bold]── Location: {cell(loc.name)}{suffix}[/bold]")
-        console.print(f"{'Location ID:':<{_LABEL_WIDTH}}{cell(loc.location_id)}")
-        console.print(f"{'CPU:':<{_LABEL_WIDTH}}1 - {loc.max_cpu_count}")
-        console.print(f"{'Memory:':<{_LABEL_WIDTH}}{loc.min_memory_mb} - {fmt_memory_mb(loc.max_memory_mb)}")
+        print_fields(console, loc, _LOCATION_FIELDS, width=_LABEL_WIDTH)
         if loc.networks:
-            t = new_table()
-            t.add_column("Network ID")
-            t.add_column("Network")
-            t.add_column("SR-IOV")
-            for n in loc.networks:
-                t.add_row(cell(n.network_id), cell(n.name), fmt_sriov_support(n.supports_sriov))
-            console.print(t)
-        else:
-            console.print(f"{'Networks:':<{_LABEL_WIDTH}}none")
+            console.print(build_table(_NETWORK_COLUMNS, loc.networks))
 
 
 # ── synology-apm-cli machine sandbox start ─────────────────────────────────────────────
@@ -349,10 +364,10 @@ async def sandbox_resources(
 @run_async
 async def sandbox_start(
     ctx: typer.Context,
-    name: str | None = _NAME_ARG,
+    name: str | None = WORKLOAD_NAME_ARGUMENT,
     version_id: str | None = _VERSION_ID_OPTION,
-    workload_id: str | None = _WORKLOAD_ID_OPTION,
-    namespace: str | None = _NAMESPACE_OPTION,
+    workload_id: str | None = OWNER_WORKLOAD_ID_OPTION,
+    namespace: str | None = NAMESPACE_OPTION,
     location_id: str | None = typer.Option(
         None, "--location-id",
         help="Location ID from `machine sandbox resources` (default: the first one listed)",
@@ -382,7 +397,7 @@ async def sandbox_start(
         None, "--disk", help=f"Virtual disk, once per backed-up disk in order; replaces the defaults: {_DISK_FORMAT}",
     ),
     dry_run: bool = typer.Option(False, "--dry-run", help="Check the settings and print them; start nothing"),
-    yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation prompt"),
+    yes: bool = YES_OPTION,
     quiet: bool = typer.Option(
         False, "--quiet", "-q", help="Suppress the result message (the settings are still printed to stderr)",
     ),
@@ -424,7 +439,7 @@ async def sandbox_start(
                     await apm.machine.sandboxes.validate_settings(wl, version, settings)
             else:
                 if not yes:
-                    typer.confirm("\n  Start this sandbox?", abort=True)
+                    _prompt.confirm_action(app_context(ctx), "\n  Start this sandbox?", err=True)
                 with api_spinner("Starting sandbox..."):
                     await apm.machine.sandboxes.start(wl, version, settings)
         except SandboxSettingsError as exc:
@@ -485,11 +500,11 @@ async def sandbox_screenshot(
       synology-apm-cli machine sandbox screenshot "prod-server-01" -f sandbox.png --press shift
     """
     validate_name_or_id_args(ctx, name, activity_id)
-    out = require_or_help(ctx, filename)
+    out = require_input(ctx, filename, "--filename")
     keys = parse_enum_list(press, SANDBOX_KEY_ARGS, "press") or []
     if delay is not None and not keys:
-        fail("--delay applies only with --press")
-    confirm_overwrite(out, yes)
+        fail("--delay applies only with --press", code=EXIT_USAGE)
+    confirm_overwrite(app_context(ctx), out, yes)
     async with apm_session(ctx, spinner="Capturing the screen...") as apm:
         act = await _sandbox_activity(apm, name, activity_id)
         png = await apm.machine.sandboxes.get_screenshot(act, keys=keys, delay_seconds=delay)
@@ -523,7 +538,7 @@ async def sandbox_connect(
     async with apm_session(ctx, spinner="Opening console...") as apm:
         act = await _sandbox_activity(apm, name, activity_id)
         url = await apm.machine.sandboxes.get_console_link(act)
-    typer.echo(url)
+    typer.echo(printable(url))
     err_console.print(
         "[yellow]⚠[/yellow] Single-use link with no sign-in: open it now and don't share it. "
         "The console can take a moment to appear.",
@@ -554,7 +569,7 @@ async def sandbox_vnc(
     """
     validate_name_or_id_args(ctx, name, activity_id)
     if not 0 <= port <= 65535:
-        fail(f"--port {port} is not between 0 and 65535")
+        fail(f"--port {port} is not between 0 and 65535", code=EXIT_USAGE)
     async with apm_session(ctx) as apm, contextlib.AsyncExitStack() as stack:
         # Opening powers the sandbox on first if needed.
         try:

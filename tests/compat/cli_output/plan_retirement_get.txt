@@ -1,0 +1,69 @@
+=== table
+$ synology-apm-cli plan retirement get 'Compliance Retention'
+exit code: 0
+--- stdout
+Retirement Plan: Compliance Retention
+──────────────────────────────────────
+ID:                       123e4567-e89b-12d3-a456-426614174015
+Description:              Kept for audits
+Version Retention (Days): 365
+Keep Latest Version:      Yes
+Included Workloads:       2
+
+=== json
+$ synology-apm-cli plan retirement get 'Compliance Retention' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+  "name": "Compliance Retention",
+  "description": "Kept for audits",
+  "retention": {
+    "days": 365,
+    "keep_latest_version": true
+  },
+  "workload_count": 2,
+  "run_schedule_by_controller_time": true
+}
+
+=== yaml
+$ synology-apm-cli plan retirement get 'Compliance Retention' -o yaml
+exit code: 0
+--- stdout
+plan_id: 123e4567-e89b-12d3-a456-426614174015
+name: Compliance Retention
+description: Kept for audits
+retention:
+  days: 365
+  keep_latest_version: true
+workload_count: 2
+run_schedule_by_controller_time: true
+
+
+=== table: keep all
+$ synology-apm-cli plan retirement get --id 'keep all'
+exit code: 0
+--- stdout
+Retirement Plan: Keep Forever
+──────────────────────────────────────
+ID:                       123e4567-e89b-12d3-a456-426614174016
+Description:              -
+Version Retention (Days): -
+Keep Latest Version:      No
+Included Workloads:       0
+
+=== json: keep all
+$ synology-apm-cli plan retirement get --id 'keep all' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174016",
+  "name": "Keep Forever",
+  "description": "",
+  "retention": {
+    "days": null,
+    "keep_latest_version": false
+  },
+  "workload_count": 0,
+  "run_schedule_by_controller_time": false
+}

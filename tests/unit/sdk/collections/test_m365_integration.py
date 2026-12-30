@@ -150,7 +150,7 @@ async def test_m365_backuping_reads_process_item_count() -> None:
     with patch.object(session, "post", new_callable=AsyncMock) as mock_post:
         mock_post.return_value = {"m365Workloads": [backuping_wl]}
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
 
     wl = workloads[0]
     assert wl.status == WorkloadStatus.BACKING_UP
@@ -171,7 +171,7 @@ async def test_m365_backuping_without_process_item_count() -> None:
     with patch.object(session, "post", new_callable=AsyncMock) as mock_post:
         mock_post.return_value = {"m365Workloads": [backuping_wl]}
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
 
     wl = workloads[0]
     assert wl.status == WorkloadStatus.BACKING_UP
@@ -180,14 +180,13 @@ async def test_m365_backuping_without_process_item_count() -> None:
 
 
 async def test_m365_non_backuping_items_backed_up_is_none() -> None:
-    """When not in BACKING_UP status, items_backed_up should be None."""
     from unittest.mock import AsyncMock, patch
 
     session = make_session()
     with patch.object(session, "post", new_callable=AsyncMock) as mock_post:
         mock_post.return_value = {"m365Workloads": [SAMPLE_M365_WORKLOAD]}
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
 
     wl = workloads[0]
     assert wl.items_backed_up is None
@@ -203,7 +202,7 @@ async def test_m365_retired_workload_has_retired_status() -> None:
     with patch.object(session, "post", new_callable=AsyncMock) as mock_post:
         mock_post.return_value = {"m365Workloads": [retired_wl]}
         collection = M365WorkloadCollection(session)
-        workloads, total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
+        workloads, _total = await collection.list(TENANT_ID, workload_type=M365WorkloadType.EXCHANGE)
 
     wl = workloads[0]
     assert wl.is_retired is True
@@ -480,21 +479,18 @@ async def test_m365_lock_version_raises_api_error_when_errors_returned() -> None
 
 
 def test_m365_collection_workloads_returns_workload_collection() -> None:
-    """M365Collection.workloads should return an M365WorkloadCollection."""
     session = make_session()
     col = M365Collection(session)
     assert isinstance(col.workloads, M365WorkloadCollection)
 
 
 def test_m365_collection_plans_returns_plan_collection() -> None:
-    """M365Collection.plans should return an M365PlanCollection."""
     session = make_session()
     col = M365Collection(session)
     assert isinstance(col.plans, M365PlanCollection)
 
 
 def test_m365_collection_exchange_export_returns_exchange_export_collection() -> None:
-    """M365Collection.exchange_export should return an ExchangeExportCollection."""
     from synology_apm.sdk.collections.m365_mail_export import ExchangeExportCollection
     session = make_session()
     col = M365Collection(session)
@@ -502,7 +498,6 @@ def test_m365_collection_exchange_export_returns_exchange_export_collection() ->
 
 
 def test_m365_collection_group_export_returns_group_export_collection() -> None:
-    """M365Collection.group_export should return a GroupExportCollection."""
     from synology_apm.sdk.collections.m365_mail_export import GroupExportCollection
     session = make_session()
     col = M365Collection(session)
@@ -540,7 +535,6 @@ async def test_m365_get_version_returns_matching_version() -> None:
 
 
 async def test_m365_get_version_raises_not_found_when_absent() -> None:
-    """get_version() raises ResourceNotFoundError when version is not in any page."""
     from unittest.mock import AsyncMock, patch
 
     session = make_session()
@@ -557,7 +551,7 @@ async def test_m365_get_version_raises_not_found_when_absent() -> None:
 # ── get_by_name() — is_retired filter params ────────────────────────────────
 
 
-@pytest.mark.parametrize("is_retired,expected_plan_type", [
+@pytest.mark.parametrize(("is_retired", "expected_plan_type"), [
     (True, "ARCHIVE"),
     (False, "BACKUP"),
 ])
@@ -630,7 +624,6 @@ async def test_m365_get_version_paginates_to_second_page() -> None:
 
 
 async def test_m365_collection_auto_backup_rules_returns_collection() -> None:
-    """M365Collection.auto_backup_rules exposes the M365AutoBackupRuleCollection."""
     from synology_apm.sdk.collections.m365_auto_backup_rule import M365AutoBackupRuleCollection
 
     session = make_session()

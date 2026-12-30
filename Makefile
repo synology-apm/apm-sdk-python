@@ -20,21 +20,24 @@ test-unit: ## Run unit tests only (no coverage/lint/mypy/integration) — for va
 check-mcp-coverage: ## Verify SDK ↔ MCP tool coverage (mcp_coverage.toml vs registered tools)
 	uv run python scripts/check_mcp_coverage.py
 
-check-version-consistency: ## Verify the three packages share one lockstep version (and SDK dependency pins match it)
+check-version-consistency: ## Verify the three packages share one lockstep version (and SDK dependency pins and plugin/skill manifests match it)
 	uv run python scripts/check_version_consistency.py
 
 bump-external-versions: ## Rewrite outdated GH Actions pins and upgrade uv.lock within existing constraints (needs network; review `git diff`, then run `make test`)
 	uv run python scripts/check_actions_versions.py --write
 	uv lock --upgrade
 
+# act reads .env by default, which would hand the APM credentials to every action.
+# The four test jobs share one Docker VM: with a pytest worker per CPU in each, they run out of memory.
 github-act-simulation: ## Locally test docs.yml's build job, then release.yml's test+build+verify-dist jobs, via `act` (needs act + Docker; never runs deploy/publish-*)
 	@echo '{"ref": "refs/heads/main"}' > /tmp/act-docs-event.json
-	act push -W .github/workflows/docs.yml -j build \
+	act push -W .github/workflows/docs.yml -j build --env-file /dev/null \
 		--eventpath /tmp/act-docs-event.json \
 		--artifact-server-path /tmp/act-artifacts-docs
 	@V=$$(uv run python -c "import tomllib; print(tomllib.load(open('packages/synology-apm-sdk/pyproject.toml', 'rb'))['project']['version'])"); \
 	echo "{\"ref\": \"refs/tags/v$$V\"}" > /tmp/act-release-event.json; \
-	act push -W .github/workflows/release.yml -j verify-dist \
+	act push -W .github/workflows/release.yml -j verify-dist --env-file /dev/null \
+		--env PYTEST_XDIST_AUTO_NUM_WORKERS=2 \
 		--eventpath /tmp/act-release-event.json \
 		--artifact-server-path /tmp/act-artifacts
 
@@ -66,7 +69,7 @@ whl: ## Build wheel + sdist → dist/ (skips test)
 	@echo "dist/synology-apm-mcp contents:"
 	@ls -1 dist/synology-apm-mcp
 
-docs: ## Build Sphinx API docs → docs/_build/html
+docs: ## Build Sphinx API docs → docs/_build/html (a warning fails the build)
 	$(MAKE) -C docs html
 
 clean: ## Remove dist/ and coverage/docs build artifacts

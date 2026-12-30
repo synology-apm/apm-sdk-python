@@ -1,0 +1,287 @@
+=== table
+$ synology-apm-cli activity backup list
+exit code: 0
+--- stdout
+ Workload             ┃ Status               ┃ Verification ┃ Started             ┃ Duration   ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ vm-web-01            │ ⚠ Partial            │ ✓ Success    │ 2026-04-22 03:15:30 │ 1:05:05    │ 123e4567-e89b-12d3-a456-426614174080 
+ vm-web-01            │ ⠸ Backing up (40%)   │ -            │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+Showing 2 of 2
+
+=== json
+$ synology-apm-cli activity backup list -o json
+exit code: 0
+--- stdout
+[
+  {
+    "activity_id": "123e4567-e89b-12d3-a456-426614174080",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "category": "machine",
+    "workload_type": "machine_vm",
+    "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+    "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "workload_name": "vm-web-01",
+    "plan_name": "Daily Backup",
+    "started_at": "2026-04-22T03:15:30+05:30",
+    "finished_at": "2026-04-22T04:20:35+05:30",
+    "duration_seconds": 3905,
+    "data_transferred_bytes": 2147483648,
+    "progress": 100,
+    "log_entries": [
+      {
+        "timestamp": "2026-04-22T03:15:00+05:30",
+        "level": "info",
+        "message": "Message at level info [step 0]."
+      },
+      {
+        "timestamp": "2026-04-22T03:15:01+05:30",
+        "level": "warning",
+        "message": "Message at level warning [step 1]."
+      },
+      {
+        "timestamp": "2026-04-22T03:15:02+05:30",
+        "level": "error",
+        "message": "Message at level error [step 2]."
+      }
+    ],
+    "processed_success_count": 120,
+    "processed_warning_count": 2,
+    "processed_error_count": 1,
+    "status": "partial",
+    "verify_status": "success",
+    "data_change_bytes": 3221225472,
+    "data_deduped_bytes": 1073741824,
+    "backup_scope": "entire_device_with_ext_drives",
+    "items_processed": 123,
+    "activity_type": "backup"
+  },
+  {
+    "activity_id": "123e4567-e89b-12d3-a456-426614174081",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "category": "machine",
+    "workload_type": "machine_vm",
+    "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+    "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "workload_name": "vm-web-01",
+    "plan_name": "",
+    "started_at": "2026-04-21T08:30:00+05:30",
+    "finished_at": null,
+    "duration_seconds": null,
+    "data_transferred_bytes": null,
+    "progress": 40,
+    "status": "backing_up",
+    "data_change_bytes": null,
+    "data_deduped_bytes": null,
+    "items_processed": null,
+    "activity_type": "backup"
+  }
+]
+
+=== yaml
+$ synology-apm-cli activity backup list -o yaml
+exit code: 0
+--- stdout
+- activity_id: 123e4567-e89b-12d3-a456-426614174080
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  category: machine
+  workload_type: machine_vm
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_name: vm-web-01
+  plan_name: Daily Backup
+  started_at: '2026-04-22T03:15:30+05:30'
+  finished_at: '2026-04-22T04:20:35+05:30'
+  duration_seconds: 3905
+  data_transferred_bytes: 2147483648
+  progress: 100
+  log_entries:
+  - timestamp: '2026-04-22T03:15:00+05:30'
+    level: info
+    message: Message at level info [step 0].
+  - timestamp: '2026-04-22T03:15:01+05:30'
+    level: warning
+    message: Message at level warning [step 1].
+  - timestamp: '2026-04-22T03:15:02+05:30'
+    level: error
+    message: Message at level error [step 2].
+  processed_success_count: 120
+  processed_warning_count: 2
+  processed_error_count: 1
+  status: partial
+  verify_status: success
+  data_change_bytes: 3221225472
+  data_deduped_bytes: 1073741824
+  backup_scope: entire_device_with_ext_drives
+  items_processed: 123
+  activity_type: backup
+- activity_id: 123e4567-e89b-12d3-a456-426614174081
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  category: machine
+  workload_type: machine_vm
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_name: vm-web-01
+  plan_name: ''
+  started_at: '2026-04-21T08:30:00+05:30'
+  finished_at: null
+  duration_seconds: null
+  data_transferred_bytes: null
+  progress: 40
+  status: backing_up
+  data_change_bytes: null
+  data_deduped_bytes: null
+  items_processed: null
+  activity_type: backup
+
+
+=== csv
+$ synology-apm-cli activity backup list -o csv
+exit code: 0
+--- stdout
+workload_name,status,verify_status,started_at,duration_seconds,activity_id,data_transferred_bytes,workload_id,workload_namespace
+vm-web-01,partial,success,2026-04-22T03:15:30+05:30,3905,123e4567-e89b-12d3-a456-426614174080,2147483648,123e4567-e89b-12d3-a456-426614174050,123e4567-e89b-12d3-a456-426614174003
+vm-web-01,backing_up,,2026-04-21T08:30:00+05:30,,123e4567-e89b-12d3-a456-426614174081,,123e4567-e89b-12d3-a456-426614174050,123e4567-e89b-12d3-a456-426614174003
+
+=== verbose
+$ synology-apm-cli activity backup list --verbose
+exit code: 0
+--- stdout
+ Workload             ┃ Status               ┃ Verification ┃ Started             ┃ Duration   ┃ Activity ID                          ┃ Transferred  ┃ Workload ID                          ┃ Workload Namespace                   
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ vm-web-01            │ ⚠ Partial            │ ✓ Success    │ 2026-04-22 03:15:30 │ 1:05:05    │ 123e4567-e89b-12d3-a456-426614174080 │ 2.0 GB       │ 123e4567-e89b-12d3-a456-426614174050 │ 123e4567-e89b-12d3-a456-426614174003 
+ vm-web-01            │ ⠸ Backing up (40%)   │ -            │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 │ -            │ 123e4567-e89b-12d3-a456-426614174050 │ 123e4567-e89b-12d3-a456-426614174003 
+Showing 2 of 2
+
+=== page-all table
+$ synology-apm-cli activity backup list --limit 1 --page-all -o table
+exit code: 0
+--- stdout
+ Workload             ┃ Status               ┃ Verification ┃ Started             ┃ Duration   ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ vm-web-01            │ ⚠ Partial            │ ✓ Success    │ 2026-04-22 03:15:30 │ 1:05:05    │ 123e4567-e89b-12d3-a456-426614174080 
+ vm-web-01            │ ⠸ Backing up (40%)   │ -            │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+Showing 2 of 2
+
+=== page-all json
+$ synology-apm-cli activity backup list --limit 1 --page-all -o json
+exit code: 0
+--- stdout
+{"activity_id":"123e4567-e89b-12d3-a456-426614174080","namespace":"123e4567-e89b-12d3-a456-426614174003","category":"machine","workload_type":"machine_vm","workload_id":"123e4567-e89b-12d3-a456-426614174050","workload_namespace":"123e4567-e89b-12d3-a456-426614174003","workload_name":"vm-web-01","plan_name":"Daily Backup","started_at":"2026-04-22T03:15:30+05:30","finished_at":"2026-04-22T04:20:35+05:30","duration_seconds":3905,"data_transferred_bytes":2147483648,"progress":100,"log_entries":[{"timestamp":"2026-04-22T03:15:00+05:30","level":"info","message":"Message at level info [step 0]."},{"timestamp":"2026-04-22T03:15:01+05:30","level":"warning","message":"Message at level warning [step 1]."},{"timestamp":"2026-04-22T03:15:02+05:30","level":"error","message":"Message at level error [step 2]."}],"processed_success_count":120,"processed_warning_count":2,"processed_error_count":1,"status":"partial","verify_status":"success","data_change_bytes":3221225472,"data_deduped_bytes":1073741824,"backup_scope":"entire_device_with_ext_drives","items_processed":123,"activity_type":"backup"}
+{"activity_id":"123e4567-e89b-12d3-a456-426614174081","namespace":"123e4567-e89b-12d3-a456-426614174003","category":"machine","workload_type":"machine_vm","workload_id":"123e4567-e89b-12d3-a456-426614174050","workload_namespace":"123e4567-e89b-12d3-a456-426614174003","workload_name":"vm-web-01","plan_name":"","started_at":"2026-04-21T08:30:00+05:30","finished_at":null,"duration_seconds":null,"data_transferred_bytes":null,"progress":40,"status":"backing_up","data_change_bytes":null,"data_deduped_bytes":null,"items_processed":null,"activity_type":"backup"}
+
+=== page-all yaml
+$ synology-apm-cli activity backup list --limit 1 --page-all -o yaml
+exit code: 0
+--- stdout
+---
+- activity_id: 123e4567-e89b-12d3-a456-426614174080
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  category: machine
+  workload_type: machine_vm
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_name: vm-web-01
+  plan_name: Daily Backup
+  started_at: '2026-04-22T03:15:30+05:30'
+  finished_at: '2026-04-22T04:20:35+05:30'
+  duration_seconds: 3905
+  data_transferred_bytes: 2147483648
+  progress: 100
+  log_entries:
+  - timestamp: '2026-04-22T03:15:00+05:30'
+    level: info
+    message: Message at level info [step 0].
+  - timestamp: '2026-04-22T03:15:01+05:30'
+    level: warning
+    message: Message at level warning [step 1].
+  - timestamp: '2026-04-22T03:15:02+05:30'
+    level: error
+    message: Message at level error [step 2].
+  processed_success_count: 120
+  processed_warning_count: 2
+  processed_error_count: 1
+  status: partial
+  verify_status: success
+  data_change_bytes: 3221225472
+  data_deduped_bytes: 1073741824
+  backup_scope: entire_device_with_ext_drives
+  items_processed: 123
+  activity_type: backup
+
+---
+- activity_id: 123e4567-e89b-12d3-a456-426614174081
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  category: machine
+  workload_type: machine_vm
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_name: vm-web-01
+  plan_name: ''
+  started_at: '2026-04-21T08:30:00+05:30'
+  finished_at: null
+  duration_seconds: null
+  data_transferred_bytes: null
+  progress: 40
+  status: backing_up
+  data_change_bytes: null
+  data_deduped_bytes: null
+  items_processed: null
+  activity_type: backup
+
+
+=== page-all csv
+$ synology-apm-cli activity backup list --limit 1 --page-all -o csv
+exit code: 0
+--- stdout
+workload_name,status,verify_status,started_at,duration_seconds,activity_id,data_transferred_bytes,workload_id,workload_namespace
+vm-web-01,partial,success,2026-04-22T03:15:30+05:30,3905,123e4567-e89b-12d3-a456-426614174080,2147483648,123e4567-e89b-12d3-a456-426614174050,123e4567-e89b-12d3-a456-426614174003
+vm-web-01,backing_up,,2026-04-21T08:30:00+05:30,,123e4567-e89b-12d3-a456-426614174081,,123e4567-e89b-12d3-a456-426614174050,123e4567-e89b-12d3-a456-426614174003
+
+=== second page
+$ synology-apm-cli activity backup list --limit 1 --offset 1
+exit code: 0
+--- stdout
+ Workload             ┃ Status               ┃ Verification ┃ Started             ┃ Duration   ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ vm-web-01            │ ⠸ Backing up (40%)   │ -            │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+Showing 2–2 of 2
+
+=== no items
+$ synology-apm-cli activity backup list
+exit code: 0
+--- stdout
+No ongoing backup tasks.
+Use --history to view completed activities.
+
+=== no items in history
+$ synology-apm-cli activity backup list --history
+exit code: 0
+--- stdout
+ Workload             ┃ Status               ┃ Verification ┃ Started             ┃ Duration   ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Showing 0 of 0
+
+=== every label
+$ synology-apm-cli activity backup list --limit 100
+exit code: 0
+--- stdout
+ Workload             ┃ Status                 ┃ Verification      ┃ Started             ┃ Duration   ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ vm-web-01            │ ⠸ Waiting for Backup   │ -                 │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ⠸ Backing up (40%)     │ -                 │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ⊗ Canceling            │ -                 │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ✓ Success              │ -                 │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ✗ Failed               │ -                 │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ⚠ Partial              │ -                 │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ⊘ Canceled             │ -                 │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ⠸ Backing up (40%)     │ ⠸ Verifying       │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ⠸ Backing up (40%)     │ ✓ Success         │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ⠸ Backing up (40%)     │ ✗ Failed          │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ⠸ Backing up (40%)     │ ⊘ Canceled        │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ⠸ Backing up (40%)     │ Unable to perform │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ⠸ Backing up (40%)     │ Not enabled       │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ⠸ Backing up (40%)     │ ⚠ Partial         │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ⠸ Backing up (40%)     │ ⠸ Waiting         │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ⠸ Backing up (5 items) │ -                 │ 2026-04-21 08:30:00 │ -          │ 123e4567-e89b-12d3-a456-426614174081 
+ vm-web-01            │ ⠸ Backing up (40%)     │ -                 │ 2026-04-21 08:30:00 │ 1:05       │ 123e4567-e89b-12d3-a456-426614174081 
+Showing 17 of 17

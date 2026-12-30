@@ -14,6 +14,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 
+from .._env import env_no_verify_ssl
 from ._debug_trace import parse_debug_trace
 
 _DEFAULT_TIMEOUT = 120.0
@@ -46,7 +47,6 @@ def load_cli_env() -> CliEnv:
     host = os.environ.get("APM_HOST", "").strip()
     username = os.environ.get("APM_USERNAME", "").strip()
     password = os.environ.get("APM_PASSWORD", "").strip()
-    no_verify_ssl = os.environ.get("APM_NO_VERIFY_SSL", "").strip()
 
     if "://" in host:
         host = host.split("://", 1)[1]
@@ -54,9 +54,13 @@ def load_cli_env() -> CliEnv:
     if not host or not username or not password:
         raise RuntimeError("APM_HOST / APM_USERNAME / APM_PASSWORD must be set in .env")
 
-    cred_env = {"APM_HOST": host, "APM_USERNAME": username, "APM_PASSWORD": password}
-    if no_verify_ssl:
-        cred_env["APM_NO_VERIFY_SSL"] = no_verify_ssl
+    cred_env = {
+        "APM_HOST": host,
+        "APM_USERNAME": username,
+        "APM_PASSWORD": password,
+        # Always explicit: the CLI falls back to the stored profile's setting when this is unset.
+        "APM_NO_VERIFY_SSL": "true" if env_no_verify_ssl() else "false",
+    }
 
     return CliEnv(cred_env=cred_env, host=host, username=username)
 

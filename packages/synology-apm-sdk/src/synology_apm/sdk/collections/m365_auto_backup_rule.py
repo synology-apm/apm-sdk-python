@@ -4,13 +4,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from .._http import WebAPISession
 from ..models.m365_auto_backup_rule import (
     M365AutoBackupRule,
     M365AutoBackupRuleListResult,
     M365CollabServiceSetting,
 )
-from ._shared import _is_terminating, _seg
+from ._auto_backup_rules import _BaseAutoBackupRuleCollection, _parse_rules
 
 
 def _parse_collab_setting(raw: dict[str, Any]) -> M365CollabServiceSetting:
@@ -18,6 +17,12 @@ def _parse_collab_setting(raw: dict[str, Any]) -> M365CollabServiceSetting:
         plan_id=raw.get("planId") or "",
         namespace=raw.get("namespace") or "",
     )
+
+
+def _build_collab_setting(setting: M365CollabServiceSetting | None) -> dict[str, str]:
+    if setting is None or not setting.enabled:
+        return {"planId": "", "namespace": ""}
+    return {"planId": setting.plan_id, "namespace": setting.namespace}
 
 
 def _parse_rule(raw: dict[str, Any]) -> M365AutoBackupRule:
@@ -34,7 +39,7 @@ def _parse_rule(raw: dict[str, Any]) -> M365AutoBackupRule:
     )
 
 
-class M365AutoBackupRuleCollection:
+class M365AutoBackupRuleCollection(_BaseAutoBackupRuleCollection):
     """Collection interface for managing M365 auto-backup rules.
 
     Accessed via APMClient.m365.auto_backup_rules; should not be instantiated directly.
@@ -48,8 +53,8 @@ class M365AutoBackupRuleCollection:
       types are included automatically.
     """
 
-    def __init__(self, session: WebAPISession) -> None:
-        self._session = session
+    _rules_path = "/api/v1/application/m365/tenant/auto_backup_rule"
+    _owner_key = "tenantId"
 
     async def list(self, tenant_id: str) -> M365AutoBackupRuleListResult:
         """Return all auto-backup rules and collaboration service settings for a tenant.
@@ -61,15 +66,9 @@ class M365AutoBackupRuleCollection:
             M365AutoBackupRuleListResult containing user-service rules and per-type
             collaboration service settings. Rules pending deletion are excluded.
         """
-        raw = await self._session.get(
-            f"/api/v1/application/m365/tenant/auto_backup_rule/{_seg(tenant_id)}",
-        )
-        rules = tuple(
-            _parse_rule(r) for r in (raw.get("rulesWithMetas") or [])
-            if not _is_terminating(r)
-        )
+        raw = await self._fetch_rules(tenant_id)
         return M365AutoBackupRuleListResult(
-            rules=rules,
+            rules=_parse_rules(raw, _parse_rule),
             group_exchange=_parse_collab_setting(raw.get("groupExchangeSetting") or {}),
             mysite=_parse_collab_setting(raw.get("mySiteSetting") or {}),
             sharepoint=_parse_collab_setting(raw.get("generalSiteSetting") or {}),
@@ -98,16 +97,11 @@ class M365AutoBackupRuleCollection:
             onedrive_group_ids: Azure AD group IDs whose OneDrive members are auto-protected.
             chat_group_ids:     Azure AD group IDs whose Chat members are auto-protected.
         """
-        await self._session.post(
-            "/api/v1/application/m365/tenant/auto_backup_rule",
-            json={
-                "namespace": namespace,
-                "ruleSpec": {"tenantId": tenant_id, "backupPlanId": plan_id},
-                "exchangeGroupIds": exchange_group_ids or [],
-                "onedriveGroupIds": onedrive_group_ids or [],
-                "chatGroupIds": chat_group_ids or [],
-            },
-        )
+        await self._create_rule(tenant_id, namespace, plan_id, {
+            "exchangeGroupIds": exchange_group_ids,
+            "onedriveGroupIds": onedrive_group_ids,
+            "chatGroupIds": chat_group_ids,
+        })
 
     async def update(
         self,
@@ -128,20 +122,11 @@ class M365AutoBackupRuleCollection:
             onedrive_group_ids: Replacement OneDrive group IDs, or None to keep current.
             chat_group_ids:     Replacement Chat group IDs, or None to keep current.
         """
-        await self._session.put(
-            f"/api/v1/application/m365/tenant/auto_backup_rule/{_seg(rule.uid)}",
-            json={
-                "namespace": rule.namespace,
-                "backupPlanId": plan_id if plan_id is not None else rule.plan_id,
-                "exchangeGroupIds": (
-                    exchange_group_ids if exchange_group_ids is not None else list(rule.exchange_group_ids)
-                ),
-                "onedriveGroupIds": (
-                    onedrive_group_ids if onedrive_group_ids is not None else list(rule.onedrive_group_ids)
-                ),
-                "chatGroupIds": chat_group_ids if chat_group_ids is not None else list(rule.chat_group_ids),
-            },
-        )
+        await self._update_rule(rule, plan_id, {
+            "exchangeGroupIds": (exchange_group_ids, rule.exchange_group_ids),
+            "onedriveGroupIds": (onedrive_group_ids, rule.onedrive_group_ids),
+            "chatGroupIds": (chat_group_ids, rule.chat_group_ids),
+        })
 
     async def delete(self, rule: M365AutoBackupRule) -> None:
         """Delete a User Services auto-backup rule.
@@ -149,10 +134,7 @@ class M365AutoBackupRuleCollection:
         Args:
             rule: Rule to delete (obtained via list()).
         """
-        await self._session.delete(
-            f"/api/v1/application/m365/tenant/auto_backup_rule/{_seg(rule.uid)}",
-            params={"namespace": rule.namespace},
-        )
+        await self._delete_rule(rule)
 
     async def update_collab_settings(
         self,
@@ -175,20 +157,9 @@ class M365AutoBackupRuleCollection:
             sharepoint:    Setting for SharePoint Sites; None = disabled.
             teams:         Setting for Teams; None = disabled.
         """
-        _empty: dict[str, str] = {"planId": "", "namespace": ""}
-
-        def _ser(s: M365CollabServiceSetting | None) -> dict[str, str]:
-            if s is None or not s.enabled:
-                return _empty
-            return {"planId": s.plan_id, "namespace": s.namespace}
-
-        await self._session.put(
-            "/api/v1/application/m365/tenant/auto_backup_rule/collab_service",
-            json={
-                "tenantId": tenant_id,
-                "groupExchangeSetting": _ser(group_exchange),
-                "mySiteSetting": _ser(mysite),
-                "generalSiteSetting": _ser(sharepoint),
-                "teamsSetting": _ser(teams),
-            },
-        )
+        await self._replace_collab_settings(tenant_id, {
+            "groupExchangeSetting": _build_collab_setting(group_exchange),
+            "mySiteSetting": _build_collab_setting(mysite),
+            "generalSiteSetting": _build_collab_setting(sharepoint),
+            "teamsSetting": _build_collab_setting(teams),
+        })

@@ -1,0 +1,388 @@
+=== table
+$ synology-apm-cli m365 sharepoint version get alice@contoso.com
+exit code: 0
+--- stdout
+── Version
+Version ID:             123e4567-e89b-12d3-a456-426614174073
+Workload ID:            123e4567-e89b-12d3-a456-426614174050
+Namespace:              123e4567-e89b-12d3-a456-426614174003
+Locked:                 🔒
+Locations:              apm-server-01
+                        DSM-Storage (MyVault)
+Copy Status:            ✗ Unable to perform
+                        Storage is full.
+
+── Activity Detail — vm-web-01
+Status:                 ⚠ Partial
+Plan:                   Daily Backup
+Backup Scope:           Entire Device with External Drives
+
+Start:                  2026-04-22 03:15:30
+End:                    2026-04-22 04:20:35
+Duration:               1:05:05
+
+Data Change:            3.0 GB
+Transferred:            2.0 GB
+Actual Capacity Used:   1.0 GB
+Processed items:        120 succeeded, 2 warnings, 1 error
+
+── Logs
+ Time                ┃ Level    ┃ Message                            
+━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 2026-04-22 03:15:00 │ INFO     │ Message at level info [step 0].    
+ 2026-04-22 03:15:01 │ WARNING  │ Message at level warning [step 1]. 
+ 2026-04-22 03:15:02 │ ERROR    │ Message at level error [step 2].   
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== json
+$ synology-apm-cli m365 sharepoint version get alice@contoso.com -o json
+exit code: 0
+--- stdout
+{
+  "version_id": "123e4567-e89b-12d3-a456-426614174073",
+  "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "created_at": "2026-04-22T03:15:30.250000+05:30",
+  "status": "success",
+  "locked": true,
+  "changed_size_bytes": 3221225472,
+  "portal_version_id": "portal-001",
+  "snapshot_id": "snapshot-001",
+  "verify_status": "partial",
+  "locations": [
+    {
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "location_id": "123e4567-e89b-12d3-a456-426614174070",
+      "connection_id": null,
+      "is_remote_storage": false,
+      "identifier": "123e4567-e89b-12d3-a456-426614174001",
+      "name": "apm-server-01",
+      "endpoint": "192.0.2.1",
+      "vault": null
+    },
+    {
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "location_id": "123e4567-e89b-12d3-a456-426614174071",
+      "connection_id": "123e4567-e89b-12d3-a456-426614174072",
+      "is_remote_storage": true,
+      "identifier": "123e4567-e89b-12d3-a456-426614174002",
+      "name": "DSM-Storage",
+      "endpoint": "192.0.2.20:8444",
+      "vault": "MyVault"
+    }
+  ],
+  "copy_status": "failed",
+  "copy_reason": "storage_full",
+  "activity": {
+    "activity_id": "123e4567-e89b-12d3-a456-426614174080",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "category": "machine",
+    "workload_type": "machine_vm",
+    "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+    "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "workload_name": "vm-web-01",
+    "plan_name": "Daily Backup",
+    "started_at": "2026-04-22T03:15:30+05:30",
+    "finished_at": "2026-04-22T04:20:35+05:30",
+    "duration_seconds": 3905,
+    "data_transferred_bytes": 2147483648,
+    "progress": 100,
+    "log_entries": [
+      {
+        "timestamp": "2026-04-22T03:15:00+05:30",
+        "level": "info",
+        "message": "Message at level info [step 0]."
+      },
+      {
+        "timestamp": "2026-04-22T03:15:01+05:30",
+        "level": "warning",
+        "message": "Message at level warning [step 1]."
+      },
+      {
+        "timestamp": "2026-04-22T03:15:02+05:30",
+        "level": "error",
+        "message": "Message at level error [step 2]."
+      }
+    ],
+    "processed_success_count": 120,
+    "processed_warning_count": 2,
+    "processed_error_count": 1,
+    "status": "partial",
+    "verify_status": "success",
+    "data_change_bytes": 3221225472,
+    "data_deduped_bytes": 1073741824,
+    "backup_scope": "entire_device_with_ext_drives",
+    "items_processed": 123,
+    "activity_type": "backup"
+  }
+}
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== yaml
+$ synology-apm-cli m365 sharepoint version get alice@contoso.com -o yaml
+exit code: 0
+--- stdout
+version_id: 123e4567-e89b-12d3-a456-426614174073
+workload_id: 123e4567-e89b-12d3-a456-426614174050
+namespace: 123e4567-e89b-12d3-a456-426614174003
+created_at: '2026-04-22T03:15:30.250000+05:30'
+status: success
+locked: true
+changed_size_bytes: 3221225472
+portal_version_id: portal-001
+snapshot_id: snapshot-001
+verify_status: partial
+locations:
+- namespace: 123e4567-e89b-12d3-a456-426614174003
+  location_id: 123e4567-e89b-12d3-a456-426614174070
+  connection_id: null
+  is_remote_storage: false
+  identifier: 123e4567-e89b-12d3-a456-426614174001
+  name: apm-server-01
+  endpoint: 192.0.2.1
+  vault: null
+- namespace: 123e4567-e89b-12d3-a456-426614174003
+  location_id: 123e4567-e89b-12d3-a456-426614174071
+  connection_id: 123e4567-e89b-12d3-a456-426614174072
+  is_remote_storage: true
+  identifier: 123e4567-e89b-12d3-a456-426614174002
+  name: DSM-Storage
+  endpoint: 192.0.2.20:8444
+  vault: MyVault
+copy_status: failed
+copy_reason: storage_full
+activity:
+  activity_id: 123e4567-e89b-12d3-a456-426614174080
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  category: machine
+  workload_type: machine_vm
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_name: vm-web-01
+  plan_name: Daily Backup
+  started_at: '2026-04-22T03:15:30+05:30'
+  finished_at: '2026-04-22T04:20:35+05:30'
+  duration_seconds: 3905
+  data_transferred_bytes: 2147483648
+  progress: 100
+  log_entries:
+  - timestamp: '2026-04-22T03:15:00+05:30'
+    level: info
+    message: Message at level info [step 0].
+  - timestamp: '2026-04-22T03:15:01+05:30'
+    level: warning
+    message: Message at level warning [step 1].
+  - timestamp: '2026-04-22T03:15:02+05:30'
+    level: error
+    message: Message at level error [step 2].
+  processed_success_count: 120
+  processed_warning_count: 2
+  processed_error_count: 1
+  status: partial
+  verify_status: success
+  data_change_bytes: 3221225472
+  data_deduped_bytes: 1073741824
+  backup_scope: entire_device_with_ext_drives
+  items_processed: 123
+  activity_type: backup
+
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== retired
+$ synology-apm-cli m365 sharepoint version get alice@contoso.com --retired
+exit code: 0
+--- stdout
+── Version
+Version ID:             123e4567-e89b-12d3-a456-426614174073
+Workload ID:            123e4567-e89b-12d3-a456-426614174050
+Namespace:              123e4567-e89b-12d3-a456-426614174003
+Locked:                 🔒
+Locations:              apm-server-01
+                        DSM-Storage (MyVault)
+Copy Status:            ✗ Unable to perform
+                        Storage is full.
+
+── Activity Detail — vm-web-01
+Status:                 ⚠ Partial
+Plan:                   Daily Backup
+Backup Scope:           Entire Device with External Drives
+
+Start:                  2026-04-22 03:15:30
+End:                    2026-04-22 04:20:35
+Duration:               1:05:05
+
+Data Change:            3.0 GB
+Transferred:            2.0 GB
+Actual Capacity Used:   1.0 GB
+Processed items:        120 succeeded, 2 warnings, 1 error
+
+── Logs
+ Time                ┃ Level    ┃ Message                            
+━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 2026-04-22 03:15:00 │ INFO     │ Message at level info [step 0].    
+ 2026-04-22 03:15:01 │ WARNING  │ Message at level warning [step 1]. 
+ 2026-04-22 03:15:02 │ ERROR    │ Message at level error [step 2].   
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== table: failed without locations
+$ synology-apm-cli m365 sharepoint version get --workload-id 'backing up' --namespace 123e4567-e89b-12d3-a456-426614174003 --id 'failed without locations'
+exit code: 0
+--- stdout
+── Version
+Version ID:             123e4567-e89b-12d3-a456-426614174075
+Workload ID:            123e4567-e89b-12d3-a456-426614174050
+Namespace:              123e4567-e89b-12d3-a456-426614174003
+
+── Activity Detail — vm-web-01
+Status:                 ⠸ Backing up (40%)
+Plan:                   -
+
+Start:                  2026-04-21 08:30:00
+End:                    -
+Duration:               -
+
+Data Change:            -
+Transferred:            -
+Actual Capacity Used:   -
+--- stderr
+(Using tenant: tenant-001)
+
+=== json: failed without locations
+$ synology-apm-cli m365 sharepoint version get --workload-id 'backing up' --namespace 123e4567-e89b-12d3-a456-426614174003 --id 'failed without locations' -o json
+exit code: 0
+--- stdout
+{
+  "version_id": "123e4567-e89b-12d3-a456-426614174075",
+  "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "created_at": "2026-04-21T07:30:00+05:30",
+  "status": "failed",
+  "locked": false,
+  "changed_size_bytes": 0,
+  "portal_version_id": "",
+  "snapshot_id": "",
+  "verify_status": null,
+  "locations": [],
+  "copy_status": null,
+  "copy_reason": null,
+  "activity": {
+    "activity_id": "123e4567-e89b-12d3-a456-426614174081",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "category": "machine",
+    "workload_type": "machine_vm",
+    "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+    "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "workload_name": "vm-web-01",
+    "plan_name": "",
+    "started_at": "2026-04-21T08:30:00+05:30",
+    "finished_at": null,
+    "duration_seconds": null,
+    "data_transferred_bytes": null,
+    "progress": 40,
+    "status": "backing_up",
+    "data_change_bytes": null,
+    "data_deduped_bytes": null,
+    "items_processed": null,
+    "activity_type": "backup"
+  }
+}
+--- stderr
+(Using tenant: tenant-001)
+
+=== table: copied
+$ synology-apm-cli m365 sharepoint version get --workload-id 'backing up' --namespace 123e4567-e89b-12d3-a456-426614174003 --id copied
+exit code: 0
+--- stdout
+── Version
+Version ID:             123e4567-e89b-12d3-a456-426614174073
+Workload ID:            123e4567-e89b-12d3-a456-426614174050
+Namespace:              123e4567-e89b-12d3-a456-426614174003
+Locked:                 🔒
+Locations:              apm-server-01
+                        DSM-Storage (MyVault)
+Copy Status:            Completed
+
+── Activity Detail — vm-web-01
+Status:                 ⠸ Backing up (40%)
+Plan:                   -
+
+Start:                  2026-04-21 08:30:00
+End:                    -
+Duration:               -
+
+Data Change:            -
+Transferred:            -
+Actual Capacity Used:   -
+--- stderr
+(Using tenant: tenant-001)
+
+=== json: copied
+$ synology-apm-cli m365 sharepoint version get --workload-id 'backing up' --namespace 123e4567-e89b-12d3-a456-426614174003 --id copied -o json
+exit code: 0
+--- stdout
+{
+  "version_id": "123e4567-e89b-12d3-a456-426614174073",
+  "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "created_at": "2026-04-22T03:15:30.250000+05:30",
+  "status": "success",
+  "locked": true,
+  "changed_size_bytes": 3221225472,
+  "portal_version_id": "portal-001",
+  "snapshot_id": "snapshot-001",
+  "verify_status": "partial",
+  "locations": [
+    {
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "location_id": "123e4567-e89b-12d3-a456-426614174070",
+      "connection_id": null,
+      "is_remote_storage": false,
+      "identifier": "123e4567-e89b-12d3-a456-426614174001",
+      "name": "apm-server-01",
+      "endpoint": "192.0.2.1",
+      "vault": null
+    },
+    {
+      "namespace": "123e4567-e89b-12d3-a456-426614174003",
+      "location_id": "123e4567-e89b-12d3-a456-426614174071",
+      "connection_id": "123e4567-e89b-12d3-a456-426614174072",
+      "is_remote_storage": true,
+      "identifier": "123e4567-e89b-12d3-a456-426614174002",
+      "name": "DSM-Storage",
+      "endpoint": "192.0.2.20:8444",
+      "vault": "MyVault"
+    }
+  ],
+  "copy_status": "completed",
+  "copy_reason": null,
+  "activity": {
+    "activity_id": "123e4567-e89b-12d3-a456-426614174081",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "category": "machine",
+    "workload_type": "machine_vm",
+    "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+    "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "workload_name": "vm-web-01",
+    "plan_name": "",
+    "started_at": "2026-04-21T08:30:00+05:30",
+    "finished_at": null,
+    "duration_seconds": null,
+    "data_transferred_bytes": null,
+    "progress": 40,
+    "status": "backing_up",
+    "data_change_bytes": null,
+    "data_deduped_bytes": null,
+    "items_processed": null,
+    "activity_type": "backup"
+  }
+}
+--- stderr
+(Using tenant: tenant-001)

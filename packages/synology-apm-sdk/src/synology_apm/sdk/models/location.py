@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
-from ._shared import auto_to_dict
+from ._base import _Model
 
 
 @dataclass(frozen=True)
-class LocationInfo:
+class LocationInfo(_Model):
     """Display information for a storage location.
 
     Used for both Workload.backup_server / backup_copy_destination and
@@ -26,7 +25,3 @@ class LocationInfo:
     name: str
     endpoint: str
     vault: str | None
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)

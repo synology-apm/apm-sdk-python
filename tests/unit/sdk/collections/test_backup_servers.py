@@ -10,7 +10,7 @@ import pytest
 from aiointercept import aiointercept
 from yarl import URL
 
-from synology_apm.sdk.collections._shared import _parse_tiering_status
+from synology_apm.sdk.collections._copy_status import _parse_tiering_status
 from synology_apm.sdk.collections.backup_servers import BackupServerCollection, _parse_backup_server
 from synology_apm.sdk.enums import BackupServerType, CopyReason, ServerStatus, VersionCopyStatus
 from synology_apm.sdk.exceptions import InvalidOperationError, ResourceNotFoundError
@@ -108,7 +108,7 @@ async def test_list_offline_server_is_disconnected() -> None:
 
         m.get(SERVERS_URL, payload={"backupServers": [SAMPLE_SERVER_OFFLINE]})
         collection = BackupServerCollection(session)
-        servers, total = await collection.list()
+        servers, _total = await collection.list()
         await session.disconnect()
 
     assert servers[0].status == ServerStatus.DISCONNECTED
@@ -121,7 +121,7 @@ async def test_list_filter_by_keyword_sends_keyword_param() -> None:
         keyword_url = f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=500&keyword=apm-server-01"
         m.get(keyword_url, payload={"backupServers": [SAMPLE_SERVER_RAW]})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(keyword="apm-server-01")
+        result, _total = await collection.list(keyword="apm-server-01")
         await session.disconnect()
 
     assert len(result) == 1
@@ -135,7 +135,7 @@ async def test_list_keyword_passes_keyword_to_api() -> None:
         keyword_url = f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=500&keyword=APM-SERVER-01"
         m.get(keyword_url, payload={"backupServers": [SAMPLE_SERVER_RAW]})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(keyword="APM-SERVER-01")
+        result, _total = await collection.list(keyword="APM-SERVER-01")
         await session.disconnect()
 
     assert len(result) == 1
@@ -144,34 +144,31 @@ async def test_list_keyword_passes_keyword_to_api() -> None:
 # ── status_filter ──────────────────────────────────────────────────────────
 
 async def test_status_filter_healthy_sends_status_normal() -> None:
-    """status_filter=[HEALTHY] → API receives status=NORMAL."""
     async with connected_session() as (session, m):
         url = f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=500&status=NORMAL"
         m.get(url, payload={"backupServers": [SAMPLE_SERVER_RAW]})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(status_filter=[ServerStatus.HEALTHY])
+        result, _total = await collection.list(status_filter=[ServerStatus.HEALTHY])
         await session.disconnect()
     assert len(result) == 1
 
 
 async def test_status_filter_warning_sends_status_attention() -> None:
-    """status_filter=[WARNING] → API receives status=ATTENTION."""
     async with connected_session() as (session, m):
         url = f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=500&status=ATTENTION"
         m.get(url, payload={"backupServers": []})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(status_filter=[ServerStatus.WARNING])
+        result, _total = await collection.list(status_filter=[ServerStatus.WARNING])
         await session.disconnect()
     assert result == []
 
 
 async def test_status_filter_critical_sends_status_danger() -> None:
-    """status_filter=[CRITICAL] → API receives status=DANGER."""
     async with connected_session() as (session, m):
         url = f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=500&status=DANGER"
         m.get(url, payload={"backupServers": []})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(status_filter=[ServerStatus.CRITICAL])
+        result, _total = await collection.list(status_filter=[ServerStatus.CRITICAL])
         await session.disconnect()
     assert result == []
 
@@ -182,7 +179,7 @@ async def test_status_filter_disconnected_sends_sync_status_params() -> None:
         url = f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=500&syncStatus=DISCONNECTED&syncStatus=JOINING_DISCONNECTED"
         m.get(url, payload={"backupServers": [SAMPLE_SERVER_OFFLINE]})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(status_filter=[ServerStatus.DISCONNECTED])
+        result, _total = await collection.list(status_filter=[ServerStatus.DISCONNECTED])
         await session.disconnect()
     assert len(result) == 1
     assert result[0].status == ServerStatus.DISCONNECTED
@@ -194,7 +191,7 @@ async def test_status_filter_syncing_sends_sync_status_joining() -> None:
         url = f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=500&syncStatus=JOINING"
         m.get(url, payload={"backupServers": []})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(status_filter=[ServerStatus.SYNCING])
+        result, _total = await collection.list(status_filter=[ServerStatus.SYNCING])
         await session.disconnect()
     assert result == []
 
@@ -205,7 +202,7 @@ async def test_status_filter_multiple_values_sends_combined_params() -> None:
         url = f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=500&status=NORMAL&syncStatus=DISCONNECTED&syncStatus=JOINING_DISCONNECTED"
         m.get(url, payload={"backupServers": [SAMPLE_SERVER_RAW, SAMPLE_SERVER_OFFLINE]})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(status_filter=[ServerStatus.HEALTHY, ServerStatus.DISCONNECTED])
+        result, _total = await collection.list(status_filter=[ServerStatus.HEALTHY, ServerStatus.DISCONNECTED])
         await session.disconnect()
     assert len(result) == 2
 
@@ -216,17 +213,16 @@ async def test_status_filter_deduplicates_repeated_values() -> None:
         url = f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=500&status=NORMAL"
         m.get(url, payload={"backupServers": [SAMPLE_SERVER_RAW]})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(status_filter=[ServerStatus.HEALTHY, ServerStatus.HEALTHY])
+        result, _total = await collection.list(status_filter=[ServerStatus.HEALTHY, ServerStatus.HEALTHY])
         await session.disconnect()
     assert len(result) == 1
 
 
 async def test_status_filter_none_does_not_add_filter_params() -> None:
-    """When status_filter=None, no filter query parameters should be added."""
     async with connected_session() as (session, m):
         m.get(SERVERS_URL, payload={"backupServers": [SAMPLE_SERVER_RAW]})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(status_filter=None)
+        result, _total = await collection.list(status_filter=None)
         await session.disconnect()
     assert len(result) == 1
 
@@ -235,23 +231,21 @@ async def test_status_filter_none_does_not_add_filter_params() -> None:
 
 
 async def test_type_filter_dp_sends_type_dp() -> None:
-    """type_filter=[DP] → API receives type=DP."""
     async with connected_session() as (session, m):
         url = f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=500&type=DP"
         m.get(url, payload={"backupServers": [SAMPLE_SERVER_RAW]})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(type_filter=[BackupServerType.DP])
+        result, _total = await collection.list(type_filter=[BackupServerType.DP])
         await session.disconnect()
     assert len(result) == 1
 
 
 async def test_type_filter_nas_sends_type_nas() -> None:
-    """type_filter=[NAS] → API receives type=NAS."""
     async with connected_session() as (session, m):
         url = f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=500&type=NAS"
         m.get(url, payload={"backupServers": []})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(type_filter=[BackupServerType.NAS])
+        result, _total = await collection.list(type_filter=[BackupServerType.NAS])
         await session.disconnect()
     assert result == []
 
@@ -262,7 +256,7 @@ async def test_type_filter_multiple_sends_both_type_params() -> None:
         url = f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=500&type=DP&type=NAS"
         m.get(url, payload={"backupServers": [SAMPLE_SERVER_RAW]})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(type_filter=[BackupServerType.DP, BackupServerType.NAS])
+        result, _total = await collection.list(type_filter=[BackupServerType.DP, BackupServerType.NAS])
         await session.disconnect()
     assert len(result) == 1
 
@@ -273,17 +267,16 @@ async def test_type_filter_deduplicates_repeated_values() -> None:
         url = f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=500&type=DP"
         m.get(url, payload={"backupServers": [SAMPLE_SERVER_RAW]})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(type_filter=[BackupServerType.DP, BackupServerType.DP])
+        result, _total = await collection.list(type_filter=[BackupServerType.DP, BackupServerType.DP])
         await session.disconnect()
     assert len(result) == 1
 
 
 async def test_type_filter_none_does_not_add_type_param() -> None:
-    """When type_filter=None, no type query parameter should be added."""
     async with connected_session() as (session, m):
         m.get(SERVERS_URL, payload={"backupServers": [SAMPLE_SERVER_RAW]})
         collection = BackupServerCollection(session)
-        result, total = await collection.list(type_filter=None)
+        result, _total = await collection.list(type_filter=None)
         await session.disconnect()
     assert len(result) == 1
 
@@ -356,7 +349,6 @@ async def test_get_by_name_does_not_match_server_id() -> None:
 
 
 async def test_get_by_name_case_insensitive_name() -> None:
-    """get_by_name() name matching should be case-insensitive."""
     session = make_session()
     page_url = f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=100&keyword=APM-SERVER-01"
     async with aiointercept(mock_external_urls=True) as m:
@@ -383,6 +375,34 @@ async def test_get_by_name_raises_when_keyword_matches_but_name_does_not() -> No
         await session.disconnect()
 
     assert_resource_error(exc_info, resource_type="BackupServer", resource_id="apm-server")
+
+
+async def test_get_by_name_empty_name_does_not_match_a_missing_hostname() -> None:
+    """get_by_name("") does not match a backup server that has a display name but no hostname."""
+    async with connected_session() as (session, m):
+        m.get(
+            f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=100",
+            payload={"backupServers": [{**SAMPLE_SERVER_RAW, "spec": {"addr": "", "type": "DP"}}]},
+        )
+        with pytest.raises(ResourceNotFoundError) as exc_info:
+            await BackupServerCollection(session).get_by_name("")
+        await session.disconnect()
+
+    assert_resource_error(exc_info, resource_type="BackupServer", resource_id="")
+
+
+async def test_get_by_name_empty_name_matches_an_empty_display_name() -> None:
+    unnamed = {**SAMPLE_SERVER_RAW, "id": "srv-2", "status": {**SAMPLE_SERVER_RAW["status"], "hostName": ""}}
+    async with connected_session() as (session, m):
+        m.get(
+            f"{BASE_URL}/api/v1/infra/backup_server?offset=0&limit=100",
+            payload={"backupServers": [{**SAMPLE_SERVER_RAW, "spec": {"addr": "", "type": "DP"}}, unnamed]},
+        )
+        server = await BackupServerCollection(session).get_by_name("")
+        await session.disconnect()
+
+    assert server.backup_server_id == "srv-2"
+    assert server.name == ""
 
 
 async def test_get_by_name_raises_when_empty_result() -> None:
@@ -570,7 +590,7 @@ async def test_nas_server_system_version(firmware: str | None, expected: str) ->
     async with connected_session() as (session, m):
         m.get(SERVERS_URL, payload={"backupServers": [raw]})
         collection = BackupServerCollection(session)
-        servers, total = await collection.list()
+        servers, _total = await collection.list()
         await session.disconnect()
 
     assert servers[0].system_version == expected
@@ -581,7 +601,7 @@ async def test_nas_server_storage_from_nas_storage() -> None:
     async with connected_session() as (session, m):
         m.get(SERVERS_URL, payload={"backupServers": [NAS_SERVER_RAW]})
         collection = BackupServerCollection(session)
-        servers, total = await collection.list()
+        servers, _total = await collection.list()
         await session.disconnect()
 
     server = servers[0]
@@ -596,7 +616,7 @@ async def test_nas_empty_storage_returns_none() -> None:
     async with connected_session() as (session, m):
         m.get(SERVERS_URL, payload={"backupServers": [NAS_SERVER_EMPTY_STORAGE_RAW]})
         collection = BackupServerCollection(session)
-        servers, total = await collection.list()
+        servers, _total = await collection.list()
         await session.disconnect()
 
     server = servers[0]
@@ -611,7 +631,7 @@ async def test_dp_empty_storage_returns_none() -> None:
     async with connected_session() as (session, m):
         m.get(SERVERS_URL, payload={"backupServers": [DP_EMPTY_STORAGE_RAW]})
         collection = BackupServerCollection(session)
-        servers, total = await collection.list()
+        servers, _total = await collection.list()
         await session.disconnect()
 
     server = servers[0]
@@ -740,7 +760,6 @@ async def test_tiering_status_retry_with_reason() -> None:
 
 
 async def test_tiering_status_none_when_no_tiering_info() -> None:
-    """When tieringInfo is absent, tiering_status should be None."""
     async with connected_session() as (session, m):
         m.get(SERVERS_URL, payload={"backupServers": [SAMPLE_SERVER_RAW]})
         servers, _ = await BackupServerCollection(session).list()

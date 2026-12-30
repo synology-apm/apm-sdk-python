@@ -55,25 +55,34 @@ line-length = 120
 src = [".", "packages/synology-apm-sdk/src", "packages/synology-apm-cli/src", "packages/synology-apm-mcp/src"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "ASYNC", "SIM", "PERF"]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "SIM", "PERF", "RUF", "PT", "BLE", "SLF"]
+# The CLI shows ranges with an en dash ("1–25 of 100", "00:00–08:00"), and prose uses it and the
+# multiplication sign on purpose.
+allowed-confusables = ["–", "×"]
 
 [tool.ruff.lint.flake8-bugbear]
 # Typer's convention is to write typer.Option()/typer.Argument() calls directly as
 # parameter defaults; this is not the mutable-default-argument pattern B008 targets.
 extend-immutable-calls = ["typer.Argument", "typer.Option"]
 
+[tool.ruff.lint.flake8-self]
+# An SDK model that excludes more than its base extends the base's set by this name.
+extend-ignore-names = ["_dict_exclude"]
+
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["E501", "ASYNC230", "ASYNC240"]
+# SLF001: tests reach a private name where the conventions in tests/CLAUDE.md allow it.
+"tests/**" = ["E501", "ASYNC230", "ASYNC240", "SLF001"]
 # MCP tool/resource descriptions are intentionally long (LLM-facing API docs).
 "packages/synology-apm-mcp/src/synology_apm/mcp/__main__.py" = ["E501"]
 "packages/synology-apm-mcp/src/synology_apm/mcp/resources.py" = ["E501"]
 "packages/synology-apm-mcp/src/synology_apm/mcp/tools/*.py" = ["E501"]
 
 [tool.coverage.run]
+branch = true
 omit = [
     "*/synology_apm/mcp/__main__.py",
     "examples/_template.py",
 ]
 
 [tool.coverage.report]
-fail_under = 95
+fail_under = 99

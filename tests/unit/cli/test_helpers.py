@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import typer
 
+from synology_apm.cli._context import AppContext
 from synology_apm.cli._display import (
     fmt_backup_activity_status,
     fmt_backup_copy,
@@ -28,14 +29,14 @@ from synology_apm.cli._display import (
 )
 from synology_apm.cli._helpers import (
     PollResult,
+    abort_on_interrupt,
     confirm_overwrite,
-    enable_debug,
-    is_debug,
     poll_until,
     wait_for_interrupt,
 )
 from synology_apm.cli._validate import WorkloadRef, parse_time_filter
 from synology_apm.cli.errors import EXIT_AUTH, EXIT_CANCEL, EXIT_ERROR
+from synology_apm.cli.main import app
 from synology_apm.sdk import DEFAULT_PROFILE, OTPIncorrectError, OTPRequiredError, ResolvedConnection
 from synology_apm.sdk.enums import (
     ActivityWorkloadType,
@@ -52,6 +53,9 @@ from synology_apm.sdk.models.location import LocationInfo
 from synology_apm.sdk.models.protection_plan import GFSRetention, ProtectionRetentionPolicy
 from synology_apm.sdk.models.saas import M365TenantInfo
 from synology_apm.sdk.models.version import VersionLocation
+from tests.unit.cli.conftest import BASE_ARGS, runner
+from tests.unit.client_double import make_mock_client
+from tests.unit.factories import make_backup_server
 
 # ── fmt_bytes ─────────────────────────────────────────────────────────────────
 
@@ -119,7 +123,7 @@ def test_fmt_retention_keep_all() -> None:
     r = ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_ALL)
     assert fmt_retention(r) == "Keep all"
 
-@pytest.mark.parametrize("days,expected", [
+@pytest.mark.parametrize(("days", "expected"), [
     (1, "1 day"),
     (30, "30 days"),
 ], ids=["singular", "plural"])
@@ -127,9 +131,13 @@ def test_fmt_retention_keep_days(days: int, expected: str) -> None:
     r = ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=days)
     assert fmt_retention(r) == expected
 
-def test_fmt_retention_keep_versions() -> None:
-    r = ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_VERSIONS, versions=10)
-    assert fmt_retention(r) == "10 versions"
+@pytest.mark.parametrize(("versions", "expected"), [
+    (1, "1 version"),
+    (10, "10 versions"),
+], ids=["singular", "plural"])
+def test_fmt_retention_keep_versions(versions: int, expected: str) -> None:
+    r = ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_VERSIONS, versions=versions)
+    assert fmt_retention(r) == expected
 
 def test_fmt_retention_keep_advanced() -> None:
     r = ProtectionRetentionPolicy(
@@ -145,7 +153,7 @@ def test_fmt_retention_fallback_returns_dash() -> None:
 
 # ── fmt_version_status ────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("status,expected_fragment", [
+@pytest.mark.parametrize(("status", "expected_fragment"), [
     (VersionStatus.SUCCESS,     "Success"),
     (VersionStatus.FAILED,        "Failed"),
     (VersionStatus.PARTIAL,       "Partial"),
@@ -166,7 +174,7 @@ def test_fmt_version_status(status: VersionStatus, expected_fragment: str) -> No
 def test_fmt_verify_status_none_returns_dash() -> None:
     assert fmt_verify_status(None) == "-"
 
-@pytest.mark.parametrize("status,expected_fragment", [
+@pytest.mark.parametrize(("status", "expected_fragment"), [
     (VerifyStatus.SUCCESS,       "Success"),
     (VerifyStatus.FAILED,        "Failed"),
     (VerifyStatus.PARTIAL,       "Partial"),
@@ -233,7 +241,7 @@ def _make_restore_activity(
     )
 
 
-@pytest.mark.parametrize("status,progress,success_count,expected_fragment", [
+@pytest.mark.parametrize(("status", "progress", "success_count", "expected_fragment"), [
     (BackupActivityStatus.QUEUING,    0,  None, "Waiting"),
     (BackupActivityStatus.BACKING_UP, 0,  None, "Backing up"),
     (BackupActivityStatus.BACKING_UP, 42, None, "42%"),
@@ -253,7 +261,7 @@ def test_fmt_backup_activity_status(
     assert expected_fragment in fmt_backup_activity_status(act)
 
 
-@pytest.mark.parametrize("status,progress,success_count,expected_fragment", [
+@pytest.mark.parametrize(("status", "progress", "success_count", "expected_fragment"), [
     (RestoreActivityStatus.PREPARING, 0, None, "Preparing"),
     (RestoreActivityStatus.RESTORING, 0, None, "Restoring"),
     (RestoreActivityStatus.RESTORING, 0, 5,    "5 items"),
@@ -272,7 +280,7 @@ def test_fmt_restore_activity_status(
 
 # ── parse_time_filter ───────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("time_filter,low_seconds,high_seconds", [
+@pytest.mark.parametrize(("time_filter", "low_seconds", "high_seconds"), [
     ("2h", 1.9 * 3600, 2.1 * 3600),
     ("7d", 6.9 * 86400, 7.1 * 86400),
     ("30m", 29 * 60, 31 * 60),
@@ -305,7 +313,7 @@ def test_parse_time_filter_malformed_relative_raises_bad_parameter() -> None:
 async def test_resolve_machine_direct_mode_calls_get() -> None:
     """A WorkloadRef with namespace set (direct mode) should dispatch to get()."""
     sentinel: Any = "machine-wl"
-    apm = AsyncMock()
+    apm = make_mock_client()
     apm.machine.workloads.get.return_value = sentinel
     ref = WorkloadRef("wl-id-001", "ns-001", True)
 
@@ -319,7 +327,7 @@ async def test_resolve_machine_direct_mode_calls_get() -> None:
 async def test_resolve_machine_search_mode_calls_get_by_name() -> None:
     """A WorkloadRef without namespace (search mode) should dispatch to get_by_name()."""
     sentinel: Any = "machine-wl"
-    apm = AsyncMock()
+    apm = make_mock_client()
     apm.machine.workloads.get_by_name.return_value = sentinel
     ref = WorkloadRef("CORP-PC-001", None, False)
 
@@ -333,7 +341,7 @@ async def test_resolve_machine_search_mode_calls_get_by_name() -> None:
 async def test_resolve_m365_direct_mode_calls_get() -> None:
     """A WorkloadRef with namespace set (direct mode) should dispatch to get()."""
     sentinel: Any = "m365-wl"
-    apm = AsyncMock()
+    apm = make_mock_client()
     apm.m365.workloads.get.return_value = sentinel
     ref = WorkloadRef("wl-uid", "ns-1", True)
 
@@ -349,7 +357,7 @@ async def test_resolve_m365_direct_mode_calls_get() -> None:
 async def test_resolve_m365_search_mode_calls_get_by_name() -> None:
     """A WorkloadRef without namespace (search mode) should dispatch to get_by_name()."""
     sentinel: Any = "m365-wl"
-    apm = AsyncMock()
+    apm = make_mock_client()
     apm.m365.workloads.get_by_name.return_value = sentinel
     ref = WorkloadRef("alice@contoso.com", None, False)
 
@@ -365,7 +373,7 @@ async def test_resolve_m365_search_mode_calls_get_by_name() -> None:
 async def test_resolve_m365_auto_resolves_tenant_when_none() -> None:
     """resolve_m365() with tenant_id=None falls back to the first M365 tenant from saas.list()."""
     sentinel: Any = "m365-wl"
-    apm = AsyncMock()
+    apm = make_mock_client()
     apm.saas.list.return_value = (
         [
             M365TenantInfo(
@@ -434,7 +442,7 @@ def test_print_list_footer_unknown_total_shows_count_only() -> None:
 _TODAY = _dt.date.today().strftime("%Y%m%d")
 
 
-@pytest.mark.parametrize("name,archive_mailbox,expected", [
+@pytest.mark.parametrize(("name", "archive_mailbox", "expected"), [
     ("jon snow", False, f"jon_snow_{_TODAY}_mailbox.pst"),
     ("alice@contoso.com", True, f"alice_contoso.com_{_TODAY}_archive_mailbox.pst"),
     ("Alice (Admin)", False, f"Alice__Admin_{_TODAY}_mailbox.pst"),
@@ -445,7 +453,7 @@ def test_auto_download_filename(name: str, archive_mailbox: bool, expected: str)
     assert _auto_download_filename(name, archive_mailbox=archive_mailbox) == expected
 
 
-@pytest.mark.parametrize("name,execution_id,expected", [
+@pytest.mark.parametrize(("name", "execution_id", "expected"), [
     ("jon snow", "192", "jon_snow_192.pst"),
     ("", "99", "export_99.pst"),
 ], ids=["uses_execution_id", "empty_name_falls_back"])
@@ -460,30 +468,21 @@ def test_fmt_bytes_petabytes() -> None:
     assert fmt_bytes(10 * 1024 ** 5) == "10.0 PB"
 
 
-# ── enable_debug / is_debug ───────────────────────────────────────────────────
-
-def test_enable_debug_sets_flag_and_is_debug_reads_it(monkeypatch: pytest.MonkeyPatch) -> None:
-    import synology_apm.cli._helpers as _h
-    monkeypatch.setattr(_h, "_debug_mode", False)
-    assert is_debug() is False
-    enable_debug()
-    assert is_debug() is True
-
-
 # ── get_client() ─────────────────────────────────────────────────────────────
 
 
-async def test_get_client_no_input_missing_password_exits_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    """get_client() with no_input=True and no password should exit with EXIT_ERROR code."""
+def _connected_client(*, name: str, system_version: str) -> Any:
+    """A client double connected to a management server with this name and version."""
+    client = make_mock_client()
+    client.my_server = make_backup_server(name=name, system_version=system_version)
+    return client
+
+
+async def test_get_client_no_input_missing_password_exits_error() -> None:
     import synology_apm.cli._helpers as _h
-    monkeypatch.setattr(_h, "_debug_mode", False)
 
     mock_ctx = MagicMock()
-    mock_ctx.obj = {
-        "host": "apm.test", "username": "admin",
-        "password": None, "profile": None,
-        "no_input": True, "no_verify_ssl": False,
-    }
+    mock_ctx.obj = AppContext(host="apm.test", username="admin", no_input=True, no_verify_ssl=False)
 
     with patch(
         "synology_apm.cli._helpers.resolve_connection",
@@ -495,13 +494,11 @@ async def test_get_client_no_input_missing_password_exits_error(monkeypatch: pyt
     assert exc_info.value.exit_code == EXIT_ERROR
 
 
-async def test_get_client_missing_host_calls_missing_config_hint(monkeypatch: pytest.MonkeyPatch) -> None:
-    """get_client() with empty host calls missing_config_hint (NoReturn)."""
+async def test_get_client_missing_host_calls_missing_config_hint() -> None:
     import synology_apm.cli._helpers as _h
-    monkeypatch.setattr(_h, "_debug_mode", False)
 
     mock_ctx = MagicMock()
-    mock_ctx.obj = {}
+    mock_ctx.obj = AppContext()
 
     mock_hint = MagicMock(side_effect=SystemExit(2))
 
@@ -515,84 +512,61 @@ async def test_get_client_missing_host_calls_missing_config_hint(monkeypatch: py
     mock_hint.assert_called_once_with("prod")
 
 
-async def test_get_client_debug_flag_enables_debug_mode(monkeypatch: pytest.MonkeyPatch) -> None:
-    """get_client() with debug=True in ctx.obj calls enable_debug()."""
+def test_debug_option_reaches_the_client_of_its_own_invocation() -> None:
+    """--debug turns on the client's request log for this run, and not for a later one without it."""
+    def client_debug(root_args: list[str]) -> bool:
+        apm = _connected_client(name="apm-server-01", system_version="APM 1.2-71845")
+        apm.saas.list.return_value = ([], 0)
+        with (
+            patch(
+                "synology_apm.cli._helpers.resolve_connection",
+                return_value=ResolvedConnection("https://x", "u", "p", True),
+            ),
+            patch("synology_apm.cli._helpers.APMClient", return_value=apm) as mock_client_cls,
+        ):
+            result = runner.invoke(app, [*BASE_ARGS, *root_args, "saas", "list"])
+        assert result.exit_code == 0, result.output
+        debug: bool = mock_client_cls.call_args.kwargs["debug"]
+        return debug
+
+    assert client_debug(["--debug"]) is True
+    assert client_debug([]) is False
+
+
+async def test_get_client_yields_apm_client_with_connection_message(capsys: pytest.CaptureFixture[str]) -> None:
+    """get_client() yields the APMClient and prints the connected server name literally."""
     import synology_apm.cli._helpers as _h
-    monkeypatch.setattr(_h, "_debug_mode", False)
 
     mock_ctx = MagicMock()
-    mock_ctx.obj = {"debug": True, "host": "h", "username": "u", "password": "p",
-                    "profile": None, "no_input": False, "no_verify_ssl": False}
+    mock_ctx.obj = AppContext(host="h", username="u", password="p", no_verify_ssl=False)
 
-    mock_apm = AsyncMock()
-    mock_apm.my_server.name = "APM-Server"
-    mock_apm.my_server.system_version = "1.2"
-
-    fake_ctx_mgr = AsyncMock()
-    fake_ctx_mgr.__aenter__ = AsyncMock(return_value=mock_apm)
-    fake_ctx_mgr.__aexit__ = AsyncMock(return_value=None)
-
-    with (
-        patch(
-            "synology_apm.cli._helpers.resolve_connection",
-            return_value=ResolvedConnection("h", "u", "p", True),
-        ),
-        patch("synology_apm.cli._helpers.APMClient", return_value=fake_ctx_mgr),
-        patch("synology_apm.cli._helpers.enable_debug") as mock_enable,
-    ):
-        async with _h.get_client(mock_ctx):
-            pass
-
-    mock_enable.assert_called_once()
-
-
-async def test_get_client_yields_apm_client_with_connection_message(monkeypatch: pytest.MonkeyPatch) -> None:
-    """get_client() yields the APMClient and prints the connected server name."""
-    import synology_apm.cli._helpers as _h
-    monkeypatch.setattr(_h, "_debug_mode", False)
-
-    mock_ctx = MagicMock()
-    mock_ctx.obj = {"host": "h", "username": "u", "password": "p",
-                    "profile": None, "no_input": False, "no_verify_ssl": False}
-
-    mock_apm = AsyncMock()
-    mock_apm.my_server.name = "apm-server-01"
-    mock_apm.my_server.system_version = ""
-
-    fake_ctx_mgr = AsyncMock()
-    fake_ctx_mgr.__aenter__ = AsyncMock(return_value=mock_apm)
-    fake_ctx_mgr.__aexit__ = AsyncMock(return_value=None)
+    mock_apm = _connected_client(name="apm[/b]:smile:", system_version="1.2 [red]")
 
     with patch(
         "synology_apm.cli._helpers.resolve_connection",
         return_value=ResolvedConnection("h", "u", "p", True),
-    ), patch("synology_apm.cli._helpers.APMClient", return_value=fake_ctx_mgr):
+    ), patch("synology_apm.cli._helpers.APMClient", return_value=mock_apm):
         async with _h.get_client(mock_ctx) as apm:
             assert apm is mock_apm
 
+    assert capsys.readouterr().err == "Connected to apm[/b]:smile: (1.2 [red])\n"
 
-async def test_get_client_prompts_for_password_when_not_no_input(monkeypatch: pytest.MonkeyPatch) -> None:
+
+async def test_get_client_prompts_for_password_when_not_no_input() -> None:
     """get_client() calls typer.prompt for password when no_input is False and password is empty."""
     import synology_apm.cli._helpers as _h
-    monkeypatch.setattr(_h, "_debug_mode", False)
 
     mock_ctx = MagicMock()
-    mock_ctx.obj = {"host": "apm.test", "username": "admin", "password": None,
-                    "profile": None, "no_input": False, "no_verify_ssl": False}
+    mock_ctx.obj = AppContext(host="apm.test", username="admin", no_verify_ssl=False)
 
-    mock_apm = AsyncMock()
-    mock_apm.my_server.name = "APM"
-    mock_apm.my_server.system_version = ""
-    fake_ctx_mgr = AsyncMock()
-    fake_ctx_mgr.__aenter__ = AsyncMock(return_value=mock_apm)
-    fake_ctx_mgr.__aexit__ = AsyncMock(return_value=None)
+    mock_apm = _connected_client(name="APM", system_version="")
 
     with patch(
         "synology_apm.cli._helpers.resolve_connection",
         return_value=ResolvedConnection("apm.test", "admin", "", True),
-    ), patch("synology_apm.cli._helpers.typer") as mock_typer:
+    ), patch("synology_apm.cli._prompt.typer") as mock_typer:
         mock_typer.prompt.return_value = "secret"
-        with patch("synology_apm.cli._helpers.APMClient", return_value=fake_ctx_mgr):
+        with patch("synology_apm.cli._helpers.APMClient", return_value=mock_apm):
             async with _h.get_client(mock_ctx):
                 pass
     mock_typer.prompt.assert_called_once_with("Password", hide_input=True)
@@ -602,22 +576,16 @@ async def test_get_client_passes_stored_device_token_to_apm_client() -> None:
     """get_client() passes the resolved profile's device_id through to APMClient."""
     import synology_apm.cli._helpers as _h
     mock_ctx = MagicMock()
-    mock_ctx.obj = {"host": "h", "username": "u", "password": "p",
-                    "profile": None, "no_input": False, "no_verify_ssl": False}
+    mock_ctx.obj = AppContext(host="h", username="u", password="p", no_verify_ssl=False)
 
-    mock_apm = AsyncMock()
-    mock_apm.my_server.name = "apm-server-01"
-    mock_apm.my_server.system_version = ""
-    fake_ctx_mgr = AsyncMock()
-    fake_ctx_mgr.__aenter__ = AsyncMock(return_value=mock_apm)
-    fake_ctx_mgr.__aexit__ = AsyncMock(return_value=None)
+    mock_apm = _connected_client(name="apm[/b]:smile:", system_version="1.2 [red]")
 
     with (
         patch(
             "synology_apm.cli._helpers.resolve_connection",
             return_value=ResolvedConnection("h", "u", "p", True, device_id="did-abc"),
         ),
-        patch("synology_apm.cli._helpers.APMClient", return_value=fake_ctx_mgr) as mock_client_cls,
+        patch("synology_apm.cli._helpers.APMClient", return_value=mock_apm) as mock_client_cls,
     ):
         async with _h.get_client(mock_ctx):
             pass
@@ -633,22 +601,16 @@ async def test_get_client_passes_none_when_no_device_token_registered() -> None:
     should apply."""
     import synology_apm.cli._helpers as _h
     mock_ctx = MagicMock()
-    mock_ctx.obj = {"host": "h", "username": "u", "password": "p",
-                    "profile": None, "no_input": False, "no_verify_ssl": False}
+    mock_ctx.obj = AppContext(host="h", username="u", password="p", no_verify_ssl=False)
 
-    mock_apm = AsyncMock()
-    mock_apm.my_server.name = "apm-server-01"
-    mock_apm.my_server.system_version = ""
-    fake_ctx_mgr = AsyncMock()
-    fake_ctx_mgr.__aenter__ = AsyncMock(return_value=mock_apm)
-    fake_ctx_mgr.__aexit__ = AsyncMock(return_value=None)
+    mock_apm = _connected_client(name="apm[/b]:smile:", system_version="1.2 [red]")
 
     with (
         patch(
             "synology_apm.cli._helpers.resolve_connection",
             return_value=ResolvedConnection("h", "u", "p", True),
         ),
-        patch("synology_apm.cli._helpers.APMClient", return_value=fake_ctx_mgr) as mock_client_cls,
+        patch("synology_apm.cli._helpers.APMClient", return_value=mock_apm) as mock_client_cls,
     ):
         async with _h.get_client(mock_ctx):
             pass
@@ -664,19 +626,18 @@ async def test_get_client_otp_required_reports_config_set_hint_and_exits_auth() 
     """
     import synology_apm.cli._helpers as _h
     mock_ctx = MagicMock()
-    mock_ctx.obj = {"host": "h", "username": "u", "password": "p",
-                    "profile": "auditor-2fa", "no_input": False, "no_verify_ssl": False}
+    mock_ctx.obj = AppContext(host="h", username="u", password="p", profile="auditor[/b]", no_verify_ssl=False)
 
-    fake_ctx_mgr = AsyncMock()
-    fake_ctx_mgr.__aenter__ = AsyncMock(side_effect=OTPRequiredError("two-factor code required"))
+    mock_apm = make_mock_client()
+    mock_apm.__aenter__.side_effect = OTPRequiredError("two-factor code required")
 
     with (
         patch(
             "synology_apm.cli._helpers.resolve_connection",
-            return_value=ResolvedConnection("h", "u", "p", True, profile="auditor-2fa"),
+            return_value=ResolvedConnection("h", "u", "p", True, profile="auditor[/b]"),
         ),
-        patch("synology_apm.cli._helpers.APMClient", return_value=fake_ctx_mgr),
-        patch("synology_apm.cli._helpers.typer") as mock_typer,
+        patch("synology_apm.cli._helpers.APMClient", return_value=mock_apm),
+        patch("synology_apm.cli._prompt.typer") as mock_typer,
     ):
         mock_typer.Exit = typer.Exit
         with pytest.raises(typer.Exit) as exc_info:
@@ -688,21 +649,20 @@ async def test_get_client_otp_required_reports_config_set_hint_and_exits_auth() 
 
 
 async def test_get_client_otp_incorrect_reports_config_set_hint_and_exits_auth() -> None:
-    """Same treatment for OTPIncorrectError (a business-API errorCode collision, see _http.py)."""
+    """Same treatment for OTPIncorrectError (a business-API errorCode collision, see _transport/errors.py)."""
     import synology_apm.cli._helpers as _h
     mock_ctx = MagicMock()
-    mock_ctx.obj = {"host": "h", "username": "u", "password": "p",
-                    "profile": None, "no_input": False, "no_verify_ssl": False}
+    mock_ctx.obj = AppContext(host="h", username="u", password="p", no_verify_ssl=False)
 
-    fake_ctx_mgr = AsyncMock()
-    fake_ctx_mgr.__aenter__ = AsyncMock(side_effect=OTPIncorrectError("two-factor code incorrect"))
+    mock_apm = make_mock_client()
+    mock_apm.__aenter__.side_effect = OTPIncorrectError("two-factor code incorrect")
 
     with (
         patch(
             "synology_apm.cli._helpers.resolve_connection",
             return_value=ResolvedConnection("h", "u", "p", True),
         ),
-        patch("synology_apm.cli._helpers.APMClient", return_value=fake_ctx_mgr),
+        patch("synology_apm.cli._helpers.APMClient", return_value=mock_apm),
         pytest.raises(typer.Exit) as exc_info,
     ):
         async with _h.get_client(mock_ctx):
@@ -718,51 +678,48 @@ async def test_get_client_otp_required_message_includes_profile_flag_for_non_def
     the default profile."""
     import synology_apm.cli._helpers as _h
     mock_ctx = MagicMock()
-    mock_ctx.obj = {"host": "h", "username": "u", "password": "p",
-                    "profile": "auditor-2fa", "no_input": False, "no_verify_ssl": False}
+    mock_ctx.obj = AppContext(host="h", username="u", password="p", profile="auditor[/b]", no_verify_ssl=False)
 
-    fake_ctx_mgr = AsyncMock()
-    fake_ctx_mgr.__aenter__ = AsyncMock(side_effect=OTPRequiredError("two-factor code required"))
+    mock_apm = make_mock_client()
+    mock_apm.__aenter__.side_effect = OTPRequiredError("two-factor code required")
 
     with (
         patch(
             "synology_apm.cli._helpers.resolve_connection",
-            return_value=ResolvedConnection("h", "u", "p", True, profile="auditor-2fa"),
+            return_value=ResolvedConnection("h", "u", "p", True, profile="auditor[/b]"),
         ),
-        patch("synology_apm.cli._helpers.APMClient", return_value=fake_ctx_mgr),
+        patch("synology_apm.cli._helpers.APMClient", return_value=mock_apm),
         pytest.raises(typer.Exit),
     ):
         async with _h.get_client(mock_ctx):
             pass  # pragma: no cover
 
-    assert "config set --profile auditor-2fa" in capsys.readouterr().err
+    assert "config set --profile auditor[/b]" in capsys.readouterr().err
 
 
-async def test_get_client_otp_required_message_omits_profile_flag_for_default_profile(
+async def test_get_client_otp_required_message_names_the_default_profile(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     import synology_apm.cli._helpers as _h
     mock_ctx = MagicMock()
-    mock_ctx.obj = {"host": "h", "username": "u", "password": "p",
-                    "profile": None, "no_input": False, "no_verify_ssl": False}
+    mock_ctx.obj = AppContext(host="h", username="u", password="p", no_verify_ssl=False)
 
-    fake_ctx_mgr = AsyncMock()
-    fake_ctx_mgr.__aenter__ = AsyncMock(side_effect=OTPRequiredError("two-factor code required"))
+    mock_apm = make_mock_client()
+    mock_apm.__aenter__.side_effect = OTPRequiredError("two-factor code required")
 
     with (
         patch(
             "synology_apm.cli._helpers.resolve_connection",
             return_value=ResolvedConnection("h", "u", "p", True, profile=DEFAULT_PROFILE),
         ),
-        patch("synology_apm.cli._helpers.APMClient", return_value=fake_ctx_mgr),
+        patch("synology_apm.cli._helpers.APMClient", return_value=mock_apm),
         pytest.raises(typer.Exit),
     ):
         async with _h.get_client(mock_ctx):
             pass  # pragma: no cover
 
     err = capsys.readouterr().err
-    assert "Run: synology-apm-cli config set" in err
-    assert "--profile" not in err
+    assert "Run: synology-apm-cli config set --profile default\n" in err
 
 
 # ── fmt_location_name ─────────────────────────────────────────────────────────
@@ -772,7 +729,7 @@ def _make_location(name: str, vault: str | None) -> VersionLocation:
     return VersionLocation(namespace="ns", location_info=info, location_id="v1")
 
 
-@pytest.mark.parametrize("vault,expected", [
+@pytest.mark.parametrize(("vault", "expected"), [
     (None, "apm-server-01"),
     ("MyVault", "apm-server-01 (MyVault)"),
 ], ids=["without_vault", "with_vault"])
@@ -788,7 +745,7 @@ class _FakeWorkloadWithCopy:
         self.backup_copy_destination = loc
 
 
-@pytest.mark.parametrize("is_remote_storage,name,vault,expected", [
+@pytest.mark.parametrize(("is_remote_storage", "name", "vault", "expected"), [
     (True, "S3-Vault", "CorpVault", "S3-Vault (CorpVault)"),
     (False, "APM-Server-02", None, "APM-Server-02"),
 ], ids=["with_vault", "without_vault"])
@@ -806,7 +763,6 @@ def test_fmt_backup_copy_none_returns_dash() -> None:
 
 
 def test_fmt_copy_status_completed_no_versions_to_copy_override() -> None:
-    """fmt_copy_status returns 'No versions to copy' when status=COMPLETED and reason=NO_VERSIONS_TO_COPY."""
     from synology_apm.cli._display import fmt_copy_status
     from synology_apm.sdk.enums import CopyReason, VersionCopyStatus
     from synology_apm.sdk.models.protection_plan import PlanBackupCopyStatus
@@ -819,7 +775,6 @@ def test_fmt_copy_status_completed_no_versions_to_copy_override() -> None:
 
 
 def test_fmt_copy_status_completed_without_no_versions_reason_returns_completed_string() -> None:
-    """fmt_copy_status returns the COMPLETED display string when reason is not NO_VERSIONS_TO_COPY."""
     from synology_apm.cli._display import fmt_copy_status
     from synology_apm.sdk.enums import VersionCopyStatus
     from synology_apm.sdk.models.protection_plan import PlanBackupCopyStatus
@@ -833,7 +788,6 @@ def test_fmt_copy_status_completed_without_no_versions_reason_returns_completed_
 
 
 def test_fmt_copy_status_none_returns_dash() -> None:
-    """fmt_copy_status returns '-' when info is None."""
     from synology_apm.cli._display import fmt_copy_status
 
     assert fmt_copy_status(None) == "-"
@@ -841,7 +795,7 @@ def test_fmt_copy_status_none_returns_dash() -> None:
 
 # ── fmt_category ──────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("cat,expected", [
+@pytest.mark.parametrize(("cat", "expected"), [
     (WorkloadCategory.MACHINE, "Machine"),
     (WorkloadCategory.M365,    "M365"),
     (WorkloadCategory.GWS,     "GWS"),
@@ -884,7 +838,6 @@ def test_fmt_workload_status_progress_branch() -> None:
 
 
 def test_fmt_workload_status_non_backing_up_uses_display_map() -> None:
-    """Non-BACKING_UP statuses are resolved from the display map."""
     from synology_apm.cli._display import fmt_workload_status
     expected = {
         WorkloadStatus.SUCCESS:    "[green]✓ Success[/green]",
@@ -900,14 +853,13 @@ def test_fmt_workload_status_non_backing_up_uses_display_map() -> None:
 
 
 async def test_get_client_keyring_unavailable_exits_with_error() -> None:
-    """get_client() converts KeyringUnavailableError into a CLI error exit."""
     from unittest.mock import MagicMock, patch
 
     from synology_apm.cli._helpers import get_client
     from synology_apm.sdk import KeyringUnavailableError
 
     ctx = MagicMock()
-    ctx.obj = {}
+    ctx.obj = AppContext()
     with patch(
         "synology_apm.cli._helpers.resolve_connection",
         side_effect=KeyringUnavailableError("keyring locked"),
@@ -978,6 +930,28 @@ async def test_poll_until_ctrl_c_stops_polling() -> None:
     assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
 
 
+async def test_abort_on_interrupt_returns_the_result_or_raises() -> None:
+    assert await abort_on_interrupt(asyncio.sleep(0, "ready")) == "ready"
+    with pytest.raises(ValueError, match="refused"):
+        await abort_on_interrupt(AsyncMock(side_effect=ValueError("refused"))())
+
+
+async def test_abort_on_interrupt_ends_the_request_on_ctrl_c() -> None:
+    ended = False
+
+    async def request() -> None:
+        nonlocal ended
+        signal.raise_signal(signal.SIGINT)
+        try:
+            await asyncio.sleep(60)
+        finally:
+            ended = True
+
+    with pytest.raises(typer.Abort):
+        await abort_on_interrupt(request())
+    assert ended
+
+
 async def test_wait_for_interrupt_returns_on_ctrl_c() -> None:
     asyncio.get_running_loop().call_later(0.01, os.kill, os.getpid(), signal.SIGINT)
 
@@ -991,7 +965,7 @@ async def test_wait_for_interrupt_returns_on_ctrl_c() -> None:
 
 def test_confirm_overwrite_missing_file_does_not_ask(tmp_path: Path) -> None:
     with patch("typer.confirm") as confirm:
-        confirm_overwrite(tmp_path / "new.png", yes=False)
+        confirm_overwrite(AppContext(), tmp_path / "new.png", yes=False)
     confirm.assert_not_called()
 
 
@@ -999,7 +973,7 @@ def test_confirm_overwrite_yes_does_not_ask(tmp_path: Path) -> None:
     out = tmp_path / "old.png"
     out.write_bytes(b"old")
     with patch("typer.confirm") as confirm:
-        confirm_overwrite(out, yes=True)
+        confirm_overwrite(AppContext(), out, yes=True)
     confirm.assert_not_called()
 
 
@@ -1010,10 +984,10 @@ def test_confirm_overwrite_existing_file_asks(tmp_path: Path, answer: bool, exit
     with patch("typer.confirm", return_value=answer) as confirm:
         if exits:
             with pytest.raises(typer.Exit) as exc_info:
-                confirm_overwrite(str(out), yes=False)
+                confirm_overwrite(AppContext(), str(out), yes=False)
             assert exc_info.value.exit_code == EXIT_CANCEL
         else:
-            confirm_overwrite(str(out), yes=False)
+            confirm_overwrite(AppContext(), str(out), yes=False)
     confirm.assert_called_once_with("Overwrite?", default=False)
 
 
@@ -1021,5 +995,30 @@ def test_confirm_overwrite_ctrl_c_cancels(tmp_path: Path) -> None:
     out = tmp_path / "old.png"
     out.write_bytes(b"old")
     with patch("typer.confirm", side_effect=typer.Abort()), pytest.raises(typer.Exit) as exc_info:
-        confirm_overwrite(str(out), yes=False)
+        confirm_overwrite(AppContext(), str(out), yes=False)
     assert exc_info.value.exit_code == EXIT_CANCEL
+
+
+def test_confirm_overwrite_no_input_refuses_an_existing_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    out = Path("old.png")
+    out.write_bytes(b"old")
+    with patch("typer.confirm") as confirm, pytest.raises(typer.Exit) as exc_info:
+        confirm_overwrite(AppContext(no_input=True), out, yes=False)
+    confirm.assert_not_called()
+    assert exc_info.value.exit_code == EXIT_ERROR
+    assert capsys.readouterr().err.splitlines() == [
+        "✗ File already exists: old.png", "  Pass --yes to overwrite it when using --no-input.",
+    ]
+
+
+@pytest.mark.parametrize(("exists", "yes"), [(False, False), (True, True)], ids=["new file", "yes"])
+def test_confirm_overwrite_no_input_accepts_what_needs_no_answer(tmp_path: Path, exists: bool, yes: bool) -> None:
+    out = tmp_path / "out.png"
+    if exists:
+        out.write_bytes(b"old")
+    with patch("typer.confirm") as confirm:
+        confirm_overwrite(AppContext(no_input=True), out, yes=yes)
+    confirm.assert_not_called()

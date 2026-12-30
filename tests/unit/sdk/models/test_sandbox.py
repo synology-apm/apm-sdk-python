@@ -30,7 +30,7 @@ from tests.unit.sandbox_builders import (
 # ── Rules checked when the settings are built ────────────────────────────────
 
 
-@pytest.mark.parametrize("overrides,field,other_field,match", [
+@pytest.mark.parametrize(("overrides", "field", "other_field", "match"), [
     ({"name": "n" * 81}, "name", None, "at most 80"),
     ({"name": ""}, "name", None, "empty"),
     ({"name": " drill"}, "name", None, "space"),
@@ -152,7 +152,7 @@ def test_with_changes_coerces_strings_inside_adapters_and_disks() -> None:
     assert changed.disks == (SandboxDisk(SandboxDiskController.IDE, True),)
 
 
-@pytest.mark.parametrize("changes,field,match", [
+@pytest.mark.parametrize(("changes", "field", "match"), [
     ({"cpu": 2}, "cpu", "'cpu' is not a sandbox setting"),
     ({"video_card": "matrox"}, "video_card", "video_card must be one of cirrus, vga, vmvga"),
     ({"cpu_count": "4"}, "cpu_count", "cpu_count must be an integer"),

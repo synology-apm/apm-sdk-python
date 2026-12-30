@@ -292,7 +292,7 @@ async def _run_type_block(
     plan_switch: ProtectionPlan | None = None
     try:
         original_plan = await apm.machine.plans.get(w0.plan.plan_id)
-    except Exception:
+    except Exception:  # noqa: BLE001 -- without the plan the steps are skipped
         original_plan = None
 
     if original_plan is None:
@@ -305,7 +305,7 @@ async def _run_type_block(
                 retention=_keep_days,
                 schedule=_daily,
             ))
-        except Exception:
+        except Exception:  # noqa: BLE001 -- without the plan the steps are skipped
             plan_switch = None
 
         if plan_switch is None:
@@ -354,7 +354,7 @@ async def _run_type_block(
         try:
             wx_result = await apm.machine.workloads.list_versions(wx, limit=20)
             wx_versions, _ = wx_result if wx_result is not None else ([], 0)
-        except Exception:
+        except Exception:  # noqa: BLE001 -- a workload that cannot be probed counts as one without versions
             wx_versions = []
         if wx_versions and wv is None:
             wv = wx
@@ -491,7 +491,7 @@ async def _run_type_block(
                 fallback_checked += 1
                 try:
                     wx_versions_result = await apm.machine.workloads.list_versions(wx, limit=20)
-                except Exception:
+                except Exception:  # noqa: BLE001 -- a workload that cannot be probed is passed over
                     continue
                 wx_versions, _ = wx_versions_result if wx_versions_result is not None else ([], 0)
                 for v in wx_versions:
@@ -628,7 +628,7 @@ async def _cleanup_orphan_fs(apm: APMClient, namespace: str, host_ip: str) -> No
                 if wl.fs_config and wl.fs_config.host_ip == host_ip:
                     with contextlib.suppress(Exception):
                         await apm.machine.workloads.delete(wl)
-        except Exception:
+        except Exception:  # noqa: BLE001 -- best-effort cleanup
             pass
 
 
@@ -639,8 +639,8 @@ async def _wait_for_fs_workload_gone(apm: APMClient, namespace: str, wl_id: str)
             await apm.machine.workloads.get(wl_id, namespace)
         except ResourceNotFoundError:
             break
-        except Exception:
-            pass  # transient error; keep polling
+        except Exception:  # noqa: BLE001 -- transient error: keep polling
+            pass
         if attempt < 59:
             await asyncio.sleep(3)
 
@@ -1110,7 +1110,7 @@ async def _run_fs_crud_active(ctx: SmokeContext) -> None:
             try:
                 await _delete_with_retry(apm, _fc_cleanup)
                 await _wait_for_fs_workload_gone(apm, server.namespace, _fc_cleanup.workload_id)
-            except Exception:
+            except Exception:  # noqa: BLE001 -- best-effort cleanup
                 pass
 
         for step_name, mplan in (
@@ -1124,7 +1124,7 @@ async def _run_fs_crud_active(ctx: SmokeContext) -> None:
             try:
                 await apm.machine.plans.delete(_mp)
                 ctx.check(DOMAIN, step_name, True)
-            except Exception:
+            except Exception:  # noqa: BLE001 -- cleanup: reported as a failed check
                 ctx.check(DOMAIN, step_name, False)
 
 
@@ -1340,7 +1340,7 @@ async def _run_fs_crud_retired(ctx: SmokeContext) -> None:
                     await apm.retirement_plans.delete(_p)
                     deleted = True
                     break
-                except Exception:
+                except Exception:  # noqa: BLE001 -- cleanup: retried, then reported
                     if attempt < 2:
                         await asyncio.sleep(3)
             ctx.check(DOMAIN, step_name, deleted)
@@ -1355,5 +1355,5 @@ async def _run_fs_crud_retired(ctx: SmokeContext) -> None:
             try:
                 await apm.machine.plans.delete(_mp)
                 ctx.check(DOMAIN, step_name, True)
-            except Exception:
+            except Exception:  # noqa: BLE001 -- cleanup: reported as a failed check
                 ctx.check(DOMAIN, step_name, False)

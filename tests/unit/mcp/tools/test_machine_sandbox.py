@@ -37,7 +37,7 @@ _VER = "123e4567-e89b-12d3-a456-426614174003"
 _ACT_ID = "rst-uid-001"
 _CONSOLE_URL = "https://192.0.2.2/sharing/AbCdEf123"
 _SETTINGS = make_sandbox_settings()
-_SANDBOX_IDS = {"workload_id": WL_ID, "namespace": WL_NS}
+_WORKLOAD: dict[str, Any] = {"workload": {"category": "machine", "workload_id": WL_ID, "namespace": WL_NS}}
 
 
 def _resolved(mock_apm: MagicMock) -> tuple[Any, Any]:
@@ -60,7 +60,7 @@ class TestGetMachineSandboxResources:
         mock_apm.machine.sandboxes.get_resources.return_value = resources
 
         result = await call_tool(
-            admin_server, "get_machine_sandbox_resources", mock_ctx, **_SANDBOX_IDS, version_id=_VER,
+            admin_server, "get_machine_sandbox_resources", mock_ctx, **_WORKLOAD, version_id=_VER,
         )
 
         mock_apm.machine.workloads.get.assert_called_once_with(WL_ID, WL_NS)
@@ -75,7 +75,7 @@ class TestGetMachineSandboxResources:
         wl, version = _resolved(mock_apm)
         mock_apm.machine.sandboxes.get_resources.return_value = make_sandbox_resources()
 
-        result = await call_tool(admin_server, "get_machine_sandbox_resources", mock_ctx, **_SANDBOX_IDS)
+        result = await call_tool(admin_server, "get_machine_sandbox_resources", mock_ctx, **_WORKLOAD)
 
         mock_apm.machine.sandboxes.get_latest_version.assert_called_once_with(wl)
         mock_apm.machine.workloads.get_version.assert_not_called()
@@ -90,7 +90,7 @@ class TestStartMachineSandbox:
     ) -> None:
         wl, version = _resolved(mock_apm)
 
-        result = await call_tool(admin_server, "start_machine_sandbox", mock_ctx, **_SANDBOX_IDS)
+        result = await call_tool(admin_server, "start_machine_sandbox", mock_ctx, **_WORKLOAD)
 
         mock_apm.machine.workloads.get.assert_called_once_with(WL_ID, WL_NS)
         mock_apm.machine.sandboxes.get_latest_version.assert_called_once_with(wl)
@@ -106,7 +106,7 @@ class TestStartMachineSandbox:
         wl, version = _resolved(mock_apm)
 
         result = await call_tool(
-            admin_server, "start_machine_sandbox", mock_ctx, **_SANDBOX_IDS, version_id=_VER, settings={
+            admin_server, "start_machine_sandbox", mock_ctx, **_WORKLOAD, version_id=_VER, settings={
                 "location_id": LOC_A, "memory_mb": 2048, "cpu_compatibility_mode": True,
                 "hyperv_enlightenments": False, "machine_type": "pc",
                 "disks": [{"controller": "ide", "space_reclamation": True}],
@@ -138,7 +138,7 @@ class TestStartMachineSandbox:
             name="other", cpu_count=1, network_adapters=(),
         )
 
-        await call_tool(admin_server, "start_machine_sandbox", mock_ctx, **_SANDBOX_IDS, settings=_SETTINGS.to_dict())
+        await call_tool(admin_server, "start_machine_sandbox", mock_ctx, **_WORKLOAD, settings=_SETTINGS.to_dict())
 
         mock_apm.machine.sandboxes.start.assert_called_once_with(wl, version, _SETTINGS)
 
@@ -149,7 +149,7 @@ class TestStartMachineSandbox:
         wl, version = _resolved(mock_apm)
 
         result = await call_tool(
-            admin_server, "start_machine_sandbox", mock_ctx, **_SANDBOX_IDS, settings={"cpu_count": 2}, dry_run=True,
+            admin_server, "start_machine_sandbox", mock_ctx, **_WORKLOAD, settings={"cpu_count": 2}, dry_run=True,
         )
 
         expected = dataclasses.replace(_SETTINGS, cpu_count=2)
@@ -165,7 +165,7 @@ class TestStartMachineSandbox:
         _resolved(mock_apm)
 
         with pytest.raises(ToolError):
-            await call_tool(admin_server, "start_machine_sandbox", mock_ctx, **_SANDBOX_IDS, settings={"name": "   "})
+            await call_tool(admin_server, "start_machine_sandbox", mock_ctx, **_WORKLOAD, settings={"name": "   "})
 
         mock_apm.machine.sandboxes.start.assert_not_called()
 
@@ -176,12 +176,13 @@ class TestStartMachineSandbox:
         _resolved(mock_apm)
 
         await call_tool(
-            admin_server, "start_machine_sandbox", mock_ctx, **_SANDBOX_IDS, version_id=_VER, settings={"memory_mb": 2048},
+            admin_server, "start_machine_sandbox", mock_ctx, **_WORKLOAD, version_id=_VER,
+            settings={"memory_mb": 2048, "location_id": "loc-1"},
         )
 
         [entry] = audit_entries(audit_log)
         assert entry["tool"] == "start_machine_sandbox"
-        assert entry["params"] == {**_SANDBOX_IDS, "version_id": _VER}
+        assert entry["params"] == {**_WORKLOAD, "version_id": _VER, "settings": {"location_id": "loc-1"}}
         assert entry["outcome"] == "ok"
 
     @pytest.mark.asyncio
@@ -195,7 +196,7 @@ class TestStartMachineSandbox:
         )
 
         with pytest.raises(ToolError):
-            await call_tool(admin_server, "start_machine_sandbox", mock_ctx, **_SANDBOX_IDS)
+            await call_tool(admin_server, "start_machine_sandbox", mock_ctx, **_WORKLOAD)
 
         [entry] = audit_entries(audit_log)
         assert entry["outcome"] == "error: InvalidOperationError"

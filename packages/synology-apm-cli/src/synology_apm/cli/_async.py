@@ -1,7 +1,4 @@
-"""asyncio.run() wrapper so Typer commands can call the async SDK.
-
-Typer does not natively support async commands; this wrapper bridges the gap.
-"""
+"""asyncio.run() wrapper: Typer does not support async commands, and the SDK is async."""
 from __future__ import annotations
 
 import asyncio

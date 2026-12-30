@@ -11,8 +11,11 @@ from typing import TypeVar
 
 import typer
 
+from synology_apm.cli._console import esc
 from synology_apm.cli._display import fmt_datetime
-from synology_apm.cli.errors import EXIT_ERROR, err_console
+from synology_apm.cli._labels import _NO_SAAS_TENANT_MESSAGE
+from synology_apm.cli._paging import find_item
+from synology_apm.cli.errors import EXIT_ERROR, EXIT_USAGE, err_console
 from synology_apm.sdk import (
     LISTED_VERSION_STATUSES,
     APMActivityLogType,
@@ -57,12 +60,11 @@ def _enum_args(enum_cls: type[_E], *, exclude: frozenset[_E] = frozenset()) -> d
 
 MACHINE_TYPE_ARGS: dict[str, MachineWorkloadType] = _enum_args(MachineWorkloadType)
 
-# Shared by `m365 <scope> list`'s sub-app registration and `activity backup list --m365-type`.
+# `activity backup list --m365-type`.
 M365_TYPE_ARGS: dict[str, M365WorkloadType] = _enum_args(M365WorkloadType)
 
-# `activity backup list --gws-type`. Not shared with `gws.py`'s own sub-app registration —
-# that keeps a separate, hyphenated _TYPE_MAP ("shared-drive", the CLI command-path spelling)
-# distinct from this dict's underscored enum-value spelling ("shared_drive").
+# `activity backup list --gws-type`, in the underscored spelling of the enum values
+# ("shared_drive"). The `gws` command names are hyphenated ("shared-drive") and declared in `gws.py`.
 GWS_TYPE_ARGS: dict[str, GWSWorkloadType] = _enum_args(GWSWorkloadType)
 
 # Shared by `machine list --status`, `m365 <scope> list --status`, and `gws <scope> list --status`.
@@ -104,12 +106,6 @@ APM_ACTIVITY_LOG_TYPE_ARGS: dict[str, APMActivityLogType] = _enum_args(APMActivi
 WORKLOAD_CATEGORY_ARGS: dict[str, WorkloadCategory] = _enum_args(WorkloadCategory)
 
 
-_NO_SAAS_TENANT_MESSAGE: dict[WorkloadCategory, str] = {
-    WorkloadCategory.M365: "No M365 tenant found. Add a tenant in the APM UI or specify --tenant-id.",
-    WorkloadCategory.GWS:  "No GWS domain found. Add a domain in the APM UI or specify --domain.",
-}
-
-
 def saas_application_id(application: SaasApplication) -> str:
     """Return the identifier: tenant_id for M365, domain for GWS (GWS has no separate ID)."""
     if isinstance(application, M365TenantInfo):
@@ -125,12 +121,13 @@ async def _resolve_saas_tenant_id(
     matching application from saas.list()."""
     if tenant_id is not None:
         return tenant_id
-    apps, _ = await apm.saas.list()
-    matched = [a for a in apps if a.category == category]
-    if not matched:
+    application = await find_item(
+        lambda offset, limit: apm.saas.list(limit=limit, offset=offset), lambda a: a.category == category,
+    )
+    if application is None:
         err_console.print(f"[red]✗[/red] {_NO_SAAS_TENANT_MESSAGE[category]}")
         raise typer.Exit(code=EXIT_ERROR)
-    return saas_application_id(matched[0])
+    return saas_application_id(application)
 
 
 async def _resolve_tiering_plan(apm: APMClient, plan_arg: str) -> TieringPlan:
@@ -174,14 +171,14 @@ def print_resolved_saas_tenant(cli_tenant_id: str | None, resolved_tenant_id: st
     "domain" for GWS).
     """
     if cli_tenant_id is None:
-        err_console.print(f"[bright_black](Using {label}: {resolved_tenant_id})[/bright_black]")
+        err_console.print(f"[bright_black](Using {esc(label)}: {esc(resolved_tenant_id)})[/bright_black]")
 
 
 def print_resolved_version(cli_version_id: str | None, resolved_version: WorkloadVersion) -> None:
     """Inform the user which version was auto-selected when --id/--version-id was not given."""
     if cli_version_id is None:
         err_console.print(
-            f"[bright_black](Using version: {resolved_version.version_id}, "
+            f"[bright_black](Using version: {esc(resolved_version.version_id)}, "
             f"created at {fmt_datetime(resolved_version.created_at)})[/bright_black]"
         )
 
@@ -268,23 +265,22 @@ def validate_resolve_args(
 ) -> WorkloadRef:
     """Validate search / direct mode args and return the resolved WorkloadRef.
 
-    Prints an error and Exit(1) on invalid input, or help and Exit(0) when nothing is given.
+    Prints an error and Exit(2) on invalid input, or raises a usage error when nothing is given.
     id_flag controls the option name used in error messages (e.g. ``--id`` or ``--workload-id``).
     """
     if workload_id is not None:
         if namespace is None:
-            err_console.print(f"[red]✗[/red] {id_flag} requires --namespace")
-            raise typer.Exit(code=EXIT_ERROR)
+            err_console.print(f"[red]✗[/red] {esc(id_flag)} requires --namespace")
+            raise typer.Exit(code=EXIT_USAGE)
         if name is not None:
-            err_console.print(f"[red]✗[/red] <name> cannot be used with {id_flag} / --namespace")
-            raise typer.Exit(code=EXIT_ERROR)
+            err_console.print(f"[red]✗[/red] <name> cannot be used with {esc(id_flag)} / --namespace")
+            raise typer.Exit(code=EXIT_USAGE)
     else:
         if namespace is not None:
-            err_console.print(f"[red]✗[/red] --namespace requires {id_flag}")
-            raise typer.Exit(code=EXIT_ERROR)
+            err_console.print(f"[red]✗[/red] --namespace requires {esc(id_flag)}")
+            raise typer.Exit(code=EXIT_USAGE)
         if name is None:
-            typer.echo(ctx.get_help())
-            raise typer.Exit(0)
+            ctx.fail(f"Missing NAME or {id_flag}.")
     return workload_ref(name, workload_id, namespace)
 
 
@@ -296,19 +292,18 @@ def validate_version_workload_args(
 ) -> WorkloadRef:
     """Validate workload identification args for version commands and return the WorkloadRef.
 
-    Prints help/error and Exit on invalid input.
+    Prints an error and Exit(2) on invalid input, or raises a usage error when nothing is given.
     """
     if name is not None:
         if workload_id is not None or namespace is not None:
             err_console.print("[red]✗[/red] <name> cannot be used with --workload-id / --namespace")
-            raise typer.Exit(code=EXIT_ERROR)
+            raise typer.Exit(code=EXIT_USAGE)
     elif workload_id is not None:
         if namespace is None:
             err_console.print("[red]✗[/red] --workload-id requires --namespace")
-            raise typer.Exit(code=EXIT_ERROR)
+            raise typer.Exit(code=EXIT_USAGE)
     else:
-        typer.echo(ctx.get_help())
-        raise typer.Exit(0)
+        ctx.fail("Missing NAME or --workload-id.")
     return workload_ref(name, workload_id, namespace)
 
 
@@ -321,10 +316,7 @@ def validate_version_lock_args(
 ) -> tuple[WorkloadRef, str]:
     """Validate version lock/unlock args; return the WorkloadRef and the narrowed version_id."""
     ref = validate_version_workload_args(ctx, name, workload_id, namespace)
-    if version_id is None:
-        typer.echo(ctx.get_help())
-        raise typer.Exit(0)
-    return ref, version_id
+    return ref, require_input(ctx, version_id, "--id")
 
 
 def validate_name_or_id_args(
@@ -334,16 +326,16 @@ def validate_name_or_id_args(
     *,
     exclusive_msg: str = "NAME and --id are mutually exclusive",
 ) -> None:
-    """Validate mutually-exclusive NAME / --id args; print help/error and Exit on invalid input.
+    """Validate mutually-exclusive NAME / --id args.
 
+    Prints an error and Exit(2) when both are given, or raises a usage error when neither is.
     exclusive_msg overrides the error text shown when both NAME and --id are given.
     """
     if name is not None and resource_id is not None:
-        err_console.print(f"[red]✗[/red] {exclusive_msg}")
-        raise typer.Exit(code=EXIT_ERROR)
+        err_console.print(f"[red]✗[/red] {esc(exclusive_msg)}")
+        raise typer.Exit(code=EXIT_USAGE)
     if name is None and resource_id is None:
-        typer.echo(ctx.get_help())
-        raise typer.Exit(0)
+        ctx.fail("Missing NAME or --id.")
 
 
 async def resolve_by_name_or_id(
@@ -371,7 +363,7 @@ def parse_enum_list(
     """Validate and convert a list of CLI string values to enum instances.
 
     ``option_name`` is the option without its leading dashes. Returns None when values is
-    empty or None; exits with code 1 on unknown value. The
+    empty or None; exits with code 2 on unknown value. The
     "available" hint shown on an unsupported value is derived from ``mapping``'s keys.
     """
     if not values:
@@ -381,8 +373,10 @@ def parse_enum_list(
         enum_val = mapping.get(v.lower())
         if enum_val is None:
             hint = ", ".join(mapping)
-            err_console.print(f"[red]✗[/red] Unsupported --{option_name} value: {v} (available: {hint})")
-            raise typer.Exit(code=EXIT_ERROR)
+            err_console.print(
+                f"[red]✗[/red] Unsupported --{esc(option_name)} value: {esc(v)} (available: {esc(hint)})"
+            )
+            raise typer.Exit(code=EXIT_USAGE)
         result.append(enum_val)
     return result
 
@@ -409,10 +403,9 @@ def parse_time_filter(value: str) -> datetime:
     unit_to_field = {"h": "hours", "d": "days", "m": "minutes"}
     if value and value[-1] in unit_to_field:
         try:
-            amount = float(value[:-1])
-        except ValueError:
+            return now - timedelta(**{unit_to_field[value[-1]]: float(value[:-1])})
+        except (ValueError, OverflowError):  # not a number, not finite, or beyond the range of datetime
             raise _bad_format from None
-        return now - timedelta(**{unit_to_field[value[-1]]: amount})
     try:
         dt = datetime.fromisoformat(value)
         if dt.tzinfo is None:
@@ -432,9 +425,8 @@ def parse_time_range(
     )
 
 
-def require_or_help(ctx: typer.Context, value: _T | None) -> _T:
-    """Return value, or print the command help and exit 0 when it is missing (None)."""
+def require_input(ctx: typer.Context, value: _T | None, what: str) -> _T:
+    """Return value, or raise a usage error (exit 2) naming ``what`` when it is missing (None)."""
     if value is None:
-        typer.echo(ctx.get_help())
-        raise typer.Exit(0)
+        ctx.fail(f"Missing {what}.")
     return value

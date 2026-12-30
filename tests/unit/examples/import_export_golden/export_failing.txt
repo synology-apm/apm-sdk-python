@@ -1,0 +1,47 @@
+=== $ apm_import_export.py export config.yaml --yes --concurrency 1
+exit code 0
+=== stdout
+=== stderr
+The following file(s) already exist and will be overwritten:
+  config.yaml
+Fetching index...
+  Backup servers: 2 found.
+  File Server workloads: 2 found.
+  Remote storages: 9 found.
+  Retirement plans: 2 found.
+  Tiering plans: 1 found.
+  Warning: failed to fetch details for plan 'Daily Backup': busy
+  Warning: failed to fetch details for plan 'On Demand': busy
+  GWS protection plans: 1 found.
+  M365 protection plans: 1 found.
+  Machine protection plans: 0 found.
+  1 File Server workload(s) found.
+Fetching M365 auto-backup rules...
+  Warning: failed to fetch auto-backup rules for 'Contoso': busy
+  Warning: failed to fetch auto-backup rules for 'Contoso Labs': busy
+  2 SaaS tenant(s), 0 with auto-backup rules.
+Fetching GWS auto-backup rules...
+  Warning: failed to fetch auto-backup rules for 'gwsdemo.example.com': busy
+  1 GWS domain(s), 0 with auto-backup rules.
+Exported 2 protection, 2 retirement, 1 tiering plan(s), 1 File Server workload(s), 2 backup server(s), 9 remote storage(s), 2 SaaS tenant(s), 0 M365 auto-backup tenant(s), 1 GWS domain(s), 0 GWS auto-backup domain(s) → config.yaml
+Wrote FS credentials template: config.fs-credentials.csv  (1 entries)
+Wrote storage credentials template: config.storage-credentials.csv  (8 entries)
+=== reads
+backup_servers.list(limit=500, offset=0)
+gws.auto_backup_rules.list(domain='gwsdemo.example.com')
+gws.plans.get(plan_id='123e4567-e89b-12d3-a456-426614174006')
+gws.plans.list(limit=500, offset=0)
+m365.auto_backup_rules.list(tenant_id='123e4567-e89b-12d3-a456-426614174060')
+m365.auto_backup_rules.list(tenant_id='123e4567-e89b-12d3-a456-426614174061')
+m365.plans.get(plan_id='123e4567-e89b-12d3-a456-426614174005')
+m365.plans.list(limit=500, offset=0)
+machine.plans.get(plan_id='123e4567-e89b-12d3-a456-426614174003')
+machine.plans.get(plan_id='123e4567-e89b-12d3-a456-426614174004')
+machine.plans.list(limit=500, offset=0)
+machine.workloads.list(workload_types=[MachineWorkloadType.FS], limit=500, offset=0)
+remote_storages.list()
+retirement_plans.list(limit=500, offset=0)
+saas.list(limit=500, offset=0)
+saas.list(limit=500, offset=0)
+tiering_plans.list(limit=500, offset=0)
+=== writes

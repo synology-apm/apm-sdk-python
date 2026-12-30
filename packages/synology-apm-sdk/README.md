@@ -94,7 +94,6 @@ workloads, total = await apm.machine.workloads.list()
 
 # Filter by type, retirement status, or name (workload_types is a repeatable list)
 vms,     _ = await apm.machine.workloads.list(workload_types=[MachineWorkloadType.VM])
-fs,      _ = await apm.machine.workloads.list(workload_types=[MachineWorkloadType.FS])
 retired, _ = await apm.machine.workloads.list(is_retired=True)
 results, _ = await apm.machine.workloads.list(keyword="prod")
 
@@ -103,25 +102,21 @@ failed,       _ = await apm.machine.workloads.list(status=[WorkloadStatus.FAILED
 not_verified, _ = await apm.machine.workloads.list(verify_status=[VerifyStatus.NOT_ENABLED])
 
 # Filter by backup server namespace (repeatable; OR logic)
-on_one_server, _ = await apm.machine.workloads.list(namespace=["ns-uid-001", "ns-uid-002"])
+on_two_servers, _ = await apm.machine.workloads.list(
+    namespace=["123e4567-e89b-12d3-a456-426614174001", "123e4567-e89b-12d3-a456-426614174005"]
+)
 
 # Get a single workload by ID (namespace comes from list() results)
 wl = await apm.machine.workloads.get("123e4567-e89b-12d3-a456-426614174000", namespace="123e4567-e89b-12d3-a456-426614174001")
-
-# Type-specific fields
-from synology_apm.sdk import MachineWorkload
-if isinstance(wl, MachineWorkload):
-    print(wl.workload_type, wl.agent_version, wl.device_uuid, wl.ip_address)
+print(wl.workload_type, wl.agent_version, wl.device_uuid, wl.ip_address)
 ```
 
 ### Trigger a backup
 
-Pass the `Workload` object directly. Returns `None` — track it via `activities.backup.list()`.
+Returns `None`; track the backup with `apm.activities.backup.list(workload=wl)`.
 
 ```python
-wl = await apm.machine.workloads.get("123e4567-e89b-12d3-a456-426614174000", namespace="123e4567-e89b-12d3-a456-426614174001")
 await apm.machine.workloads.backup_now(wl)
-print("Backup triggered — use apm.activities.backup.list() to track progress")
 ```
 
 ### Cancel a running backup
@@ -267,29 +262,23 @@ async with apm.machine.sandboxes.open_vnc_bridge(act) as endpoint:
 
 ## Protection Plans
 
-`apm.plans` is a cross-category read-only collection; `apm.machine.plans` / `apm.m365.plans` provide domain-specific CRUD.
+`apm.plans` covers the plans of every category; `apm.machine.plans`, `apm.m365.plans` and
+`apm.gws.plans` each cover one category and can also update a plan.
 
 ```python
 from synology_apm.sdk import WorkloadCategory
 
-# Cross-category — single API call (machine + M365 combined)
+# Every category, or one of them
 plans, total = await apm.plans.list()
-plans, total = await apm.plans.list(category=WorkloadCategory.MACHINE)
 plans, total = await apm.plans.list(category=WorkloadCategory.M365, keyword="Daily")
 
-# Category-agnostic lookup
-plan = await apm.plans.get_by_name("Daily Backup")                       # exact name match, case-insensitive
-plan = await apm.plans.get("123e4567-e89b-12d3-a456-426614174002")        # direct UUID
-
-# Domain-specific collections
+# One category; get_by_name() is an exact match, case-insensitive
 plans, total = await apm.machine.plans.list()
-plans, total = await apm.m365.plans.list()
-plan  = await apm.machine.plans.get_by_name("Daily Backup")
-plan  = await apm.machine.plans.get("123e4567-e89b-12d3-a456-426614174002")
+plan = await apm.machine.plans.get_by_name("Daily Backup")
+plan = await apm.machine.plans.get("123e4567-e89b-12d3-a456-426614174002")
 
-# change_plan() takes the resolved workload and Plan object directly
+# Assign the plan to a workload
 await apm.machine.workloads.change_plan(wl, plan)
-await apm.m365.workloads.change_plan(m365_wl, plan)
 
 # Create a new machine protection plan
 from datetime import time
@@ -329,7 +318,7 @@ except PlanInUseError as e:
 # Same signatures for M365 plans (use apm.m365.plans.update / .delete and M365PlanCreateRequest)
 ```
 
-Inspect schedule and retention:
+Inspect schedule and retention, which a plan from `list()` carries like one from `get()`:
 
 ```python
 if plan.policy.schedule:
@@ -349,8 +338,6 @@ if plan.backup_copy_policy:
 ```
 
 ## Retirement Plans
-
-Retirement plans live in `RetirementPlanCollection` (`synology_apm.sdk.collections.retirement_plans`).
 
 ```python
 from synology_apm.sdk import RetirementPlanCreateRequest
@@ -384,9 +371,6 @@ await apm.retirement_plans.delete(plan)
 ---
 
 ## Tiering Plans
-
-Tiering plans live in `TieringPlanCollection` (`synology_apm.sdk.collections.tiering_plans`).
-Destination details are resolved automatically from the remote storage registry.
 
 ```python
 from datetime import time
@@ -437,7 +421,7 @@ The remaining calls (`backup_now()` / `cancel_backup()` / `list_versions()` / `r
 ```python
 from synology_apm.sdk import M365WorkloadType
 
-TENANT = (await apm.saas.list())[0][0].tenant_id  # tenant_id required on every call below
+TENANT = "123e4567-e89b-12d3-a456-426614174006"  # M365TenantInfo.tenant_id, from apm.saas.list()
 
 wl = await apm.m365.workloads.get_by_name(
     "alice@contoso.com", TENANT, workload_type=M365WorkloadType.EXCHANGE
@@ -458,7 +442,7 @@ plans, _ = await apm.m365.plans.list()
 
 # Get by name or UUID
 plan = await apm.m365.plans.get_by_name("M365 Daily Backup")    # name search
-plan = await apm.m365.plans.get("m365-plan-uuid")                # direct UUID
+plan = await apm.m365.plans.get("123e4567-e89b-12d3-a456-426614174007")  # direct UUID
 
 # Apply a plan to an M365 workload
 await apm.m365.workloads.change_plan(wl, plan)
@@ -514,8 +498,6 @@ Exchange mailbox and Group mailbox PST export. Accessed via `apm.m365.exchange_e
 import asyncio
 from synology_apm.sdk import M365WorkloadType, M365ExportStatus
 
-TENANT = (await apm.saas.list())[0][0].tenant_id
-
 # Resolve the workload and a version to export
 wl = await apm.m365.workloads.get_by_name(
     "alice@contoso.com", TENANT, workload_type=M365WorkloadType.EXCHANGE
@@ -533,12 +515,13 @@ else:
     # Poll until the export finishes being prepared
     while True:
         activity = await apm.m365.exchange_export.get_activity_by_result(result)
-        if activity.status == M365ExportStatus.READY_TO_DOWNLOAD:
-            url = await apm.m365.exchange_export.get_download_url_by_activity(activity)
+        # None: a just-started export may not be listed yet
+        if activity is not None and activity.status != M365ExportStatus.PREPARING:
             break
-        if activity.status in (M365ExportStatus.FAILED, M365ExportStatus.CANCELED):
-            raise RuntimeError(f"Export ended with status {activity.status.value}")
         await asyncio.sleep(5)
+    if activity.status != M365ExportStatus.READY_TO_DOWNLOAD:
+        raise RuntimeError(f"Export ended with status {activity.status.value}")
+    url = await apm.m365.exchange_export.get_download_url_by_activity(activity)
 
 # Download the PST
 await apm.download_file(url, "/tmp/alice-mailbox.pst",
@@ -548,11 +531,13 @@ await apm.download_file(url, "/tmp/alice-mailbox.pst",
 group_wl = await apm.m365.workloads.get_by_name(
     "marketing@contoso.com", TENANT, workload_type=M365WorkloadType.GROUP
 )
-result = await apm.m365.group_export.start(group_wl, version)
+group_versions, _ = await apm.m365.workloads.list_versions(group_wl)
+result = await apm.m365.group_export.start(group_wl, group_versions[0])
 
 # Cancel an in-progress export
-activity = await apm.m365.exchange_export.get_activity_by_result(result)
-await apm.m365.exchange_export.cancel(activity)
+activity = await apm.m365.group_export.get_activity_by_result(result)
+if activity is not None:
+    await apm.m365.group_export.cancel(activity)
 
 # List active or recent exports
 exports, _ = await apm.m365.exchange_export.list(wl)
@@ -573,7 +558,7 @@ passed to those three lookups (no "all subtypes" list). The remaining calls take
 ```python
 from synology_apm.sdk import GWSWorkloadType
 
-DOMAIN = "gwsdemo.example.com"   # from apm.saas.list(); required on every call below
+DOMAIN = "gwsdemo.example.com"   # GWSDomainInfo.domain, from apm.saas.list()
 
 wl = await apm.gws.workloads.get_by_name("alice@gwsdemo.example.com", DOMAIN, workload_type=GWSWorkloadType.MAIL)
 print(wl.workload_type, wl.domain, wl.info)
@@ -596,7 +581,7 @@ plans, _ = await apm.gws.plans.list()
 
 # Get by name or UUID
 plan = await apm.gws.plans.get_by_name("GWS Daily Backup")   # name search
-plan = await apm.gws.plans.get("gws-plan-uuid")                # direct UUID
+plan = await apm.gws.plans.get("123e4567-e89b-12d3-a456-426614174008")  # direct UUID
 
 # Apply a plan to a GWS workload
 await apm.gws.workloads.change_plan(wl, plan)
@@ -647,14 +632,16 @@ await apm.gws.auto_backup_rules.update_protected_account_types(
 ## Activities
 
 ```python
-from synology_apm.sdk import BackupActivityStatus, RestoreActivityStatus
+from datetime import datetime, timedelta, timezone
+
+from synology_apm.sdk import BackupActivityStatus
 
 # List recent backup activities
 activities, total = await apm.activities.backup.list(limit=50)
 
 # Filter by status, workload, or time window
 running, _ = await apm.activities.backup.list(status=[BackupActivityStatus.BACKING_UP])
-ns_acts, _ = await apm.activities.backup.list(namespace=["ns-uid-001"])
+ns_acts, _ = await apm.activities.backup.list(namespace=["123e4567-e89b-12d3-a456-426614174001"])
 recent, _  = await apm.activities.backup.list(since=datetime.now(timezone.utc) - timedelta(hours=24))
 
 for act in activities:
@@ -689,13 +676,11 @@ servers, _ = await apm.backup_servers.list()
 
 # Filter by status
 from synology_apm.sdk import ServerStatus
-disconnected, _ = await apm.backup_servers.list(status_filter=[ServerStatus.DISCONNECTED])
-online, _       = await apm.backup_servers.list(status_filter=[ServerStatus.HEALTHY, ServerStatus.WARNING, ServerStatus.CRITICAL])
+online, _ = await apm.backup_servers.list(status_filter=[ServerStatus.HEALTHY, ServerStatus.WARNING, ServerStatus.CRITICAL])
 
 # Filter by server type
 from synology_apm.sdk import BackupServerType
-dp_only,  _ = await apm.backup_servers.list(type_filter=[BackupServerType.DP])
-nas_only, _ = await apm.backup_servers.list(type_filter=[BackupServerType.NAS])
+dp_only, _ = await apm.backup_servers.list(type_filter=[BackupServerType.DP])
 
 # Get a single server
 server = await apm.backup_servers.get(backup_server_id)
@@ -731,7 +716,7 @@ from synology_apm.sdk import (
 # List and look up
 storages, _ = await apm.remote_storages.list()
 storage = await apm.remote_storages.get(storage_id)
-storage = await apm.remote_storages.get_by_name("DSM-Storage")
+storage = await apm.remote_storages.get_by_name("tiering-remote")
 
 # Add S3 Compatible storage (endpoint required)
 try:
@@ -778,17 +763,18 @@ result = await apm.remote_storages.add(AzureBlobStorageAddRequest(
     vault_name="my-container",
 ))
 
-# Update credentials
-await apm.remote_storages.update(storage, AccessKeyStorageUpdateRequest(
-    access_key="new-key",
-    secret_key="new-secret",
-))
-
 # Update Azure Blob Storage credentials
-await apm.remote_storages.update(storage, AzureBlobStorageUpdateRequest(
+await apm.remote_storages.update(result.storage, AzureBlobStorageUpdateRequest(
     tenant_id="123e4567-e89b-12d3-a456-426614174020",
     client_id="123e4567-e89b-12d3-a456-426614174021",
     secret="new-secret",
+))
+
+# Update the credentials of any other type (endpoint: required for S3 Compatible and ActiveProtect Vault, not used by the others)
+await apm.remote_storages.update(storage, AccessKeyStorageUpdateRequest(
+    access_key="new-key",
+    secret_key="new-secret",
+    endpoint="https://s3.example.com:443",
 ))
 
 # Delete
@@ -825,7 +811,7 @@ from synology_apm.sdk import BackupServerType, LogLevel, APMActivityLogType
 server = await apm.backup_servers.get_by_name("apm-server-01")
 
 # Activity log (PROTECTION / SYSTEM / DATA_ACCESS events)
-# Note: total is always 0 for this log type — pagination must be managed by caller
+# total is None for this log type: page until a page comes back short
 activity_logs, _ = await apm.logs.list_activity(
     server,
     levels=[LogLevel.ERROR, LogLevel.WARNING],
@@ -884,7 +870,7 @@ All SDK exceptions except `SandboxSettingsError` and `KeyringUnavailableError` i
 | `.error_code` | Synology/APM numeric error code (`int \| None`) |
 | `.response_body` | Full JSON body from APM, for debugging (`Any \| None`) |
 
-Resource-oriented exceptions (`ResourceNotFoundError`, `InvalidOperationError`, `PlanNameConflictError`, `PlanInUseError`, `DuplicateWorkloadError`, and the `RemoteStorage*` conflict/in-use errors) additionally carry `.resource_type` and `.resource_id` identifying the resource involved. Operation-specific exceptions raised by each method — and their extra attributes, such as `PlanInUseError.has_workloads` or `RemoteStorageUnmanagedCatalogError.catalog_count` — are documented in the method's docstring and the [Sphinx API reference](https://synology-apm.github.io/apm-sdk-python/).
+Resource-oriented exceptions (`ResourceNotFoundError`, `InvalidOperationError`, `PlanNameConflictError`, `PlanInUseError`, `DuplicateWorkloadError`, and the `RemoteStorage*` errors except `RemoteStorageUnmanagedCatalogError`) additionally carry `.resource_type` and `.resource_id` identifying the resource involved. Operation-specific exceptions raised by each method — and their extra attributes, such as `PlanInUseError.has_workloads` or `RemoteStorageUnmanagedCatalogError.catalog_count` — are documented in the method's docstring and the [Sphinx API reference](https://synology-apm.github.io/apm-sdk-python/).
 
 `SandboxSettingsError` (a `ValueError`) reports a sandbox setting that is not allowed; `.field`
 names the setting (a `SandboxSettings.to_dict()` key) and `.other_field` the second one when two
@@ -896,8 +882,8 @@ account — see "Two-factor authentication (TOTP) / trusted devices" above) are 
 `AuthenticationError`, not subclasses of it — catch them explicitly if you need to distinguish
 a two-factor challenge from any other authentication failure.
 
-`str(exc)` automatically appends the response body as formatted JSON when present, making it
-easy to forward for debugging.
+`str(exc)` appends the response body as formatted JSON when present, with credential fields masked;
+`.response_body` itself is not masked.
 
 ```python
 from synology_apm.sdk import APMError, AuthenticationError, ResourceNotFoundError
@@ -907,18 +893,16 @@ try:
 except ResourceNotFoundError as e:
     print(f"{e.resource_type} not found: {e.resource_id}")
 except AuthenticationError:
-    print("Session expired — re-authenticate")
+    print("Login refused — check the username and password")
 except APMError as e:
-    # e.message    → short description
-    # e.error_code → numeric APM error code
-    # e.response_body → raw dict from APM, useful for bug reports
     print(f"APM error {e.error_code}: {e.message}")
-    if e.response_body:
-        import json; print(json.dumps(e.response_body, indent=2))
 ```
 
 Session expiry is handled automatically: the SDK re-authenticates once before raising
-`AuthenticationError`.
+`AuthenticationError`. If the account's credentials are refused during that automatic
+re-authentication (`AuthenticationError`, `OTPRequiredError` or `OTPIncorrectError`), later calls
+that need to re-authenticate raise the same error without another login attempt, so that the
+account is not locked by repeated ones. Call `connect()` again to make a new attempt.
 
 ---
 

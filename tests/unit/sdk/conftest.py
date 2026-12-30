@@ -23,7 +23,7 @@ from aiohttp.test_utils import TestServer, unused_port
 from aiointercept import aiointercept
 from yarl import URL
 
-from synology_apm.sdk._http import WebAPISession
+from synology_apm.sdk._transport import WebAPISession
 
 BASE_URL = "https://fake-apm.test"
 HOST = "fake-apm.test"

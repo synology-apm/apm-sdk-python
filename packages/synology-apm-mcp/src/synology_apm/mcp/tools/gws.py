@@ -1,67 +1,53 @@
-"""GWS (Google Workspace) workload tools: shared workload tools + auto-backup rules + domain lookup."""
+"""GWS (Google Workspace) tools: domain lookup, auto-backup rules, collaboration and account settings."""
 from __future__ import annotations
 
 from typing import Annotated, Any
 
 from fastmcp import Context
+from pydantic import Field
 
-from synology_apm.mcp._helpers import (
-    JSON_LIST_VALIDATOR,
-    ToolResult,
-    auto_backup_rule_delete_desc,
-    auto_backup_rule_update_desc,
-    get_tool,
+from synology_apm.mcp._errors import InvalidArgumentError
+from synology_apm.mcp._helpers import ToolResult, get_result, unknown_owner_named
+from synology_apm.mcp._models import (
+    GWSAutoBackupRuleChanges,
+    GWSAutoBackupRuleInput,
+    SharedDriveSettingChanges,
+    SharedDriveSettingInput,
 )
 from synology_apm.mcp._registrar import ToolRegistrar
-from synology_apm.mcp._security import destructive_tool, run_audited_tool
-from synology_apm.mcp.tools._workload import register_workload_tools
-from synology_apm.sdk import APMClient, GWSAutoBackupRule, GWSSharedDriveSetting
+from synology_apm.mcp._requests import (
+    check_fixed,
+    check_self_id,
+    given_fields,
+    rule_arguments,
+    rule_changes,
+    shared_drive_request,
+    updated_input,
+)
+from synology_apm.mcp._security import DESTRUCTIVE_PREVIEW_SUFFIX, audit_params, destructive_tool, run_audited_tool
+from synology_apm.sdk import APMClient, GWSAutoBackupRule, ResourceNotFoundError
+
+_RuleUid = Annotated[str, Field(description="The uid of a rule in list_gws_auto_backup_rules.")]
 
 
 async def _find_rule(apm: APMClient, domain: str, rule_uid: str) -> GWSAutoBackupRule:
-    """Resolve a GWS auto-backup rule by uid within a domain, or raise ValueError."""
+    """Resolve a GWS auto-backup rule by uid within a domain, or raise ResourceNotFoundError."""
     result = await apm.gws.auto_backup_rules.list(domain)
     rule = next((r for r in result.rules if r.uid == rule_uid), None)
     if rule is None:
-        raise ValueError(f"Auto-backup rule {rule_uid!r} not found for domain.")
+        raise ResourceNotFoundError(
+            f"Auto-backup rule {rule_uid!r} not found.", resource_type="GWSAutoBackupRule", resource_id=rule_uid,
+        )
     return rule
 
 
-def _shared_drive_setting(
-    plan_id: str | None, namespace: str | None, backup_user_id: str | None
-) -> GWSSharedDriveSetting | None:
-    """Build the Shared Drive collaboration-service setting, or None to leave it disabled.
-
-    plan_id and namespace must be given together (a service is fully configured
-    or fully unset); backup_user_id is optional (omitted = auto-selected).
-    """
-    if plan_id and namespace:
-        return GWSSharedDriveSetting(plan_id=plan_id, namespace=namespace, backup_user_id=backup_user_id or "")
-    if plan_id or namespace:
-        raise ValueError(
-            "Both plan_id and namespace must be provided together to set the Shared Drive "
-            "collaboration service (or leave both unset to disable it)."
-        )
-    return None
-
-
-def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
+def register(registrar: ToolRegistrar) -> None:
     # ── Domain lookup tool ────────────────────────────────────────────────────
 
     @registrar.tool(description="Get GWS domain details by domain (see list_saas_applications for valid IDs).")
     async def get_gws_domain(ctx: Context, domain: str) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
-        return await get_tool(apm.saas.get_gws_domain(domain), lambda x: x.to_dict())
-
-    # ── Shared workload tools (list, get, backup, cancel, versions, lock, retire, delete) ─
-
-    register_workload_tools(
-        registrar,
-        name_prefix="gws",
-        variant="gws",
-        collection_fn=lambda apm: apm.gws.workloads,
-        serializer=lambda wl: wl.to_dict(),
-    )
+        return await get_result(apm.saas.get_gws_domain(domain), lambda x: x.to_dict())
 
     # ── Auto backup rules ─────────────────────────────────────────────────────
 
@@ -72,150 +58,139 @@ def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
         domain: str,
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
-        return await get_tool(apm.gws.auto_backup_rules.list(domain), lambda x: x.to_dict())
+        return await get_result(apm.gws.auto_backup_rules.list(domain), lambda x: x.to_dict())
 
     # ── Admin GWS tools ───────────────────────────────────────────────────────
 
-    @registrar.tool("admin", description="Create a new GWS User Services auto-backup rule for a domain. Optionally specify group IDs for Mail, Calendar, Contact, and Drive auto-backup.")
-    async def create_gws_auto_backup_rule(
-        ctx: Context,
-        namespace: str,
-        plan_id: str,
-        *,
-        domain: str,
-        mail_group_ids: Annotated[list[str], JSON_LIST_VALIDATOR] | None = None,
-        calendar_group_ids: Annotated[list[str], JSON_LIST_VALIDATOR] | None = None,
-        contact_group_ids: Annotated[list[str], JSON_LIST_VALIDATOR] | None = None,
-        drive_group_ids: Annotated[list[str], JSON_LIST_VALIDATOR] | None = None,
-    ) -> ToolResult:
+    @registrar.tool("admin", description=(
+        "Create a GWS auto-backup rule for a domain. rule has the shape of a rule in "
+        "list_gws_auto_backup_rules; namespace and plan_id are required. The call returns no rule id: find the "
+        "new rule's uid with list_gws_auto_backup_rules."
+    ))
+    async def create_gws_auto_backup_rule(ctx: Context, domain: str, rule: GWSAutoBackupRuleInput) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
 
         async def _create() -> dict[str, Any]:
-            await apm.gws.auto_backup_rules.create(
-                domain=domain,
-                namespace=namespace,
-                plan_id=plan_id,
-                mail_group_ids=mail_group_ids,
-                calendar_group_ids=calendar_group_ids,
-                contact_group_ids=contact_group_ids,
-                drive_group_ids=drive_group_ids,
-            )
-            return {"ok": True, "domain": domain, "plan_id": plan_id}
+            check_self_id("rule", rule.model_dump(), "domain", domain)
+            await apm.gws.auto_backup_rules.create(domain, **rule_arguments(rule))
+            return {"ok": True, "domain": domain, "plan_id": rule.plan_id}
 
         return await run_audited_tool(
-            _create(),
-            action="create_gws_auto_backup_rule",
-            params={"domain": domain, "plan_id": plan_id},
+            _create(), "create_gws_auto_backup_rule", audit_params(domain=domain, rule=rule),
         )
 
-    @registrar.tool("admin", description=auto_backup_rule_update_desc("gws"))
+    @registrar.tool("admin", idempotent=True, description=(
+        "Update a GWS auto-backup rule; find its uid with list_gws_auto_backup_rules. rule holds only what "
+        "changes: an omitted field keeps its current value, a given group-id list replaces the current one "
+        "([] clears it)."
+    ))
     async def update_gws_auto_backup_rule(
-        ctx: Context,
-        rule_uid: str,
-        plan_id: str | None = None,
-        mail_group_ids: Annotated[list[str], JSON_LIST_VALIDATOR] | None = None,
-        calendar_group_ids: Annotated[list[str], JSON_LIST_VALIDATOR] | None = None,
-        contact_group_ids: Annotated[list[str], JSON_LIST_VALIDATOR] | None = None,
-        drive_group_ids: Annotated[list[str], JSON_LIST_VALIDATOR] | None = None,
-        *,
-        domain: str,
+        ctx: Context, domain: str, rule_uid: _RuleUid, rule: GWSAutoBackupRuleChanges
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
 
         async def _update() -> dict[str, Any]:
-            rule = await _find_rule(apm, domain, rule_uid)
-            await apm.gws.auto_backup_rules.update(
-                rule,
-                plan_id=plan_id,
-                mail_group_ids=mail_group_ids,
-                calendar_group_ids=calendar_group_ids,
-                contact_group_ids=contact_group_ids,
-                drive_group_ids=drive_group_ids,
-            )
+            given = given_fields("rule", rule)
+            current = await _find_rule(apm, domain, rule_uid)
+            check_self_id("rule", given, "uid", rule_uid)
+            check_self_id("rule", given, "domain", domain)
+            check_fixed("rule", "rule", GWSAutoBackupRuleInput, given, current.to_dict())
+            await apm.gws.auto_backup_rules.update(current, **rule_changes(GWSAutoBackupRuleInput, given))
             return {"ok": True, "uid": rule_uid}
 
         return await run_audited_tool(
-            _update(),
-            action="update_gws_auto_backup_rule",
-            params={"rule_uid": rule_uid},
+            _update(), "update_gws_auto_backup_rule", audit_params(domain=domain, rule_uid=rule_uid, rule=rule),
         )
 
-    @registrar.tool("admin", description=(
-        "Replace the GWS Shared Drive collaboration service setting for a domain (all shared drives "
-        "are included automatically when enabled). Omitting shared_drive_plan_id/shared_drive_namespace "
-        "disables it — pass current values from list_gws_auto_backup_rules to keep it unchanged. "
-        "shared_drive_backup_user_id selects which Google user account performs the backup; omit to "
-        "let APM auto-select one."
+    @registrar.tool("admin", idempotent=True, description=(
+        "Update the Shared Drive setting of a domain. shared_drive_setting has the shape "
+        "list_gws_auto_backup_rules returns and holds only what changes; null, or plan_id \"\", turns the "
+        "service off."
     ))
     async def update_gws_collab_settings(
-        ctx: Context,
-        *,
-        domain: str,
-        shared_drive_plan_id: str | None = None,
-        shared_drive_namespace: str | None = None,
-        shared_drive_backup_user_id: str | None = None,
+        ctx: Context, domain: str, shared_drive_setting: SharedDriveSettingChanges | None
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
 
         async def _update() -> dict[str, Any]:
-            await apm.gws.auto_backup_rules.update_collab_settings(
-                domain=domain,
-                shared_drive=_shared_drive_setting(shared_drive_plan_id, shared_drive_namespace, shared_drive_backup_user_id),
-            )
+            async with unknown_owner_named(lambda: apm.saas.get_gws_domain(domain)):
+                setting = None
+                if shared_drive_setting is not None:
+                    given = given_fields("shared_drive_setting", shared_drive_setting)
+                    current = (await apm.gws.auto_backup_rules.list(domain)).to_dict()["shared_drive_setting"] or {}
+                    updated = updated_input("shared_drive_setting", current, given, SharedDriveSettingInput)
+                    setting = shared_drive_request(updated, given, current)
+                await apm.gws.auto_backup_rules.update_collab_settings(domain, shared_drive=setting)
             return {"ok": True, "domain": domain}
 
         return await run_audited_tool(
-            _update(),
-            action="update_gws_collab_settings",
-            params={"domain": domain},
+            _update(), "update_gws_collab_settings",
+            audit_params(domain=domain, shared_drive_setting=shared_drive_setting),
         )
 
-    @registrar.tool("admin", description=(
+    @registrar.tool("admin", idempotent=True, description=(
         "Update which additional Google Workspace account types are auto-protected for a domain. "
         "Licensed accounts are always auto-protected; this controls whether unlicensed and/or "
-        "archived accounts are also included."
+        "archived accounts are also included. A flag that is not given keeps its current value; give at least "
+        "one."
     ))
     async def update_gws_protected_account_types(
         ctx: Context,
         *,
         domain: str,
-        include_unlicensed_accounts: bool,
-        include_archived_accounts: bool,
+        include_unlicensed_accounts: bool | None = None,
+        include_archived_accounts: bool | None = None,
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
 
         async def _update() -> dict[str, Any]:
-            await apm.gws.auto_backup_rules.update_protected_account_types(
-                domain,
-                include_unlicensed_accounts=include_unlicensed_accounts,
-                include_archived_accounts=include_archived_accounts,
-            )
+            unlicensed, archived = include_unlicensed_accounts, include_archived_accounts
+            if unlicensed is None and archived is None:
+                raise InvalidArgumentError(
+                    "include_unlicensed_accounts",
+                    "Give include_unlicensed_accounts, include_archived_accounts or both.",
+                )
+            async with unknown_owner_named(lambda: apm.saas.get_gws_domain(domain)):
+                if unlicensed is None or archived is None:
+                    current = await apm.gws.auto_backup_rules.list(domain)
+                    unlicensed = current.include_unlicensed_accounts if unlicensed is None else unlicensed
+                    archived = current.include_archived_accounts if archived is None else archived
+                await apm.gws.auto_backup_rules.update_protected_account_types(
+                    domain, include_unlicensed_accounts=unlicensed, include_archived_accounts=archived,
+                )
             return {
                 "ok": True,
                 "domain": domain,
-                "include_unlicensed_accounts": include_unlicensed_accounts,
-                "include_archived_accounts": include_archived_accounts,
+                "include_unlicensed_accounts": unlicensed,
+                "include_archived_accounts": archived,
             }
 
         return await run_audited_tool(
             _update(),
             action="update_gws_protected_account_types",
-            params={
-                "domain": domain,
-                "include_unlicensed_accounts": include_unlicensed_accounts,
-                "include_archived_accounts": include_archived_accounts,
-            },
+            params=audit_params(
+                domain=domain,
+                include_unlicensed_accounts=include_unlicensed_accounts,
+                include_archived_accounts=include_archived_accounts,
+            ),
         )
 
-    @registrar.tool("admin", description=auto_backup_rule_delete_desc("a", "gws"))
+    @registrar.tool("admin", destructive=True, description=(
+        "Delete a GWS auto-backup rule; find its uid via list_gws_auto_backup_rules. "
+        f"{DESTRUCTIVE_PREVIEW_SUFFIX}"
+    ))
     async def delete_gws_auto_backup_rule(
         ctx: Context,
-        rule_uid: str,
+        rule_uid: _RuleUid,
         *,
         domain: str,
         confirm: bool = False,
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
+
+        async def _delete(rule: GWSAutoBackupRule) -> dict[str, Any]:
+            await apm.gws.auto_backup_rules.delete(rule)
+            return {"ok": True, "domain": domain, "rule_uid": rule_uid}
 
         return await destructive_tool(
             confirm=confirm,
@@ -223,6 +198,6 @@ def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
             warning="This permanently removes the auto-backup rule. Pass confirm=true to proceed.",
             resolve_coro=_find_rule(apm, domain, rule_uid),
             preview_target_fn=lambda r: {"uid": r.uid, "domain": r.domain, "plan_id": r.plan_id},
-            execute_fn=lambda r: apm.gws.auto_backup_rules.delete(r),
-            params={"rule_uid": rule_uid, "confirm": confirm},
+            execute_fn=_delete,
+            params=audit_params(domain=domain, rule_uid=rule_uid, confirm=confirm),
         )

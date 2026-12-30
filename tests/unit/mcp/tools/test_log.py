@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -11,7 +11,8 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 
 from synology_apm.sdk import APMActivityLogType, BackupServerType, DriveLog, LogLevel
-from tests.unit.mcp.conftest import call_tool, make_backup_server
+from tests.unit.factories import make_backup_server
+from tests.unit.mcp.conftest import call_tool
 
 
 def _make_drive_log(**kwargs: Any) -> DriveLog:
@@ -54,11 +55,10 @@ class TestResolveDpServer:
 
 class TestNasServerRejectedByAllLogTools:
     """_resolve_dp_server (shared by all 4 log tools) rejects NAS-type backup servers
-    before any log SDK call is made — verified once per tool via a shared table
-    rather than four hand-copied test bodies."""
+    before any log SDK call is made."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("tool_name,list_mock_attr", [
+    @pytest.mark.parametrize(("tool_name", "list_mock_attr"), [
         ("list_activity_logs", "list_activity"),
         ("list_drive_logs", "list_drive"),
         ("list_connection_logs", "list_connection"),
@@ -85,11 +85,10 @@ class TestNasServerRejectedByAllLogTools:
 
 
 class TestLogListFilterForwarding:
-    """levels/since/until/keyword must reach the SDK call unchanged for every log tool —
-    previously only the presence of a call was checked, never the filter values themselves."""
+    """levels/since/until/keyword must reach the SDK call unchanged for every log tool."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("tool_name,list_mock_attr", [
+    @pytest.mark.parametrize(("tool_name", "list_mock_attr"), [
         ("list_activity_logs", "list_activity"),
         ("list_drive_logs", "list_drive"),
         ("list_connection_logs", "list_connection"),
@@ -118,8 +117,8 @@ class TestLogListFilterForwarding:
 
         _, kwargs = getattr(mock_apm.logs, list_mock_attr).call_args
         assert kwargs["levels"] == [LogLevel.WARNING, LogLevel.ERROR]
-        assert kwargs["since"] == datetime(2026, 7, 1, 0, 0, 0)
-        assert kwargs["until"] == datetime(2026, 7, 14, 0, 0, 0)
+        assert kwargs["since"] == datetime(2026, 7, 1, 0, 0, 0, tzinfo=UTC)
+        assert kwargs["until"] == datetime(2026, 7, 14, 0, 0, 0, tzinfo=UTC)
         assert kwargs["keyword"] == "backup"
 
     @pytest.mark.asyncio
@@ -195,7 +194,7 @@ class TestListDriveLogs:
     async def test_no_truncated_flag_on_last_page_with_offset(
         self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP
     ) -> None:
-        """Regression test: offset + len(items) == total on the true last page must not
+        """offset + len(items) == total on the true last page must not
         be flagged truncated."""
         bs = make_backup_server(server_type=BackupServerType.DP)
         mock_apm.backup_servers.get.return_value = bs

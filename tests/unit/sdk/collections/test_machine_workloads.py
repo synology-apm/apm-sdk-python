@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from yarl import URL
 
-from synology_apm.sdk.collections._shared import _build_location_info
+from synology_apm.sdk.collections._locations import _build_location_info
 from synology_apm.sdk.collections.machine import MachineWorkloadCollection, _parse_workload
 from synology_apm.sdk.enums import (
     HypervisorType,
@@ -205,7 +205,7 @@ async def test_get_raises_not_found_for_missing() -> None:
 
 
 async def test_get_raises_not_found_for_http_404() -> None:
-    """get() populates the resource fields when the lookup answers HTTP 404 (observed live behavior)."""
+    """get() populates the resource fields when the lookup answers HTTP 404."""
     import re
 
     async with connected_session() as (session, m):
@@ -317,7 +317,6 @@ async def test_backup_now_posts_correct_body() -> None:
 
 
 async def test_backup_now_does_not_call_list() -> None:
-    """backup_now() must NOT call the workload list endpoint."""
     from unittest.mock import AsyncMock, patch
 
     session = make_session()
@@ -351,7 +350,6 @@ async def test_cancel_backup_posts_correct_body() -> None:
 
 
 async def test_cancel_backup_does_not_call_list() -> None:
-    """cancel_backup() must NOT call the workload list endpoint."""
     from unittest.mock import AsyncMock, patch
 
     session = make_session()
@@ -411,7 +409,6 @@ async def test_retire_sends_correct_put_body() -> None:
 
 
 async def test_retire_does_not_call_list_or_archive_plan() -> None:
-    """retire() must NOT call list or archive_plan endpoints."""
     from unittest.mock import AsyncMock, patch
 
     session = make_session()
@@ -426,7 +423,6 @@ async def test_retire_does_not_call_list_or_archive_plan() -> None:
 
 
 async def test_retire_raises_invalid_operation_for_already_retired_workload() -> None:
-    """retire() should raise InvalidOperationError when workload.is_retired is True."""
     from unittest.mock import AsyncMock, patch
 
     retired_wl = MachineWorkload(
@@ -540,7 +536,6 @@ async def test_change_plan_raises_invalid_operation_on_failed_batch_entry() -> N
 
 
 async def test_change_plan_raises_invalid_operation_for_protection_plan_on_retired_workload() -> None:
-    """change_plan(retired_workload, ProtectionPlan) should raise InvalidOperationError."""
     from unittest.mock import AsyncMock, patch
 
     retired_wl = MachineWorkload(
@@ -562,7 +557,6 @@ async def test_change_plan_raises_invalid_operation_for_protection_plan_on_retir
 
 
 async def test_change_plan_raises_invalid_operation_for_retirement_plan_on_active_workload() -> None:
-    """change_plan(active_workload, RetirementPlan) should raise InvalidOperationError."""
     from unittest.mock import AsyncMock, patch
 
     session = make_session()
@@ -602,7 +596,7 @@ async def test_list_with_machine_type_adds_workload_type_param() -> None:
         m.get(LIST_PC_URL, payload={"workloads": [SAMPLE_WORKLOAD], "total": 1})
 
         collection = MachineWorkloadCollection(session)
-        workloads, total = await collection.list(workload_types=[MachineWorkloadType.PC])
+        workloads, _total = await collection.list(workload_types=[MachineWorkloadType.PC])
         await session.disconnect()
 
     assert len(workloads) == 1
@@ -621,7 +615,7 @@ async def test_list_with_keyword_adds_keyword_param() -> None:
         m.get(url_with_keyword, payload={"workloads": [SAMPLE_WORKLOAD], "total": 1})
 
         collection = MachineWorkloadCollection(session)
-        workloads, total = await collection.list(keyword="CORP-PC")
+        workloads, _total = await collection.list(keyword="CORP-PC")
         await session.disconnect()
 
     assert len(workloads) == 1
@@ -687,7 +681,7 @@ async def test_list_filter_by_namespace() -> None:
 
     with patch.object(session, "get", new_callable=AsyncMock) as mock_get:
         mock_get.return_value = {"workloads": [SAMPLE_WORKLOAD], "total": 1}
-        workloads, total = await collection.list(namespace=[NAMESPACE])
+        workloads, _total = await collection.list(namespace=[NAMESPACE])
 
     params = dict(mock_get.call_args[1]["params"])
     assert params.get("filter.namespace") == NAMESPACE
@@ -778,7 +772,7 @@ async def test_list_omits_optional_filter_params_when_not_provided(field_name: s
 
 
 @pytest.mark.parametrize(
-    "statuses,expected",
+    ("statuses", "expected"),
     [
         ([WorkloadStatus.SUCCESS], [("filter.latestVersionResult", "VERSION_RESULT_SUCCESS")]),
         (
@@ -855,7 +849,7 @@ async def test_list_verify_status_filter_sends_repeated_verify_status() -> None:
 # ── _parse_workload — inventory_type mapping (VM only) ──────────────────────
 
 
-@pytest.mark.parametrize("raw_inventory_type,expected", [
+@pytest.mark.parametrize(("raw_inventory_type", "expected"), [
     ("AWS",          HypervisorType.AWS),
     ("Azure",        HypervisorType.AZURE),
     ("ProxmoxNode",  HypervisorType.PROXMOX_NODE),
@@ -881,7 +875,7 @@ def test_parse_workload_inventory_type_mapping(raw_inventory_type: str, expected
 def test_parse_workload_inventory_type_none_sentinel(raw_inventory_type: str | None) -> None:
     """A VM workload with no hypervisor inventory link (raw "NONE" sentinel, empty string, or
     an absent field) parses inventory_type as None, not the literal "NONE" string or
-    HypervisorType.UNKNOWN — regression case for a leak found via live-data verification."""
+    HypervisorType.UNKNOWN."""
     raw = {
         **SAMPLE_WORKLOAD,
         "inventoryName": "",
@@ -972,7 +966,7 @@ async def test_retire_batch_error_null_fields_fall_back_to_safe_defaults() -> No
 # ── get_by_name() — is_retired filter params ────────────────────────────────
 
 
-@pytest.mark.parametrize("is_retired,expected_filter", [
+@pytest.mark.parametrize(("is_retired", "expected_filter"), [
     (True, "PROTECT_STATUS_ARCHIVED"),
     (False, "PROTECT_STATUS_PROTECTED"),
 ])

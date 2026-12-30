@@ -1,0 +1,136 @@
+=== table
+$ synology-apm-cli log connection list apm-server-01
+exit code: 0
+--- stdout
+ Level       ┃ Time                ┃ User     ┃ Event                                                                                                                                                                                                                                                                                                                                                           
+━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ Warning     │ 2026-04-22 03:15:30 │ admin    │ Sign-in failed from [192.0.2.60].                                                                                                                                                                                                                                                                                                                               
+ Information │ 2026-04-21 08:30:00 │ admin    │ Signed in from 192.0.2.60.                                                                                                                                                                                                                                                                                                                                      
+Showing 2 of 2
+
+=== json
+$ synology-apm-cli log connection list apm-server-01 -o json
+exit code: 0
+--- stdout
+[
+  {
+    "level": "warning",
+    "timestamp": "2026-04-22T03:15:30+05:30",
+    "username": "admin",
+    "description": "Sign-in failed from [192.0.2.60]."
+  },
+  {
+    "level": "info",
+    "timestamp": "2026-04-21T08:30:00+05:30",
+    "username": "admin",
+    "description": "Signed in from 192.0.2.60."
+  }
+]
+
+=== yaml
+$ synology-apm-cli log connection list apm-server-01 -o yaml
+exit code: 0
+--- stdout
+- level: warning
+  timestamp: '2026-04-22T03:15:30+05:30'
+  username: admin
+  description: Sign-in failed from [192.0.2.60].
+- level: info
+  timestamp: '2026-04-21T08:30:00+05:30'
+  username: admin
+  description: Signed in from 192.0.2.60.
+
+
+=== csv
+$ synology-apm-cli log connection list apm-server-01 -o csv
+exit code: 0
+--- stdout
+level,timestamp,username,description
+warning,2026-04-22T03:15:30+05:30,admin,Sign-in failed from [192.0.2.60].
+info,2026-04-21T08:30:00+05:30,admin,Signed in from 192.0.2.60.
+
+=== verbose
+$ synology-apm-cli log connection list apm-server-01 --verbose
+exit code: 0
+--- stdout
+ Level       ┃ Time                ┃ User     ┃ Event                                                                                                                                                                                                                                                                             ┃ Server ID                            ┃ Namespace                            
+━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ Warning     │ 2026-04-22 03:15:30 │ admin    │ Sign-in failed from [192.0.2.60].                                                                                                                                                                                                                                                 │ 123e4567-e89b-12d3-a456-426614174001 │ 123e4567-e89b-12d3-a456-426614174003 
+ Information │ 2026-04-21 08:30:00 │ admin    │ Signed in from 192.0.2.60.                                                                                                                                                                                                                                                        │ 123e4567-e89b-12d3-a456-426614174001 │ 123e4567-e89b-12d3-a456-426614174003 
+Showing 2 of 2
+
+=== page-all table
+$ synology-apm-cli log connection list apm-server-01 --limit 1 --page-all -o table
+exit code: 0
+--- stdout
+ Level       ┃ Time                ┃ User     ┃ Event                                                                                                                                                                                                                                                                                                                                                           
+━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ Warning     │ 2026-04-22 03:15:30 │ admin    │ Sign-in failed from [192.0.2.60].                                                                                                                                                                                                                                                                                                                               
+ Information │ 2026-04-21 08:30:00 │ admin    │ Signed in from 192.0.2.60.                                                                                                                                                                                                                                                                                                                                      
+Showing 2 of 2
+
+=== page-all json
+$ synology-apm-cli log connection list apm-server-01 --limit 1 --page-all -o json
+exit code: 0
+--- stdout
+{"level":"warning","timestamp":"2026-04-22T03:15:30+05:30","username":"admin","description":"Sign-in failed from [192.0.2.60]."}
+{"level":"info","timestamp":"2026-04-21T08:30:00+05:30","username":"admin","description":"Signed in from 192.0.2.60."}
+
+=== page-all yaml
+$ synology-apm-cli log connection list apm-server-01 --limit 1 --page-all -o yaml
+exit code: 0
+--- stdout
+---
+- level: warning
+  timestamp: '2026-04-22T03:15:30+05:30'
+  username: admin
+  description: Sign-in failed from [192.0.2.60].
+
+---
+- level: info
+  timestamp: '2026-04-21T08:30:00+05:30'
+  username: admin
+  description: Signed in from 192.0.2.60.
+
+
+=== page-all csv
+$ synology-apm-cli log connection list apm-server-01 --limit 1 --page-all -o csv
+exit code: 0
+--- stdout
+level,timestamp,username,description
+warning,2026-04-22T03:15:30+05:30,admin,Sign-in failed from [192.0.2.60].
+info,2026-04-21T08:30:00+05:30,admin,Signed in from 192.0.2.60.
+
+=== second page
+$ synology-apm-cli log connection list apm-server-01 --limit 1 --offset 1
+exit code: 0
+--- stdout
+ Level       ┃ Time                ┃ User     ┃ Event                                                                                                                                                                                                                                                                                                                                                           
+━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ Information │ 2026-04-21 08:30:00 │ admin    │ Signed in from 192.0.2.60.                                                                                                                                                                                                                                                                                                                                      
+Showing 2–2 of 2
+
+=== no items
+$ synology-apm-cli log connection list apm-server-01
+exit code: 0
+--- stdout
+ Level       ┃ Time                ┃ User     ┃ Event                                                                                                                                                                                                                                                                                                                                                           
+━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Showing 0 of 0
+
+=== every label
+$ synology-apm-cli log connection list apm-server-01 --limit 100
+exit code: 0
+--- stdout
+ Level       ┃ Time                ┃ User     ┃ Event                                                                                                                                                                                                                                                                                                                                                           
+━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ Information │ 2026-04-22 03:15:30 │ admin    │ Sign-in failed from [192.0.2.60].                                                                                                                                                                                                                                                                                                                               
+ Warning     │ 2026-04-22 03:15:30 │ admin    │ Sign-in failed from [192.0.2.60].                                                                                                                                                                                                                                                                                                                               
+ Error       │ 2026-04-22 03:15:30 │ admin    │ Sign-in failed from [192.0.2.60].                                                                                                                                                                                                                                                                                                                               
+Showing 3 of 3
+
+=== nas server
+$ synology-apm-cli log connection list --id 'updating secondary nas without storage data'
+exit code: 1
+--- stderr
+✗ 'nas-server-01' is a NAS server — log commands only work on DP (ActiveProtect Appliance) servers.

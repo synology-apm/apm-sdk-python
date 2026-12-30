@@ -1,0 +1,153 @@
+=== table
+$ synology-apm-cli infra storage list
+exit code: 0
+--- stdout
+ Name         ┃ Endpoint                            ┃ Type                        ┃ Client-Side Encryption ┃ Status                  ┃ Usage                  
+━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━
+ my-container │ azurestorage01.blob.example.com:443 │ Azure Blob Storage          │ ✓ Enabled              │ ● Connected             │ 953.7 MB (8.4 GB left) 
+ APV Vault    │ apv.example.com                     │ ActiveProtect Vault (DP320) │ ✗ Disabled             │ ✗ Authentication Failed │ -                      
+ DSM-Storage  │ 192.0.2.20:8444                     │ S3 Compatible               │ ✗ Disabled             │ ● Connected             │ 953.7 MB               
+Showing 3 of 3
+
+=== json
+$ synology-apm-cli infra storage list -o json
+exit code: 0
+--- stdout
+[
+  {
+    "storage_id": "123e4567-e89b-12d3-a456-426614174030",
+    "name": "my-container",
+    "storage_type": "azure_blob",
+    "device_model": "",
+    "endpoint": "azurestorage01.blob.example.com:443",
+    "status": "connected",
+    "used_bytes": 1000000000,
+    "remaining_bytes": 9000000000,
+    "encryption_enabled": true,
+    "vault_name": "my-container",
+    "account_name": "azurestorage01",
+    "client_id": "123e4567-e89b-12d3-a456-426614174031"
+  },
+  {
+    "storage_id": "123e4567-e89b-12d3-a456-426614174032",
+    "name": "APV Vault",
+    "storage_type": "active_protect_vault",
+    "device_model": "DP320",
+    "endpoint": "apv.example.com",
+    "status": "auth_failed",
+    "used_bytes": null,
+    "remaining_bytes": null,
+    "encryption_enabled": false,
+    "vault_name": "my-bucket",
+    "account_name": "",
+    "client_id": ""
+  },
+  {
+    "storage_id": "123e4567-e89b-12d3-a456-426614174033",
+    "name": "DSM-Storage",
+    "storage_type": "s3_compatible",
+    "device_model": "DS720+",
+    "endpoint": "192.0.2.20:8444",
+    "status": "connected",
+    "used_bytes": 1000000000,
+    "remaining_bytes": null,
+    "encryption_enabled": false,
+    "vault_name": "MyVault",
+    "account_name": "",
+    "client_id": ""
+  }
+]
+
+=== yaml
+$ synology-apm-cli infra storage list -o yaml
+exit code: 0
+--- stdout
+- storage_id: 123e4567-e89b-12d3-a456-426614174030
+  name: my-container
+  storage_type: azure_blob
+  device_model: ''
+  endpoint: azurestorage01.blob.example.com:443
+  status: connected
+  used_bytes: 1000000000
+  remaining_bytes: 9000000000
+  encryption_enabled: true
+  vault_name: my-container
+  account_name: azurestorage01
+  client_id: 123e4567-e89b-12d3-a456-426614174031
+- storage_id: 123e4567-e89b-12d3-a456-426614174032
+  name: APV Vault
+  storage_type: active_protect_vault
+  device_model: DP320
+  endpoint: apv.example.com
+  status: auth_failed
+  used_bytes: null
+  remaining_bytes: null
+  encryption_enabled: false
+  vault_name: my-bucket
+  account_name: ''
+  client_id: ''
+- storage_id: 123e4567-e89b-12d3-a456-426614174033
+  name: DSM-Storage
+  storage_type: s3_compatible
+  device_model: DS720+
+  endpoint: 192.0.2.20:8444
+  status: connected
+  used_bytes: 1000000000
+  remaining_bytes: null
+  encryption_enabled: false
+  vault_name: MyVault
+  account_name: ''
+  client_id: ''
+
+
+=== csv
+$ synology-apm-cli infra storage list -o csv
+exit code: 0
+--- stdout
+storage_id,name,storage_type,device_model,endpoint,status,used_bytes,remaining_bytes,encryption_enabled,vault_name,account_name,client_id
+123e4567-e89b-12d3-a456-426614174030,my-container,azure_blob,,azurestorage01.blob.example.com:443,connected,1000000000,9000000000,True,my-container,azurestorage01,123e4567-e89b-12d3-a456-426614174031
+123e4567-e89b-12d3-a456-426614174032,APV Vault,active_protect_vault,DP320,apv.example.com,auth_failed,,,False,my-bucket,,
+123e4567-e89b-12d3-a456-426614174033,DSM-Storage,s3_compatible,DS720+,192.0.2.20:8444,connected,1000000000,,False,MyVault,,
+
+=== verbose
+$ synology-apm-cli infra storage list --verbose
+exit code: 0
+--- stdout
+ Name         ┃ Endpoint                            ┃ Type                        ┃ Client-Side Encryption ┃ Status                  ┃ Usage                  ┃ Remote Storage ID                    
+━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ my-container │ azurestorage01.blob.example.com:443 │ Azure Blob Storage          │ ✓ Enabled              │ ● Connected             │ 953.7 MB (8.4 GB left) │ 123e4567-e89b-12d3-a456-426614174030 
+ APV Vault    │ apv.example.com                     │ ActiveProtect Vault (DP320) │ ✗ Disabled             │ ✗ Authentication Failed │ -                      │ 123e4567-e89b-12d3-a456-426614174032 
+ DSM-Storage  │ 192.0.2.20:8444                     │ S3 Compatible               │ ✗ Disabled             │ ● Connected             │ 953.7 MB               │ 123e4567-e89b-12d3-a456-426614174033 
+Showing 3 of 3
+
+=== no items
+$ synology-apm-cli infra storage list
+exit code: 0
+--- stdout
+ Name         ┃ Endpoint         ┃ Type                 ┃ Client-Side Encryption ┃ Status                 ┃ Usage            
+━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━
+Showing 0 of 0
+
+=== every label
+$ synology-apm-cli infra storage list
+exit code: 0
+--- stdout
+ Name         ┃ Endpoint         ┃ Type                        ┃ Client-Side Encryption ┃ Status                  ┃ Usage            
+━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━
+ APV Vault    │ apv.example.com  │ ActiveProtect Vault (DP320) │ ✗ Disabled             │ ● Connected             │ -                
+ APV Vault    │ apv.example.com  │ ActiveProtect Vault (DP320) │ ✗ Disabled             │ ✗ Authentication Failed │ -                
+ APV Vault    │ apv.example.com  │ ActiveProtect Vault (DP320) │ ✗ Disabled             │ ○ Disconnected          │ -                
+ APV Vault    │ apv.example.com  │ ActiveProtect Vault (DP320) │ ✗ Disabled             │ ? Unknown               │ -                
+ APV Vault    │ apv.example.com  │ ActiveProtect Vault (DP320) │ ✗ Disabled             │ ⚠ Vault Not Mounted     │ -                
+ APV Vault    │ apv.example.com  │ ActiveProtect Vault (DP320) │ ✗ Disabled             │ ✗ Vault Missing         │ -                
+ APV Vault    │ apv.example.com  │ ActiveProtect Vault (DP320) │ ✗ Disabled             │ ⚠ Unmanaged Catalog     │ -                
+ APV Vault    │ apv.example.com  │ ActiveProtect Vault (DP320) │ ✗ Disabled             │ ✗ Authentication Failed │ -                
+ APV Vault    │ apv.example.com  │ Synology C2 Object Storage  │ ✗ Disabled             │ ✗ Authentication Failed │ -                
+ APV Vault    │ apv.example.com  │ Amazon S3                   │ ✗ Disabled             │ ✗ Authentication Failed │ -                
+ APV Vault    │ apv.example.com  │ Amazon S3 (China)           │ ✗ Disabled             │ ✗ Authentication Failed │ -                
+ APV Vault    │ apv.example.com  │ Wasabi Cloud Object Storage │ ✗ Disabled             │ ✗ Authentication Failed │ -                
+ APV Vault    │ apv.example.com  │ Azure Blob Storage          │ ✗ Disabled             │ ✗ Authentication Failed │ -                
+ APV Vault    │ apv.example.com  │ Azure Blob Storage (China)  │ ✗ Disabled             │ ✗ Authentication Failed │ -                
+ APV Vault    │ apv.example.com  │ S3 Compatible               │ ✗ Disabled             │ ✗ Authentication Failed │ -                
+ APV Vault    │ apv.example.com  │ Unknown                     │ ✗ Disabled             │ ✗ Authentication Failed │ -                
+Showing 16 of 16

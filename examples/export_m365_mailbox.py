@@ -193,7 +193,7 @@ async def list_workloads(
     if total == 0:
         return [], 0
 
-    print(f"  Found {total} {domain.type_label} {domain.noun}(s).", flush=True)
+    print(f"  Found {total} {domain.type_label} {domain.noun}(s).", flush=True, file=sys.stderr)
 
     results: list[M365Workload] = []
     offset = 0
@@ -205,11 +205,11 @@ async def list_workloads(
         results.extend(page)
         offset += len(page)
         if total > 500 and offset < total:
-            print(f"\r  Fetching... {offset}/{total}", end="", flush=True)
+            print(f"\r  Fetching... {offset}/{total}", end="", flush=True, file=sys.stderr)
         if not page or offset >= total:
             break
     if total > 500:
-        print("\r\033[K", end="", flush=True)
+        print("\r\033[K", end="", flush=True, file=sys.stderr)
 
     return results, total
 
@@ -243,7 +243,7 @@ async def _start_workload(
         return [], [], [MailExportFailure(identity, u.unit_label, "no backup version found") for u in units]
     except APMError as e:
         progress.clear_progress()
-        print(f"  [!!] {identity}: failed to get latest version: {e.message}")
+        print(f"  [!!] {identity}: failed to get latest version: {e.message}", file=sys.stderr)
         return [], [], [
             MailExportFailure(identity, u.unit_label, f"version lookup failed: {e.message}") for u in units
         ]
@@ -270,7 +270,7 @@ async def _start_workload(
         except APMError as e:
             progress.clear_progress()
             label = f"{identity} ({unit.unit_label})" if unit.unit_label else identity
-            print(f"  [!!] {label}: failed to start export: {e.message}")
+            print(f"  [!!] {label}: failed to start export: {e.message}", file=sys.stderr)
             failures.append(MailExportFailure(identity, unit.unit_label, f"start failed: {e.message}"))
 
     return pending, immediate, failures
@@ -319,11 +319,14 @@ async def _poll_jobs(
                     job.outcome_msg = s.value
                     exp_secs = (job.ready_at - job.started_at).total_seconds() if job.started_at else 0
                     progress.clear_progress()
-                    print(f"  [Fail]  {job.log_label}  export {s.value} after {fmt_duration(exp_secs)}")
+                    print(
+                        f"  [Fail]  {job.log_label}  export {s.value} after {fmt_duration(exp_secs)}",
+                        file=sys.stderr,
+                    )
             pending = still_pending
         except APMError as e:
             progress.clear_progress()
-            print(f"  [!!] Poll error for {pending[0].log_label}: {e.message}")
+            print(f"  [!!] Poll error for {pending[0].log_label}: {e.message}", file=sys.stderr)
 
         if not pending:
             break
@@ -364,19 +367,20 @@ async def download_job(
                 f"  [Done]  {job.log_label}"
                 f"  export {fmt_duration(exp_secs)},"
                 f" download {fmt_duration(dl_secs)}"
-                f" for {fmt_bytes(job.bytes_saved)} ({fmt_speed(job.bytes_saved, dl_secs)})"
+                f" for {fmt_bytes(job.bytes_saved)} ({fmt_speed(job.bytes_saved, dl_secs)})",
+                file=sys.stderr,
             )
         except APMError as e:
             job.outcome     = "failed"
             job.outcome_msg = f"download error: {e.message}"
             progress.clear_progress()
-            print(f"  [!!] {job.log_label}: {job.outcome_msg}")
+            print(f"  [!!] {job.log_label}: {job.outcome_msg}", file=sys.stderr)
         except OSError as e:
             job.outcome     = "failed"
             job.outcome_msg = f"local I/O error: {e}"
             _remove_quietly(job.dest_path)
             progress.clear_progress()
-            print(f"  [!!] {job.log_label}: {job.outcome_msg}")
+            print(f"  [!!] {job.log_label}: {job.outcome_msg}", file=sys.stderr)
         except asyncio.CancelledError:
             _remove_quietly(job.dest_path)
             job.outcome     = "interrupted"
@@ -455,7 +459,7 @@ async def _cancel_tracked_jobs(
     """Cancel jobs started by this run that are still cancellable; update outcomes in place."""
     targets = [j for j in jobs if j.status == M365ExportStatus.PREPARING]
     if not targets:
-        print("  (no cancellable tasks in current tracking)")
+        print("  (no cancellable tasks in current tracking)", file=sys.stderr)
         return
 
     async def _do(job: MailExportJob) -> None:
@@ -465,11 +469,11 @@ async def _cancel_tracked_jobs(
                     await export.cancel(job.activity)
                 job.outcome     = "canceled"
                 job.outcome_msg = "cancelled on user interrupt"
-                print(f"  [OK] {job.log_label}: cancelled")
+                print(f"  [OK] {job.log_label}: cancelled", file=sys.stderr)
             except APMError as e:
                 job.outcome     = "failed"
                 job.outcome_msg = f"cancel error: {e.message}"
-                print(f"  [!!] {job.log_label}: {e.message}")
+                print(f"  [!!] {job.log_label}: {e.message}", file=sys.stderr)
 
     await asyncio.gather(*(_do(j) for j in targets))
 
@@ -490,55 +494,58 @@ async def cancel_all(
 ) -> int:
     """Cancel all in-progress (Preparing) export tasks across the given workloads."""
     export = domain.export_collection(apm)
-    print("Scanning export tasks...")
+    print("Scanning export tasks...", file=sys.stderr)
 
     async def _list_cancellable(wl: M365Workload) -> list[tuple[M365Workload, M365ExportActivity]]:
         try:
             activities, _ = await export.list(wl, limit=200)
             return [(wl, a) for a in activities if a.status == M365ExportStatus.PREPARING]
         except APMError as e:
-            print(f"  [!!] {domain.identity_of(wl)}: failed to list exports: {e.message}")
+            print(f"  [!!] {domain.identity_of(wl)}: failed to list exports: {e.message}", file=sys.stderr)
             return []
 
     list_results = await asyncio.gather(*[_list_cancellable(wl) for wl in workloads])
     targets = [pair for pairs in list_results for pair in pairs]
 
     if not targets:
-        print("No cancellable export tasks found.")
+        print("No cancellable export tasks found.", file=sys.stderr)
         return 0
 
     col_w = max(len(domain.identity_of(wl)) for wl, _ in targets)
-    print(f"\nFound {len(targets)} cancellable task(s):\n")
+    print(f"\nFound {len(targets)} cancellable task(s):\n", file=sys.stderr)
     for wl, act in sorted(targets, key=lambda t: (domain.identity_of(t[0]), t[1].is_archive_mail)):
         label = "archive mailbox" if act.is_archive_mail else "mailbox"
-        print(f"  {domain.identity_of(wl):<{col_w}}  {label:<15}  {act.status.value:<20}  id={act.execution_id[:8]}...")
+        print(
+            f"  {domain.identity_of(wl):<{col_w}}  {label:<15}  {act.status.value:<20}  id={act.execution_id[:8]}...",
+            file=sys.stderr,
+        )
 
     if dry_run:
-        print("\n[dry-run] No tasks cancelled.")
+        print("\n[dry-run] No tasks cancelled.", file=sys.stderr)
         return 0
 
-    print(f"\nCancelling {len(targets)} task(s)...")
+    print(f"\nCancelling {len(targets)} task(s)...", file=sys.stderr)
 
     async def _do_cancel(wl: M365Workload, act: M365ExportActivity) -> bool:
         label = "archive mailbox" if act.is_archive_mail else "mailbox"
         async with sem:
             try:
                 await export.cancel(act)
-                print(f"  [OK] {domain.identity_of(wl)} ({label}): cancelled")
+                print(f"  [OK] {domain.identity_of(wl)} ({label}): cancelled", file=sys.stderr)
                 return True
             except APMError as e:
-                print(f"  [!!] {domain.identity_of(wl)} ({label}): {e.message}")
+                print(f"  [!!] {domain.identity_of(wl)} ({label}): {e.message}", file=sys.stderr)
                 return False
 
     results = await asyncio.gather(*[_do_cancel(wl, act) for wl, act in targets])
     cancelled = sum(1 for r in results if r)
     failed    = len(results) - cancelled
 
-    print(f"\n{'='*64}")
-    print(f"  Cancel Summary  ({len(targets)} task(s))")
-    print(f"{'='*64}")
-    print(f"  Cancelled: {cancelled}  Failed: {failed}")
-    print()
+    print(f"\n{'='*64}", file=sys.stderr)
+    print(f"  Cancel Summary  ({len(targets)} task(s))", file=sys.stderr)
+    print(f"{'='*64}", file=sys.stderr)
+    print(f"  Cancelled: {cancelled}  Failed: {failed}", file=sys.stderr)
+    print(file=sys.stderr)
     return 1 if failed else 0
 
 
@@ -615,16 +622,16 @@ async def run_export(
     all_failures: list[MailExportFailure] = []
 
     csv_path_abs = await asyncio.to_thread(os.path.abspath, csv_path)
-    print(f"PST output : {domain.pst_layout(output_dir)}")
-    print(f"CSV report : {csv_path_abs}")
+    print(f"PST output : {domain.pst_layout(output_dir)}", file=sys.stderr)
+    print(f"CSV report : {csv_path_abs}", file=sys.stderr)
 
     confirm = f"\nAbout to export {len(workloads)} {domain.noun}(s){domain.extra_note}. Continue? [y/N] "
     if not yes and not await prompt_yes_no(confirm):
-        print("Cancelled.")
+        print("Cancelled.", file=sys.stderr)
         return 0
 
-    print(f"\nProcessing {len(workloads)} {domain.noun}(s){domain.extra_note}:")
-    print("  (press Ctrl+C to interrupt and optionally cancel pending tasks)")
+    print(f"\nProcessing {len(workloads)} {domain.noun}(s){domain.extra_note}:", file=sys.stderr)
+    print("  (press Ctrl+C to interrupt and optionally cancel pending tasks)", file=sys.stderr)
 
     progress  = Progress(total=len(workloads), noun=domain.noun)
     interrupt = asyncio.Event()
@@ -639,7 +646,7 @@ async def run_export(
             if interrupt.is_set():
                 remaining = progress.total - progress.done
                 line = f"  Interrupted — {progress.downloading} downloading, {remaining} remaining..."
-                print(f"\r\033[K{line}", end="", flush=True)
+                print(f"\r\033[K{line}", end="", flush=True, file=sys.stderr)
                 progress.on_line = True
             else:
                 progress.print_progress()
@@ -678,9 +685,9 @@ async def run_export(
     if interrupt.is_set():
         pending_jobs = [j for j in all_jobs if not j.outcome]
         if pending_jobs:
-            print(f"\n\nInterrupted — {len(pending_jobs)} job(s) still in progress.")
+            print(f"\n\nInterrupted — {len(pending_jobs)} job(s) still in progress.", file=sys.stderr)
             if await prompt_yes_no("Cancel pending tasks on APM? [y/N] "):
-                print(f"\nCancelling {len(pending_jobs)} task(s)...")
+                print(f"\nCancelling {len(pending_jobs)} task(s)...", file=sys.stderr)
                 await _cancel_tracked_jobs(domain.export_collection(apm), pending_jobs, export_sem)
                 for job in all_jobs:
                     if not job.outcome:
@@ -718,9 +725,9 @@ def _finish(
     canceled    = [j for j in all_jobs if j.outcome == "canceled"]
     total       = len(all_jobs) + len(all_failures) + len(carried_rows)
 
-    print(f"\n{'='*64}")
-    print(f"  {domain.type_label} Export Summary  ({total} {domain.summary_noun}(s))")
-    print(f"{'='*64}")
+    print(f"\n{'='*64}", file=sys.stderr)
+    print(f"  {domain.type_label} Export Summary  ({total} {domain.summary_noun}(s))", file=sys.stderr)
+    print(f"{'='*64}", file=sys.stderr)
     counts = f"  Downloaded: {len(ok)}  Failed: {len(failed)}"
     if all_failures:
         counts += f"  Skipped: {len(all_failures)}"
@@ -730,9 +737,9 @@ def _finish(
         counts += f"  Cancelled: {len(canceled)}"
     if carried_rows:
         counts += f"  Carried: {len(carried_rows)}"
-    print(counts)
-    print(f"  Report: {csv_path}")
-    print()
+    print(counts, file=sys.stderr)
+    print(f"  Report: {csv_path}", file=sys.stderr)
+    print(file=sys.stderr)
     return 1 if failed or interrupted else 0
 
 
@@ -940,11 +947,11 @@ async def run(
 
     async with make_client(profile=profile) as apm:
         mode_note = " (resume mode)" if resume_csv else (f" (keyword={keyword!r})" if keyword else "")
-        print(f"Listing {domain.listing_label} for tenant {tenant_id}{mode_note}...")
+        print(f"Listing {domain.listing_label} for tenant {tenant_id}{mode_note}...", file=sys.stderr)
         items, _ = await list_workloads(apm, domain, tenant_id, None if resume_csv else keyword)
 
         if not items:
-            print(f"No {domain.type_label} workloads found.")
+            print(f"No {domain.type_label} workloads found.", file=sys.stderr)
             return 0
 
         if cancel:
@@ -953,13 +960,16 @@ async def run(
         if resume_csv:
             items = [wl for wl in items if domain.identity_of(wl) in pending_identities]
             if carried_rows:
-                print(f"  Resuming {len(items)} {domain.noun}(s) ({len(carried_rows)} already downloaded).")
+                print(
+                    f"  Resuming {len(items)} {domain.noun}(s) ({len(carried_rows)} already downloaded).",
+                    file=sys.stderr,
+                )
             if not items:
-                print(f"All {domain.noun}s already downloaded — nothing to do.")
+                print(f"All {domain.noun}s already downloaded — nothing to do.", file=sys.stderr)
                 return 0
 
         if dry_run:
-            print("\n[dry-run] No exports started.")
+            print("\n[dry-run] No exports started.", file=sys.stderr)
             return 0
 
         assert csv_path is not None

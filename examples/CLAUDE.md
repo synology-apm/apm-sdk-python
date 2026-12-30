@@ -37,6 +37,20 @@ Example scripts must reuse `_common.py` instead of re-implementing boilerplate; 
 
 ---
 
+## Scripts larger than one module
+
+A script that outgrows one file keeps its docstring and `main()` in `examples/<script>.py` and
+holds the rest in the package `examples/_<script>/`, so that the documented command stays the same.
+`apm_import_export.py` is built this way; the docstring of `_apm_import_export/__init__.py` lists
+its modules.
+
+To import and export another kind of resource there, implement `ImportKind` (or `ItemKind`, when
+each entry is applied on its own) from `kind.py` in a new module and add the class to `STAGES` in
+`registry.py`, after the kinds whose resources it refers to. A third set of auto-backup rules is a
+`Suite` for `auto_backup_rules.py`.
+
+---
+
 ## Finding SDK Entry Points and Types
 
 - For the access-path overview (`apm.machine.workloads`, `apm.activities.backup`, ...), see
@@ -58,7 +72,7 @@ Read the existing scripts as concrete examples; the guidelines below describe th
 
 ### stdout / stderr discipline
 
-Progress messages, status lines, prompts, and dry-run notices go to `stderr`. Machine-readable output (table / csv / json) goes to `stdout`. This lets operators redirect output without losing visibility: `script -o csv > out.csv` shows progress in the terminal while capturing data cleanly.
+Progress messages, status and summary lines, prompts, and dry-run output go to `stderr`. Only the data a script is documented to emit goes to `stdout`: its `-o table|csv|json` report, or a generated file such as `billing_report.py --dump-config-template`. This lets operators redirect output without losing visibility: `script -o csv > out.csv` shows progress in the terminal while capturing data cleanly.
 
 ### Output formats
 
@@ -106,6 +120,11 @@ script). Test layering:
   fake client with `make_fake_apm()` + `patch_make_client()` from
   `tests/unit/examples/_fixtures.py`, then assert output formats (parse csv/json; match table
   label+value on the same line), exit codes, and per-item error resilience.
+- `apm_import_export.py` is also pinned end to end: `test_apm_import_export_end_to_end.py` compares
+  the exit code, output, files and SDK calls of whole runs with `import_export_golden/`. An intended
+  change regenerates those files in the same commit, as the module's docstring says.
+- The resource kinds of `apm_import_export.py` are tested through their interface, with the helpers of
+  `tests/unit/examples/_import_export_kinds.py`.
 - Build SDK model values with the `make_*` builders in `tests/unit/examples/_fixtures.py`
   rather than hand-constructing dataclasses; test data follows the placeholder table in
   `CONTRIBUTING.md`.
@@ -126,11 +145,11 @@ Every example change must pass all three before committing:
 
 ```bash
 uv run pytest tests/unit/examples/ -q
-ruff check .
-mypy .
+uv run ruff check examples tests
+uv run mypy examples/ tests/
 ```
 
-`mypy` runs under default settings (`--strict` is not required), but generic types must carry full type arguments (e.g. `dict[str, Any]`, not bare `dict`) — `[type-arg]` errors are not acceptable.
+`mypy` runs in strict mode (`pyproject.toml`), so generic types carry full type arguments (e.g. `dict[str, Any]`, not bare `dict`).
 
 ---
 

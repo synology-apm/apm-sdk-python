@@ -1,10 +1,11 @@
 """Unit tests for two-factor authentication (TOTP) / trusted-device login support in
-synology_apm.sdk._http.WebAPISession.
+synology_apm.sdk._transport.WebAPISession.
 
 Uses aiointercept to mock all HTTP requests; no real APM connection required.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pytest
@@ -71,7 +72,7 @@ async def test_login_sends_device_id_without_otp_code_when_known() -> None:
 
 
 async def test_login_omits_2fa_params_by_default() -> None:
-    """Regression: a plain session (no otp_code/device_id) logs in exactly as before."""
+    """The mocked login URL carries no two-factor parameter, so a request with one fails."""
     session = make_session()
     async with aiointercept(mock_external_urls=True) as m:
         m.get(TESTUSER_LOGIN_URL, payload=LOGIN_OK)
@@ -162,6 +163,27 @@ async def test_401_reauth_reuses_device_id_not_otp_code() -> None:
         await session.disconnect()
 
 
+async def test_401_reauth_sends_newly_issued_device_id_over_supplied_one() -> None:
+    """When APM issues a new trusted-device id to a session built with an older one, both
+    .device_id and the next login use the new id."""
+    session = make_session(otp_code="123456", device_id="did-abc")
+    workloads_url = f"{BASE_URL}/api/v1/workload/device_workload"
+    async with aiointercept(mock_external_urls=True) as m:
+        m.get(f"{LOGIN_URL_WITH_OTP}&device_id=did-abc", payload=LOGIN_OK_WITH_DID)
+        await session.connect()
+        assert session.device_id == "did-new"
+
+        m.get(workloads_url, status=401)
+        m.get(re.compile(r".*/webapi/entry\.cgi.*"), payload=LOGIN_OK)
+        m.get(workloads_url, payload={"total": 0, "items": []})
+        await session.get("/api/v1/workload/device_workload")
+
+        logins = [url for (_, url) in m.requests if url.path == "/webapi/entry.cgi"]
+        await session.disconnect()
+
+    assert [url.query["device_id"] for url in logins] == ["did-abc", "did-new"]
+
+
 # ── Error-code → exception mapping ──────────────────────────────────────────
 
 
@@ -199,7 +221,7 @@ async def test_other_auth_error_codes_still_raise_plain_authentication_error(cod
 
 @pytest.mark.parametrize("code", [403, 404])
 async def test_business_api_errorcode_403_404_still_raise_plain_authentication_error(code: int) -> None:
-    """_raise_for_error_code() — the generic path for an auth errorCode found in *any* 2xx
+    """api_error() — the generic path for an auth errorCode found in *any* 2xx
     response body, not just login — must NOT special-case 403/404 into
     OTPRequiredError/OTPIncorrectError. Those codes only mean "two-factor" in an actual
     SYNO.API.Auth login response; _do_login() never routes through this function at all (it
@@ -236,6 +258,6 @@ async def test_debug_mode_masks_url_bearer_links_in_printed_response(
 
 
 def test_session_base_url_is_https_host_without_trailing_slash() -> None:
-    from synology_apm.sdk._http import WebAPISession
+    from synology_apm.sdk._transport import WebAPISession
 
     assert WebAPISession("apm.corp.com/", "admin", "secret").base_url == "https://apm.corp.com"

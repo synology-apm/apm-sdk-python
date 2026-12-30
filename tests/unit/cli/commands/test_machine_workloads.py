@@ -4,6 +4,7 @@ from __future__ import annotations
 import dataclasses
 import json
 from datetime import UTC, datetime, time
+from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
@@ -27,7 +28,8 @@ from synology_apm.sdk.models.protection_plan import (
 )
 from synology_apm.sdk.models.retirement_plan import RetirementPlan, RetirementRetentionPolicy
 from synology_apm.sdk.models.workload import MachineWorkload
-from tests.unit.cli.conftest import invoke_cli
+from tests.unit.cli.conftest import assert_usage_error, invoke_cli
+from tests.unit.client_double import make_mock_client
 
 SAMPLE_WL = MachineWorkload(
     workload_id="wl-id-001",
@@ -78,10 +80,10 @@ SAMPLE_WL_RETIRED = dataclasses.replace(
 )
 
 
-def make_mock_client(
+def make_mock_apm(
     workloads: list[MachineWorkload] | None = None, plans: list[ProtectionPlan] | None = None
-) -> AsyncMock:
-    mock = AsyncMock()
+) -> Any:
+    mock = make_mock_client()
     mock.machine.workloads.list.return_value = (workloads or [SAMPLE_WL], 5)
     mock.machine.workloads.get.return_value = SAMPLE_WL
     mock.machine.workloads.get_by_name.return_value = SAMPLE_WL
@@ -98,7 +100,6 @@ def make_mock_client(
     mock.machine.plans.get.return_value = SAMPLE_PLAN
     mock.plans.get.return_value = SAMPLE_PLAN
     mock.plans.get_by_name.return_value = SAMPLE_PLAN
-    mock.activities.list.return_value = ([], 5)
     return mock
 
 
@@ -109,29 +110,27 @@ def _sdk_error() -> ResourceNotFoundError:
 SAMPLE_WL_2 = dataclasses.replace(SAMPLE_WL, workload_id="wl-id-002", name="CORP-PC-002")
 
 
-@pytest.mark.parametrize("option_flag,invalid_value", [
+@pytest.mark.parametrize(("option_flag", "invalid_value"), [
     ("--type", "server"),
     ("--status", "nope"),
     ("--verify-status", "nope"),
 ], ids=["type", "status", "verify-status"])
 def test_machine_list_invalid_filter_value(option_flag: str, invalid_value: str) -> None:
-    """machine list with an invalid filter option value should exit with code 1."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list", option_flag, invalid_value])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
 
 
 def test_machine_all_list_table_output() -> None:
     """machine list (no parameters) default output should include the workload name."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list"])
     assert result.exit_code == 0, result.output
     assert "CORP-PC-001" in result.output
 
 
 def test_machine_all_list_json_output() -> None:
-    """machine list --output json should output a JSON array."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list", "--output", "json"])
     assert result.exit_code == 0, result.output
     data = json.loads(result.output)
@@ -139,7 +138,7 @@ def test_machine_all_list_json_output() -> None:
     assert data[0]["workload_id"] == "wl-id-001"
 
 
-@pytest.mark.parametrize("args,kwarg_name,expected_value", [
+@pytest.mark.parametrize(("args", "kwarg_name", "expected_value"), [
     (
         ["--hypervisor", "978eabd4-e332-459f-a8e0-35a0aa312118"],
         "hypervisor_id",
@@ -148,22 +147,21 @@ def test_machine_all_list_json_output() -> None:
 ], ids=["hypervisor"])
 def test_machine_list_string_filter(args: list[str], kwarg_name: str, expected_value: object) -> None:
     """machine list string filter options should pass their value through to the SDK."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list", *args])
     assert result.exit_code == 0, result.output
     call_kwargs = mock_apm.machine.workloads.list.call_args.kwargs
     assert call_kwargs[kwarg_name] == expected_value
 
 
-@pytest.mark.parametrize("namespace_flags,expected_value", [
+@pytest.mark.parametrize(("namespace_flags", "expected_value"), [
     (["--namespace", "ns-001"], ["ns-001"]),
     (["--namespace", "ns-001", "--namespace", "ns-002"], ["ns-001", "ns-002"]),
     ([], None),
 ])
 def test_machine_list_namespace_filter_is_repeatable(namespace_flags: list[str], expected_value: list[str] | None) -> None:
-    """machine list --namespace is repeatable (OR-filter), matching activity list --namespace's
-    existing arity — regression test for the SDK's namespace: str -> list[str] promotion."""
-    mock_apm = make_mock_client()
+    """machine list --namespace is repeatable (OR-filter); without it the SDK gets None."""
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list", *namespace_flags])
     assert result.exit_code == 0, result.output
     call_kwargs = mock_apm.machine.workloads.list.call_args.kwargs
@@ -172,7 +170,7 @@ def test_machine_list_namespace_filter_is_repeatable(namespace_flags: list[str],
 
 def test_machine_list_plan_filter_resolves_by_name() -> None:
     """machine list --plan <name> resolves against Protection Plans and passes plan= to the SDK."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list", "--plan", "Daily Backup"])
     assert result.exit_code == 0, result.output
     mock_apm.plans.get_by_name.assert_awaited_once_with("Daily Backup")
@@ -181,8 +179,7 @@ def test_machine_list_plan_filter_resolves_by_name() -> None:
 
 
 def test_machine_list_plan_filter_resolves_against_retirement_plans_when_retired() -> None:
-    """machine list --retired --plan <name> resolves against Retirement Plans."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list", "--retired", "--plan", "30-Day Archive"])
     assert result.exit_code == 0, result.output
     mock_apm.retirement_plans.get_by_name.assert_awaited_once_with("30-Day Archive")
@@ -192,13 +189,13 @@ def test_machine_list_plan_filter_resolves_against_retirement_plans_when_retired
 
 def test_machine_list_shows_backup_server_name() -> None:
     """machine list table should display the backup server hostname."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list"])
     assert result.exit_code == 0, result.output
     assert "apm-server-01" in result.output
 
 
-@pytest.mark.parametrize("status_flags,kwarg_name,expected_status", [
+@pytest.mark.parametrize(("status_flags", "kwarg_name", "expected_status"), [
     (["--status", "failed"], "status", [WorkloadStatus.FAILED]),
     (
         ["--status", "failed", "--status", "partial"],
@@ -218,21 +215,21 @@ def test_machine_list_enum_status_filter(
     expected_status: list[WorkloadStatus] | list[VerifyStatus],
 ) -> None:
     """machine list --status/--verify-status <value> (repeatable) should pass the filter to the SDK."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list", *status_flags])
     assert result.exit_code == 0, result.output
     call_kwargs = mock_apm.machine.workloads.list.call_args.kwargs
     assert call_kwargs[kwarg_name] == expected_status
 
 
-@pytest.mark.parametrize("subcommand,expected_type", [
+@pytest.mark.parametrize(("subcommand", "expected_type"), [
     ("vm", MachineWorkloadType.VM),
     ("pc", MachineWorkloadType.PC),
     ("ps", MachineWorkloadType.PS),
     ("fs", MachineWorkloadType.FS),
 ])
 def test_machine_list_subcommand_passes_workload_type(subcommand: str, expected_type: MachineWorkloadType) -> None:
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list", "--type", subcommand])
     assert result.exit_code == 0, result.output
     call_kwargs = mock_apm.machine.workloads.list.call_args.kwargs
@@ -241,7 +238,7 @@ def test_machine_list_subcommand_passes_workload_type(subcommand: str, expected_
 
 def test_machine_list_multi_type_passes_workload_types() -> None:
     """machine list --type vm --type fs should pass both types as a list to the SDK."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list", "--type", "vm", "--type", "fs"])
     assert result.exit_code == 0, result.output
     call_kwargs = mock_apm.machine.workloads.list.call_args.kwargs
@@ -250,8 +247,7 @@ def test_machine_list_multi_type_passes_workload_types() -> None:
 
 @pytest.mark.parametrize("kwarg_name", ["plan", "status", "verify_status", "workload_types"])
 def test_machine_list_no_filter_passes_none(kwarg_name: str) -> None:
-    """machine list without a given filter option passes None for that SDK kwarg."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list"])
     assert result.exit_code == 0, result.output
     call_kwargs = mock_apm.machine.workloads.list.call_args.kwargs
@@ -260,16 +256,25 @@ def test_machine_list_no_filter_passes_none(kwarg_name: str) -> None:
 
 def test_machine_get_table_output() -> None:
     """machine get should display the details of the specified workload."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "get", "wl-id-001"])
     assert result.exit_code == 0, result.output
     assert "CORP-PC-001" in result.output
     mock_apm.machine.workloads.get_by_name.assert_called_once_with("wl-id-001", is_retired=False)
 
 
+def test_machine_get_accepts_verbose_without_showing_it_in_the_help() -> None:
+    plain, verbose = (invoke_cli(make_mock_apm(), ["machine", "get", "wl-id-001", *args]) for args in ([], ["-v"]))
+    assert verbose.exit_code == 0, verbose.output
+    assert verbose.output == plain.output
+
+    help_text = invoke_cli(make_mock_apm(), ["machine", "get", "--help"]).output
+    assert "--retired" in help_text
+    assert "--verbose" not in help_text
+
+
 def test_machine_get_json_output() -> None:
-    """machine get --output json should output a JSON object."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "get", "wl-id-001", "--output", "json"])
     assert result.exit_code == 0, result.output
     data = json.loads(result.output)
@@ -279,13 +284,13 @@ def test_machine_get_json_output() -> None:
 
 def test_machine_get_json_output_inventory_type_is_enum_value() -> None:
     """inventory_type serializes as the HypervisorType enum's value (not a raw API string) in
-    JSON output -- regression guard for the str -> HypervisorType field-type conversion."""
+    JSON output."""
     wl = dataclasses.replace(
         SAMPLE_WL,
         inventory_name="aws-account-01",
         inventory_type=HypervisorType.AWS,
     )
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     mock_apm.machine.workloads.get_by_name.return_value = wl
 
     result = invoke_cli(mock_apm, ["machine", "get", "CORP-PC-001", "-o", "json"])
@@ -298,7 +303,7 @@ def test_machine_get_json_output_inventory_type_is_enum_value() -> None:
 
 def test_machine_backup_success() -> None:
     """machine backup should call backup_now and display a confirmation message."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "backup", "wl-id-001"])
     assert result.exit_code == 0, result.output
     mock_apm.machine.workloads.backup_now.assert_called_once_with(SAMPLE_WL)
@@ -306,8 +311,7 @@ def test_machine_backup_success() -> None:
 
 
 def test_machine_backup_quiet_mode() -> None:
-    """machine backup --quiet should produce no output."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "backup", "wl-id-001", "--quiet"])
     assert result.exit_code == 0, result.output
     assert result.output.strip() == ""
@@ -315,7 +319,7 @@ def test_machine_backup_quiet_mode() -> None:
 
 def test_machine_retire_with_yes_flag() -> None:
     """machine retire --yes should skip confirmation, resolve --plan by name, and call retire."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, [
         "machine", "retire", "wl-id-001",
         "--plan", "archive-plan-001",
@@ -330,7 +334,7 @@ def test_machine_retire_with_yes_flag() -> None:
 
 def test_machine_retire_resolves_plan_by_uuid() -> None:
     """--plan with a UUID resolves via retirement_plans.get(), never calls retirement_plans.get_by_name()."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, [
         "machine", "retire", "wl-id-001",
         "--plan", "0c8f033b-1111-1111-1111-000000000001",
@@ -343,7 +347,7 @@ def test_machine_retire_resolves_plan_by_uuid() -> None:
 
 def test_machine_retire_shows_plan_info() -> None:
     """machine retire should display plan name and retention before prompting."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, [
         "machine", "retire", "wl-id-001",
         "--plan", "archive-plan-001", "--yes",
@@ -356,7 +360,7 @@ def test_machine_retire_shows_plan_info() -> None:
 
 def test_machine_retire_abort_on_no() -> None:
     """machine retire should exit with code 4 when user declines the confirmation prompt."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, [
         "machine", "retire", "wl-id-001",
         "--plan", "archive-plan-001",
@@ -370,7 +374,7 @@ def test_machine_retire_abort_on_no() -> None:
 
 def test_machine_change_plan_search_mode_active_workload() -> None:
     """change-plan on an active workload resolves --plan against Protection Plans by name."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, [
         "machine", "change-plan", "CORP-PC-001", "--plan", "Daily Backup", "--yes",
     ])
@@ -383,7 +387,7 @@ def test_machine_change_plan_search_mode_active_workload() -> None:
 
 def test_machine_change_plan_search_mode_retired_workload() -> None:
     """change-plan --retired resolves --plan against Retirement Plans for an already-retired workload."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     mock_apm.machine.workloads.get_by_name.return_value = SAMPLE_WL_RETIRED
     result = invoke_cli(mock_apm, [
         "machine", "change-plan", "CORP-PC-001", "--retired", "--plan", "30-Day Archive", "--yes",
@@ -397,7 +401,7 @@ def test_machine_change_plan_search_mode_retired_workload() -> None:
 
 def test_machine_change_plan_direct_mode() -> None:
     """change-plan --id/--namespace resolves the workload via get() (direct mode)."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, [
         "machine", "change-plan", "--id", "wl-id-001", "--namespace", "ns-001",
         "--plan", "plan-id-001", "--yes",
@@ -409,7 +413,7 @@ def test_machine_change_plan_direct_mode() -> None:
 
 def test_machine_change_plan_resolves_plan_by_uuid() -> None:
     """--plan with a UUID resolves via plans.get() (direct mode), never calls plans.get_by_name()."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, [
         "machine", "change-plan", "CORP-PC-001",
         "--plan", "0c8f033b-1111-1111-1111-000000000001", "--yes",
@@ -421,7 +425,7 @@ def test_machine_change_plan_resolves_plan_by_uuid() -> None:
 
 def test_machine_change_plan_abort_on_no() -> None:
     """change-plan should exit with code 4 when user declines the confirmation prompt."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, [
         "machine", "change-plan", "CORP-PC-001", "--plan", "Daily Backup",
     ], input="n\n")
@@ -429,12 +433,10 @@ def test_machine_change_plan_abort_on_no() -> None:
     mock_apm.machine.workloads.change_plan.assert_not_called()
 
 
-def test_machine_change_plan_no_plan_shows_help() -> None:
-    """change-plan without --plan should show help and exit 0."""
-    mock_apm = make_mock_client()
+def test_machine_change_plan_no_plan_is_usage_error() -> None:
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "change-plan", "CORP-PC-001"])
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing --plan.")
     mock_apm.machine.workloads.change_plan.assert_not_called()
 
 
@@ -448,7 +450,7 @@ def test_machine_change_plan_sdk_error_exits_1(mock_apm: AsyncMock) -> None:
 
 def test_machine_all_list_verbose() -> None:
     """machine list --verbose should additionally show Workload ID and Namespace."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list", "--verbose"], env={"COLUMNS": "300"})
     assert result.exit_code == 0, result.output
     assert "wl-id-001" in result.output
@@ -456,14 +458,14 @@ def test_machine_all_list_verbose() -> None:
 
 
 def test_machine_all_list_yaml_output() -> None:
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list", "--output", "yaml"])
     assert result.exit_code == 0, result.output
     assert "CORP-PC-001" in result.output
 
 
 def test_machine_get_yaml_output() -> None:
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "get", "wl-id-001", "--output", "yaml"])
     assert result.exit_code == 0, result.output
     assert "wl-id-001" in result.output
@@ -471,7 +473,7 @@ def test_machine_get_yaml_output() -> None:
 
 def test_machine_cancel_with_yes_flag() -> None:
     """machine cancel --yes should skip confirmation and call cancel_backup directly."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "cancel", "wl-id-001", "--yes"])
     assert result.exit_code == 0, result.output
     mock_apm.machine.workloads.cancel_backup.assert_called_once_with(SAMPLE_WL)
@@ -480,7 +482,7 @@ def test_machine_cancel_with_yes_flag() -> None:
 
 def test_machine_cancel_abort_on_no() -> None:
     """machine cancel should exit with code 4 when user declines the confirmation prompt."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "cancel", "wl-id-001"], input="n\n")
     assert result.exit_code == 4
     mock_apm.machine.workloads.cancel_backup.assert_not_called()
@@ -520,7 +522,7 @@ def test_machine_retire_sdk_error_exits_1(mock_apm: AsyncMock) -> None:
 
 def test_machine_list_csv_output() -> None:
     """machine list --output csv should output flat CSV with backup_server_name field, not nested backup_server dict."""
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "list", "--output", "csv"])
     assert result.exit_code == 0, result.output
     lines = result.output.strip().splitlines()
@@ -532,41 +534,36 @@ def test_machine_list_csv_output() -> None:
     assert "apm-server-01" in result.output     # value of backup_server.name
 
 
-def test_machine_get_namespace_without_id_exits_1() -> None:
-    """--namespace without --id should exit with code 1."""
-    result = invoke_cli(AsyncMock(), ["machine", "get", "--namespace", "ns-001"])
-    assert result.exit_code == 1
+def test_machine_get_namespace_without_id_exits_2() -> None:
+    result = invoke_cli(make_mock_client(), ["machine", "get", "--namespace", "ns-001"])
+    assert result.exit_code == 2
 
 
-def test_machine_get_id_without_namespace_exits_1() -> None:
-    """machine get --id X (no --namespace) should print error and exit 1."""
-    result = invoke_cli(AsyncMock(), ["machine", "get", "--id", "wl-id-001"])
-    assert result.exit_code == 1
+def test_machine_get_id_without_namespace_exits_2() -> None:
+    result = invoke_cli(make_mock_client(), ["machine", "get", "--id", "wl-id-001"])
+    assert result.exit_code == 2
     assert "--id requires --namespace" in result.output
 
 
-def test_machine_get_name_and_id_conflict_exits_1() -> None:
-    """machine get NAME --id X --namespace Y should print error and exit 1."""
-    result = invoke_cli(AsyncMock(), [
+def test_machine_get_name_and_id_conflict_exits_2() -> None:
+    """machine get NAME --id X --namespace Y should print error and exit 2."""
+    result = invoke_cli(make_mock_client(), [
         "machine", "get", "MyPC", "--id", "wl-id-001", "--namespace", "ns-001",
     ])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "cannot be used" in result.output
 
 
-def test_machine_get_no_args_shows_help() -> None:
-    """machine get (no positional arg, no --id) should show help and exit 0."""
-    result = invoke_cli(AsyncMock(), ["machine", "get"])
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+def test_machine_get_no_args_is_usage_error() -> None:
+    """machine get (no positional arg, no --id) is a usage error."""
+    result = invoke_cli(make_mock_client(), ["machine", "get"])
+    assert_usage_error(result, "Missing NAME or --id.")
 
 
-def test_machine_retire_no_plan_shows_help() -> None:
-    """machine retire without --plan should show help and exit 0."""
-    mock_apm = make_mock_client()
+def test_machine_retire_no_plan_is_usage_error() -> None:
+    mock_apm = make_mock_apm()
     result = invoke_cli(mock_apm, ["machine", "retire", "CORP-PC-001"])
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing --plan.")
     mock_apm.machine.workloads.retire.assert_not_called()
 
 
@@ -610,7 +607,7 @@ def test_machine_list_all_status_label_branches() -> None:
         _wl(WorkloadStatus.DELETING),
         _wl(WorkloadStatus.RETIRED, is_retired=True),
     ]
-    mock_apm = make_mock_client(workloads=workloads)
+    mock_apm = make_mock_apm(workloads=workloads)
     result = invoke_cli(mock_apm, ["machine", "list"], env={"COLUMNS": "300"})
     assert result.exit_code == 0, result.output
     assert "Waiting for Backup" in result.output
@@ -628,7 +625,7 @@ def test_machine_list_all_status_label_branches() -> None:
 def test_machine_list_page_all_table_combines_pages(monkeypatch: pytest.MonkeyPatch) -> None:
     """machine list --page-all --limit 1 should fetch every page and render one combined table."""
     monkeypatch.setattr("synology_apm.cli.output._PAGE_FETCH_DELAY_SECONDS", 0)
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     mock_apm.machine.workloads.list.side_effect = [
         ([SAMPLE_WL], 2),
         ([SAMPLE_WL_2], 2),
@@ -647,7 +644,7 @@ def test_machine_list_page_all_table_combines_pages(monkeypatch: pytest.MonkeyPa
 def test_machine_list_page_all_json_output_is_ndjson(monkeypatch: pytest.MonkeyPatch) -> None:
     """machine list --page-all --output json should stream one compact JSON object per item (NDJSON)."""
     monkeypatch.setattr("synology_apm.cli.output._PAGE_FETCH_DELAY_SECONDS", 0)
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     mock_apm.machine.workloads.list.side_effect = [
         ([SAMPLE_WL], 2),
         ([SAMPLE_WL_2], 2),
@@ -666,7 +663,7 @@ def test_machine_list_page_all_json_output_is_ndjson(monkeypatch: pytest.MonkeyP
 def test_machine_list_page_all_csv_output_header_once(monkeypatch: pytest.MonkeyPatch) -> None:
     """machine list --page-all --output csv should write the header row once, before all data rows."""
     monkeypatch.setattr("synology_apm.cli.output._PAGE_FETCH_DELAY_SECONDS", 0)
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     mock_apm.machine.workloads.list.side_effect = [
         ([SAMPLE_WL], 2),
         ([SAMPLE_WL_2], 2),
@@ -685,7 +682,7 @@ def test_machine_list_page_all_csv_output_header_once(monkeypatch: pytest.Monkey
 def test_machine_list_page_all_yaml_output_multi_doc(monkeypatch: pytest.MonkeyPatch) -> None:
     """machine list --page-all --output yaml should produce a multi-document stream (--- per page)."""
     monkeypatch.setattr("synology_apm.cli.output._PAGE_FETCH_DELAY_SECONDS", 0)
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     mock_apm.machine.workloads.list.side_effect = [
         ([SAMPLE_WL], 2),
         ([SAMPLE_WL_2], 2),
@@ -772,7 +769,7 @@ def test_machine_list_fs_workload_shows_fs_type_label() -> None:
             selectors=(FileServerPathSelector(path=""),),
         ),
     )
-    mock_apm = make_mock_client(workloads=[fs_wl])
+    mock_apm = make_mock_apm(workloads=[fs_wl])
     result = invoke_cli(mock_apm, ["machine", "list", "--type", "fs"], env={"COLUMNS": "300"})
     assert result.exit_code == 0, result.output
     assert "File Server / SMB" in result.output
@@ -791,7 +788,7 @@ def test_machine_get_shows_optional_detail_fields() -> None:
         verify_status=VerifyStatus.SUCCESS,
         backup_copy_data_bytes=1024**3,
     )
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     mock_apm.machine.workloads.get_by_name.return_value = wl
 
     result = invoke_cli(mock_apm, ["machine", "get", "CORP-PC-001"])
@@ -816,7 +813,7 @@ def test_machine_get_host_row_without_inventory_type() -> None:
         inventory_name="unlinked-host",
         inventory_type=None,
     )
-    mock_apm = make_mock_client()
+    mock_apm = make_mock_apm()
     mock_apm.machine.workloads.get_by_name.return_value = wl
 
     result = invoke_cli(mock_apm, ["machine", "get", "CORP-PC-001"])

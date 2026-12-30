@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from types import ModuleType
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -11,8 +12,6 @@ from synology_apm.sdk import (
     ActivityWorkloadType,
     BackupActivityStatus,
     BackupScope,
-    BackupServerRole,
-    BackupServerType,
     CopyReason,
     FileServerType,
     GWSWorkloadType,
@@ -20,12 +19,8 @@ from synology_apm.sdk import (
     HypervisorType,
     M365WorkloadType,
     MachineWorkloadType,
-    RemoteStorageStatus,
-    RemoteStorageType,
     RestoreActivityStatus,
     RestoreType,
-    ServerStatus,
-    TieringStatus,
     VerifyStatus,
     VersionCopyStatus,
     VersionStatus,
@@ -62,8 +57,34 @@ from synology_apm.sdk.models.workload import (
     M365Workload,
     MachineWorkload,
 )
+from tests.unit import factories
 
 _DT = datetime(2024, 1, 15, 10, 0, 0, tzinfo=UTC)
+
+# Where the examples' defaults differ from tests.unit.factories.
+_BACKUP_SERVER: dict[str, Any] = dict(
+    backup_server_id="123e4567-e89b-12d3-a456-426614174020",
+    namespace="ns-apm-server-01",
+    storage_total_bytes=10_995_116_277_760,
+    storage_used_bytes=3_298_534_883_328,
+    logical_backup_data_bytes=5_497_558_138_880,
+    physical_backup_data_bytes=3_298_534_883_328,
+    role=None,
+)
+_REMOTE_STORAGE: dict[str, Any] = dict(
+    storage_id="123e4567-e89b-12d3-a456-426614174030",
+    name="tiering-remote",
+    device_model="",
+    endpoint="https://s3.example.com:443",
+    used_bytes=1_073_741_824,
+    remaining_bytes=9_663_676_416,
+    vault_name="my-bucket",
+)
+_M365_TENANT: dict[str, Any] = dict(
+    tenant_id="123e4567-e89b-12d3-a456-426614174060",
+    protected_data_bytes=107_374_182_400,
+)
+_GWS_DOMAIN: dict[str, Any] = dict(protected_data_bytes=107_374_182_400)
 
 
 def make_location_info(
@@ -330,82 +351,14 @@ def make_file_server_config(
     )
 
 
-def make_backup_server(
-    *,
-    backup_server_id: str = "123e4567-e89b-12d3-a456-426614174020",
-    namespace: str = "ns-apm-server-01",
-    server_type: BackupServerType = BackupServerType.DP,
-    name: str = "apm-server-01",
-    hostname: str = "192.0.2.1",
-    model: str = "DP320",
-    system_version: str = "APM 1.2-71845",
-    status: ServerStatus = ServerStatus.HEALTHY,
-    is_updating: bool = False,
-    serial: str = "SN001",
-    storage_total_bytes: int | None = 10_995_116_277_760,
-    storage_used_bytes: int | None = 3_298_534_883_328,
-    logical_backup_data_bytes: int | None = 5_497_558_138_880,
-    physical_backup_data_bytes: int | None = 3_298_534_883_328,
-    role: BackupServerRole | None = None,
-    description: str = "",
-    tiering_plan_name: str | None = None,
-    tiering_plan_destination: LocationInfo | None = None,
-    tiering_status: TieringStatus | None = None,
-) -> BackupServer:
-    """Build a BackupServer with sensible defaults."""
-    return BackupServer(
-        backup_server_id=backup_server_id,
-        namespace=namespace,
-        server_type=server_type,
-        name=name,
-        hostname=hostname,
-        model=model,
-        system_version=system_version,
-        status=status,
-        is_updating=is_updating,
-        serial=serial,
-        storage_total_bytes=storage_total_bytes,
-        storage_used_bytes=storage_used_bytes,
-        logical_backup_data_bytes=logical_backup_data_bytes,
-        physical_backup_data_bytes=physical_backup_data_bytes,
-        role=role,
-        description=description,
-        tiering_plan_name=tiering_plan_name,
-        tiering_plan_destination=tiering_plan_destination,
-        tiering_status=tiering_status,
-    )
+def make_backup_server(**overrides: Any) -> BackupServer:
+    """The shared builder's server with this module's IDs and storage figures."""
+    return factories.make_backup_server(**{**_BACKUP_SERVER, **overrides})
 
 
-def make_remote_storage(
-    *,
-    storage_id: str = "123e4567-e89b-12d3-a456-426614174030",
-    name: str = "tiering-remote",
-    storage_type: RemoteStorageType = RemoteStorageType.S3_COMPATIBLE,
-    device_model: str = "",
-    endpoint: str = "https://s3.example.com:443",
-    status: RemoteStorageStatus = RemoteStorageStatus.CONNECTED,
-    used_bytes: int | None = 1_073_741_824,
-    remaining_bytes: int | None = 9_663_676_416,
-    encryption_enabled: bool = False,
-    vault_name: str = "my-bucket",
-    account_name: str = "",
-    client_id: str = "",
-) -> RemoteStorage:
-    """Build a RemoteStorage with sensible defaults."""
-    return RemoteStorage(
-        storage_id=storage_id,
-        name=name,
-        storage_type=storage_type,
-        device_model=device_model,
-        endpoint=endpoint,
-        status=status,
-        used_bytes=used_bytes,
-        remaining_bytes=remaining_bytes,
-        encryption_enabled=encryption_enabled,
-        vault_name=vault_name,
-        account_name=account_name,
-        client_id=client_id,
-    )
+def make_remote_storage(**overrides: Any) -> RemoteStorage:
+    """The shared builder's storage as the S3-compatible tiering destination."""
+    return factories.make_remote_storage(**{**_REMOTE_STORAGE, **overrides})
 
 
 def make_backup_activity(
@@ -522,38 +475,14 @@ def make_restore_activity(
     )
 
 
-def make_m365_tenant_info(
-    *,
-    tenant_id: str = "123e4567-e89b-12d3-a456-426614174060",
-    name: str = "Contoso",
-    domain: str = "contoso.onmicrosoft.com",
-    protected_data_bytes: int = 107_374_182_400,
-) -> M365TenantInfo:
-    """Build an M365TenantInfo with sensible defaults."""
-    return M365TenantInfo(
-        tenant_id=tenant_id,
-        name=name,
-        domain=domain,
-        category=WorkloadCategory.M365,
-        protected_data_bytes=protected_data_bytes,
-    )
+def make_m365_tenant_info(**overrides: Any) -> M365TenantInfo:
+    """The shared builder's tenant with this module's ID and data size."""
+    return factories.make_m365_tenant_info(**{**_M365_TENANT, **overrides})
 
 
-def make_gws_domain_info(
-    *,
-    domain: str = "gwsdemo.example.com",
-    name: str = "gwsdemo.example.com",
-    domain_admin: str = "evelyn.test@gwsdemo.example.com",
-    protected_data_bytes: int = 107_374_182_400,
-) -> GWSDomainInfo:
-    """Build a GWSDomainInfo with sensible defaults."""
-    return GWSDomainInfo(
-        domain=domain,
-        name=name,
-        domain_admin=domain_admin,
-        category=WorkloadCategory.GWS,
-        protected_data_bytes=protected_data_bytes,
-    )
+def make_gws_domain_info(**overrides: Any) -> GWSDomainInfo:
+    """The shared builder's domain with this module's data size."""
+    return factories.make_gws_domain_info(**{**_GWS_DOMAIN, **overrides})
 
 
 def make_version_location(

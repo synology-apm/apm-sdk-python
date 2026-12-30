@@ -123,7 +123,7 @@ async def test_cancel_tracked_jobs_without_targets_prints_notice(
 
     await em._cancel_tracked_jobs(export, [job], asyncio.Semaphore(1))
 
-    assert "(no cancellable tasks in current tracking)" in capsys.readouterr().out
+    assert "(no cancellable tasks in current tracking)" in capsys.readouterr().err
     assert job.outcome == ""
     export.cancel.assert_not_awaited()
 
@@ -148,7 +148,7 @@ async def test_cancel_tracked_jobs_cancels_preparing_and_sweeps_rest(
     assert preparing.outcome_msg == "cancelled on user interrupt"
     # jobs without an outcome are swept to canceled too
     assert ready.outcome == "canceled"
-    assert "  [OK] alice@contoso.com (mailbox): cancelled" in capsys.readouterr().out
+    assert "  [OK] alice@contoso.com (mailbox): cancelled" in capsys.readouterr().err
 
 async def test_cancel_tracked_jobs_skips_cancel_call_without_activity() -> None:
     wl = _user_workload()
@@ -174,7 +174,7 @@ async def test_cancel_tracked_jobs_cancel_error_marks_failed(
 
     assert job.outcome == "failed"
     assert job.outcome_msg == "cancel error: task already finished"
-    assert "  [!!] alice@contoso.com (mailbox): task already finished" in capsys.readouterr().out
+    assert "  [!!] alice@contoso.com (mailbox): task already finished" in capsys.readouterr().err
 
 
 # ── cancel_all ────────────────────────────────────────────────────────────────
@@ -194,7 +194,7 @@ async def test_cancel_all_without_preparing_tasks_returns_zero(
     rc = await em.cancel_all(apm, domain, [wl], False, asyncio.Semaphore(1))
 
     assert rc == 0
-    assert "No cancellable export tasks found." in capsys.readouterr().out
+    assert "No cancellable export tasks found." in capsys.readouterr().err
     export.cancel.assert_not_awaited()
 
 async def test_cancel_all_dry_run_lists_without_cancelling(
@@ -221,15 +221,16 @@ async def test_cancel_all_dry_run_lists_without_cancelling(
     rc = await em.cancel_all(apm, domain, [wl], True, asyncio.Semaphore(1))
 
     assert rc == 0
-    out = capsys.readouterr().out
-    assert "Found 2 cancellable task(s):" in out
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "Found 2 cancellable task(s):" in err
     listing_line = next(
-        line for line in out.splitlines()
+        line for line in err.splitlines()
         if "alice@contoso.com" in line and "archive mailbox" in line
     )
     assert "preparing" in listing_line
     assert f"id={_EXEC_ID_2[:8]}..." in listing_line
-    assert "[dry-run] No tasks cancelled." in out
+    assert "[dry-run] No tasks cancelled." in err
     export.cancel.assert_not_awaited()
 
 async def test_cancel_all_reports_mixed_results(
@@ -257,10 +258,11 @@ async def test_cancel_all_reports_mixed_results(
     rc = await em.cancel_all(apm, domain, [wl], False, asyncio.Semaphore(1))
 
     assert rc == 1
-    out = capsys.readouterr().out
-    assert "  [OK] alice@contoso.com (mailbox): cancelled" in out
-    assert "  [!!] alice@contoso.com (archive mailbox): task already finished" in out
-    counts_line = next(line for line in out.splitlines() if "Cancelled:" in line)
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "  [OK] alice@contoso.com (mailbox): cancelled" in err
+    assert "  [!!] alice@contoso.com (archive mailbox): task already finished" in err
+    counts_line = next(line for line in err.splitlines() if "Cancelled:" in line)
     assert "Cancelled: 1" in counts_line
     assert "Failed: 1" in counts_line
 
@@ -283,8 +285,9 @@ async def test_cancel_all_list_error_skips_that_workload(
     rc = await em.cancel_all(apm, domain, [wl1, wl2], False, asyncio.Semaphore(1))
 
     assert rc == 0
-    out = capsys.readouterr().out
-    assert "  [!!] alice@contoso.com: failed to list exports: temporarily unavailable" in out
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "  [!!] alice@contoso.com: failed to list exports: temporarily unavailable" in err
     export.cancel.assert_awaited_once()
 
 
@@ -334,9 +337,10 @@ async def test_run_export_happy_path_downloads_and_writes_report(
     assert rows[0]["mailbox_type"] == "mailbox"
     assert rows[0]["status"] == "downloaded"
     assert rows[0]["size_bytes"] == "1024"
-    out = capsys.readouterr().out
-    assert "Exchange Export Summary  (1 mailbox(s))" in out
-    counts_line = next(line for line in out.splitlines() if "Downloaded:" in line)
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "Exchange Export Summary  (1 mailbox(s))" in err
+    counts_line = next(line for line in err.splitlines() if "Downloaded:" in line)
     assert "Downloaded: 1" in counts_line
     assert "Failed: 0" in counts_line
 
@@ -355,7 +359,7 @@ async def test_run_export_declined_confirmation_cancels(
     )
 
     assert rc == 0
-    assert "Cancelled." in capsys.readouterr().out
+    assert "Cancelled." in capsys.readouterr().err
     apm.m365.exchange_export.start.assert_not_awaited()
     assert not csv_path.exists()
 
@@ -395,9 +399,10 @@ async def test_run_export_interrupt_cancels_pending_jobs_and_writes_report(
         rows = list(csv.DictReader(fh))
     assert rows[0]["status"] == "canceled"
     assert rows[0]["error"] == "cancelled on user interrupt"
-    out = capsys.readouterr().out
-    assert "Cancelling 1 task(s)..." in out
-    counts_line = next(line for line in out.splitlines() if "Downloaded:" in line)
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "Cancelling 1 task(s)..." in err
+    counts_line = next(line for line in err.splitlines() if "Downloaded:" in line)
     assert "Cancelled: 1" in counts_line
 
 async def test_run_export_interrupt_with_declined_cancel_marks_interrupted(
@@ -435,8 +440,9 @@ async def test_run_export_interrupt_with_declined_cancel_marks_interrupted(
         rows = list(csv.DictReader(fh))
     assert rows[0]["status"] == "interrupted"
     assert rows[0]["error"] == "interrupted by user; task may still run on APM"
-    out = capsys.readouterr().out
-    counts_line = next(line for line in out.splitlines() if "Downloaded:" in line)
+    out, err = capsys.readouterr()
+    assert out == ""
+    counts_line = next(line for line in err.splitlines() if "Downloaded:" in line)
     assert "Interrupted: 1" in counts_line
 
 def test_finish_with_nothing_to_report_returns_one(tmp_path: Path) -> None:
@@ -485,14 +491,15 @@ def test_finish_counts_all_outcome_buckets(
         ("bob@contoso.com", "skipped"),
         ("carol@contoso.com", "downloaded"),
     ]
-    out = capsys.readouterr().out
-    assert "Exchange Export Summary  (4 mailbox(s))" in out
-    counts_line = next(line for line in out.splitlines() if "Downloaded:" in line)
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "Exchange Export Summary  (4 mailbox(s))" in err
+    counts_line = next(line for line in err.splitlines() if "Downloaded:" in line)
     assert "Downloaded: 1" in counts_line
     assert "Failed: 1" in counts_line
     assert "Skipped: 1" in counts_line
     assert "Carried: 1" in counts_line
-    report_line = next(line for line in out.splitlines() if "Report:" in line)
+    report_line = next(line for line in err.splitlines() if "Report:" in line)
     assert str(csv_path) in report_line
 
 def test_finish_all_downloaded_returns_zero(tmp_path: Path) -> None:

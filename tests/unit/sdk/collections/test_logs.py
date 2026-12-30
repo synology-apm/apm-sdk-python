@@ -283,7 +283,7 @@ async def test_list_system_sends_tunnel_header() -> None:
 
 # ── Level mapping ──────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("api_val,expected", [
+@pytest.mark.parametrize(("api_val", "expected"), [
     ("LEVEL_INFORMATION", LogLevel.INFO),
     ("LEVEL_WARNING",     LogLevel.WARNING),
     ("LEVEL_ERROR",       LogLevel.ERROR),
@@ -302,7 +302,7 @@ async def test_level_mapping(api_val: str, expected: LogLevel) -> None:
 
 # ── APMActivityLogType mapping ────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("api_val,expected", [
+@pytest.mark.parametrize(("api_val", "expected"), [
     ("PROTECTION",  APMActivityLogType.PROTECTION),
     ("SYSTEM",      APMActivityLogType.SYSTEM),
     ("DATA_ACCESS", APMActivityLogType.DATA_ACCESS),
@@ -431,3 +431,22 @@ async def test_list_system_sends_optional_filter_params() -> None:
     assert kwargs["params"]["startTime"] == int(since.timestamp())
     assert kwargs["params"]["endTime"] == int(until.timestamp())
     assert kwargs["params"]["keyword"] == "link"
+
+
+@pytest.mark.parametrize(
+    ("method", "resp_key", "expected_total"),
+    [
+        ("list_activity", "aemLogs", None),
+        ("list_drive", "driveLogs", 0),
+        ("list_connection", "connectionLogs", 0),
+        ("list_system", "generalLogs", 0),
+    ],
+)
+async def test_list_reads_null_entries_as_empty(method: str, resp_key: str, expected_total: int | None) -> None:
+    """A null entry list in the response is an empty page."""
+    session = make_session()
+    with patch.object(session, "get", new_callable=AsyncMock) as mock_get:
+        mock_get.return_value = {resp_key: None, "total": 0}
+        logs, total = await getattr(LogCollection(session), method)(SAMPLE_SERVER)
+    assert logs == []
+    assert total == expected_total

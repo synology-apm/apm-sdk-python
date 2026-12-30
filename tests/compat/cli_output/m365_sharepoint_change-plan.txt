@@ -1,0 +1,196 @@
+=== answered yes
+$ synology-apm-cli m365 sharepoint change-plan alice@contoso.com --plan 'M365 Daily'
+input: "y\n"
+exit code: 0
+--- stdout
+
+Confirm change plan? [y/N]: y
+✓ Plan changed: Marketing
+--- stderr
+(Using tenant: tenant-001)
+Applying protection plan:
+  Plan:      M365 Daily (123e4567-e89b-12d3-a456-426614174011)
+  Retention: Advanced rules
+  Workload:  Marketing (ID: 123e4567-e89b-12d3-a456-426614174062)
+
+⚠ Current plan: Daily Backup -> M365 Daily
+
+=== answered no
+$ synology-apm-cli m365 sharepoint change-plan alice@contoso.com --plan 'M365 Daily'
+input: "n\n"
+exit code: 4
+--- stdout
+
+Confirm change plan? [y/N]: n
+--- stderr
+(Using tenant: tenant-001)
+Applying protection plan:
+  Plan:      M365 Daily (123e4567-e89b-12d3-a456-426614174011)
+  Retention: Advanced rules
+  Workload:  Marketing (ID: 123e4567-e89b-12d3-a456-426614174062)
+
+⚠ Current plan: Daily Backup -> M365 Daily
+
+Cancelled.
+
+=== no input
+$ synology-apm-cli --no-input m365 sharepoint change-plan alice@contoso.com --plan 'M365 Daily'
+exit code: 1
+--- stderr
+(Using tenant: tenant-001)
+Applying protection plan:
+  Plan:      M365 Daily (123e4567-e89b-12d3-a456-426614174011)
+  Retention: Advanced rules
+  Workload:  Marketing (ID: 123e4567-e89b-12d3-a456-426614174062)
+
+⚠ Current plan: Daily Backup -> M365 Daily
+✗ Confirmation is required: pass --yes when using --no-input.
+
+=== yes
+$ synology-apm-cli m365 sharepoint change-plan alice@contoso.com --plan 'M365 Daily' --yes
+exit code: 0
+--- stdout
+✓ Plan changed: Marketing
+--- stderr
+(Using tenant: tenant-001)
+Applying protection plan:
+  Plan:      M365 Daily (123e4567-e89b-12d3-a456-426614174011)
+  Retention: Advanced rules
+  Workload:  Marketing (ID: 123e4567-e89b-12d3-a456-426614174062)
+
+⚠ Current plan: Daily Backup -> M365 Daily
+
+=== quiet, answered yes
+$ synology-apm-cli m365 sharepoint change-plan alice@contoso.com --plan 'M365 Daily' --quiet
+input: "y\n"
+exit code: 0
+--- stdout
+
+Confirm change plan? [y/N]: y
+--- stderr
+(Using tenant: tenant-001)
+Applying protection plan:
+  Plan:      M365 Daily (123e4567-e89b-12d3-a456-426614174011)
+  Retention: Advanced rules
+  Workload:  Marketing (ID: 123e4567-e89b-12d3-a456-426614174062)
+
+⚠ Current plan: Daily Backup -> M365 Daily
+
+=== yes quiet
+$ synology-apm-cli m365 sharepoint change-plan alice@contoso.com --plan 'M365 Daily' --yes --quiet
+exit code: 0
+--- stderr
+(Using tenant: tenant-001)
+Applying protection plan:
+  Plan:      M365 Daily (123e4567-e89b-12d3-a456-426614174011)
+  Retention: Advanced rules
+  Workload:  Marketing (ID: 123e4567-e89b-12d3-a456-426614174062)
+
+⚠ Current plan: Daily Backup -> M365 Daily
+
+=== direct
+$ synology-apm-cli m365 sharepoint change-plan --id 'never backed up' --namespace 123e4567-e89b-12d3-a456-426614174003 --plan 123e4567-e89b-12d3-a456-426614174010
+input: "y\n"
+exit code: 0
+--- stdout
+
+Confirm change plan? [y/N]: y
+✓ Plan changed: Marketing
+--- stderr
+(Using tenant: tenant-001)
+Applying protection plan:
+  Plan:      Daily Backup (123e4567-e89b-12d3-a456-426614174010)
+  Retention: 30 days
+  Schedule:  Weekly Backup
+  Workload:  Marketing (ID: 123e4567-e89b-12d3-a456-426614174064)
+
+⚠ Current plan: M365 Daily -> Daily Backup
+
+=== given tenant
+$ synology-apm-cli m365 sharepoint change-plan alice@contoso.com --plan 'M365 Daily' --tenant-id example
+input: "y\n"
+exit code: 0
+--- stdout
+
+Confirm change plan? [y/N]: y
+✓ Plan changed: Marketing
+--- stderr
+Applying protection plan:
+  Plan:      M365 Daily (123e4567-e89b-12d3-a456-426614174011)
+  Retention: Advanced rules
+  Workload:  Marketing (ID: 123e4567-e89b-12d3-a456-426614174062)
+
+⚠ Current plan: Daily Backup -> M365 Daily
+
+=== no tenant
+$ synology-apm-cli m365 sharepoint change-plan alice@contoso.com --plan 'M365 Daily'
+exit code: 1
+--- stderr
+✗ No M365 tenant found. Add a tenant in the APM UI or specify --tenant-id.
+
+=== no arguments
+$ synology-apm-cli m365 sharepoint change-plan
+exit code: 2
+--- stderr
+Usage: synology-apm-cli m365 sharepoint change-plan [OPTIONS] [name]
+Try 'synology-apm-cli m365 sharepoint change-plan -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --id.                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli m365 sharepoint change-plan vm-web-01 --id vm --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ <name> cannot be used with --id / --namespace
+
+=== id without namespace
+$ synology-apm-cli m365 sharepoint change-plan --id vm
+exit code: 2
+--- stderr
+✗ --id requires --namespace
+
+=== namespace without id
+$ synology-apm-cli m365 sharepoint change-plan --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ --namespace requires --id
+
+=== no plan
+$ synology-apm-cli m365 sharepoint change-plan alice@contoso.com
+exit code: 2
+--- stderr
+Usage: synology-apm-cli m365 sharepoint change-plan [OPTIONS] [name]
+Try 'synology-apm-cli m365 sharepoint change-plan -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing --plan.                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== retired
+$ synology-apm-cli m365 sharepoint change-plan alice@contoso.com --retired --plan 'Keep Forever'
+input: "y\n"
+exit code: 0
+--- stdout
+
+Confirm change plan? [y/N]: y
+✓ Plan changed: Marketing
+--- stderr
+(Using tenant: tenant-001)
+Updating retirement plan:
+  Plan:      Keep Forever (123e4567-e89b-12d3-a456-426614174016)
+  Retention: Keep all
+  Workload:  Marketing (ID: 123e4567-e89b-12d3-a456-426614174065)
+
+⚠ Current plan: Compliance Retention -> Keep Forever
+
+=== retired yes quiet
+$ synology-apm-cli m365 sharepoint change-plan alice@contoso.com --retired --plan 'Keep Forever' --yes --quiet
+exit code: 0
+--- stderr
+(Using tenant: tenant-001)
+Updating retirement plan:
+  Plan:      Keep Forever (123e4567-e89b-12d3-a456-426614174016)
+  Retention: Keep all
+  Workload:  Marketing (ID: 123e4567-e89b-12d3-a456-426614174065)
+
+⚠ Current plan: Compliance Retention -> Keep Forever

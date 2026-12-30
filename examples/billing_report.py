@@ -1286,7 +1286,9 @@ def _print_details_tables(
 
     if show_groups:
         # Groups always carry server, plan, and workload rows, so their widths exist.
-        assert gs_widths is not None and gp_widths is not None and gw_widths is not None
+        assert gs_widths is not None
+        assert gp_widths is not None
+        assert gw_widths is not None
         _print_group_detail_blocks(
             group_charges, group_server_rows, group_plan_rows, group_workload_rows,
             gs_widths, gp_widths, gw_widths,

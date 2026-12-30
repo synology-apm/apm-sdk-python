@@ -2,16 +2,16 @@
 M365PlanCollection / GWSPlanCollection.
 
 Request-body construction lives in _protection_plan_builders.py; response parsing
-and the API↔enum string maps live in _protection_plan_parsers.py.
+and the enum codecs live in _protection_plan_parsers.py.
 """
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any, ClassVar, TypeVar
+from typing import Any, TypeVar
 
-from .._http import WebAPISession
+from .._transport import WebAPISession
 from ..enums import WorkloadCategory
-from ..exceptions import ResourceNotFoundError
+from ..models.list_result import ListResult
 from ..models.location import LocationInfo
 from ..models.protection_plan import (
     GWSPlanCreateRequest,
@@ -19,29 +19,14 @@ from ..models.protection_plan import (
     MachinePlanCreateRequest,
     ProtectionPlan,
 )
+from ._locations import _build_remote_location_cache
+from ._pagination import _paginate
+from ._plan_common import _BasePlanCollection, _PlanSpec
 from ._protection_plan_builders import _build_device_body, _build_gws_body, _build_m365_body
-from ._protection_plan_parsers import _parse_plan
-from ._shared import (
-    ListResult,
-    _build_remote_location_cache,
-    _create_plan_and_fetch,
-    _delete_plan_checked,
-    _not_found_as,
-    _paginate,
-    _seg,
-    _update_plan_and_fetch,
-)
-
-_RESOURCE_TYPE = "ProtectionPlan"
-
-_CATEGORY_SERVICE_TYPE: dict[WorkloadCategory, str] = {
-    WorkloadCategory.MACHINE: "DEVICE",
-    WorkloadCategory.M365:    "M365",
-    WorkloadCategory.GWS:     "GW",
-}
+from ._protection_plan_parsers import _SERVICE_TYPE_CODEC, _parse_plan
 
 _DEST_TYPE_APPLIANCE = "APPLIANCE"
-_BACKUP_SERVER_MAX_COUNT = 3000
+_BACKUP_SERVER_PAGE_SIZE = 3000
 
 
 # ── Destination lookup helpers ─────────────────────────────────────────────
@@ -52,35 +37,22 @@ async def _build_location_cache(
     plans_raw: list[dict[str, Any]],
 ) -> dict[str, LocationInfo]:
     """Collect enabled copy destinations from raw plan list data and return {dest_key: LocationInfo}."""
-    appliance_namespaces: set[str] = set()
-    remote_ids: list[str] = []
-    seen: set[str] = set()
-
+    destination_types: dict[str, str] = {}
     for p in plans_raw:
         bc = (p.get("spec") or {}).get("backupCopy") or {}
-        if not (bc.get("enabled") and bc.get("destination")):
-            continue
-        dest_id = bc["destination"]
-        if dest_id in seen:
-            continue
-        seen.add(dest_id)
-        dest_type = bc.get("destinationType") or _DEST_TYPE_APPLIANCE
-        if dest_type == _DEST_TYPE_APPLIANCE:
-            appliance_namespaces.add(dest_id)
-        else:
-            remote_ids.append(dest_id)
-
-    if not appliance_namespaces and not remote_ids:
-        return {}
+        if bc.get("enabled") and bc.get("destination"):
+            destination_types.setdefault(bc["destination"], bc.get("destinationType") or _DEST_TYPE_APPLIANCE)
+    appliance_namespaces = {d for d, dest_type in destination_types.items() if dest_type == _DEST_TYPE_APPLIANCE}
+    remote_ids = [d for d in destination_types if d not in appliance_namespaces]
 
     cache: dict[str, LocationInfo] = {}
 
     if appliance_namespaces:
-        raw = await session.get(
-            "/api/v1/infra/backup_server",
-            params={"limit": _BACKUP_SERVER_MAX_COUNT, "offset": 0},
-        )
-        for s in raw.get("backupServers") or []:
+        async def fetch_servers(offset: int, limit: int) -> tuple[list[dict[str, Any]], int | None]:
+            raw = await session.get("/api/v1/infra/backup_server", params={"limit": limit, "offset": offset})
+            return raw.get("backupServers") or [], raw.get("total")
+
+        async for s in _paginate(fetch_servers, page_size=_BACKUP_SERVER_PAGE_SIZE):
             ns = s.get("namespace") or ""
             if ns not in appliance_namespaces:
                 continue
@@ -99,68 +71,52 @@ async def _build_location_cache(
     return cache
 
 
-# ── Shared list / get helpers ──────────────────────────────────────────────
+# ── What the collections do differently ────────────────────────────────────
 
 
-async def _list_plans(
-    session: WebAPISession,
-    service_types: str | list[str],
-    keyword: str | None,
-    limit: int,
-    offset: int,
-) -> ListResult[ProtectionPlan]:
-    """Fetch a page of plans for the given serviceType(s) and parse them."""
-    params: dict[str, Any] = {"offset": offset, "limit": limit, "serviceType": service_types}
-    if keyword:
-        params["keyword"] = keyword
-    raw = await session.get("/api/v1/plan/backup_plan", params=params)
-    plans_raw = raw.get("plans") or []
-    cache = await _build_location_cache(session, plans_raw)
-    return ListResult([_parse_plan(p, cache) for p in plans_raw], raw.get("total"))
+_RequestT = TypeVar("_RequestT", bound=MachinePlanCreateRequest | M365PlanCreateRequest | GWSPlanCreateRequest)
 
 
-async def _get_plan_by_name(
-    session: WebAPISession,
-    service_types: str | list[str],
-    name: str,
-) -> ProtectionPlan:
-    """Page through plans for the given serviceType(s) until an exact name match is found."""
-    q = name.lower()
-
-    async def fetch(offset: int, limit: int) -> tuple[list[dict[str, Any]], int | None]:
-        params: dict[str, Any] = {
-            "keyword": name,
-            "limit": limit,
-            "offset": offset,
-            "serviceType": service_types,
-        }
-        raw = await session.get("/api/v1/plan/backup_plan", params=params)
-        return raw.get("plans") or [], raw.get("total")
-
-    async for p in _paginate(fetch):
-        if ((p.get("spec") or {}).get("name") or "").lower() == q:
-            cache = await _build_location_cache(session, [p])
-            return _parse_plan(p, cache)
-    raise ResourceNotFoundError(
-        f"ProtectionPlan '{name}' not found.",
-        resource_type=_RESOURCE_TYPE,
-        resource_id=name,
+def _build_any_body(request: MachinePlanCreateRequest | M365PlanCreateRequest | GWSPlanCreateRequest) -> dict[str, Any]:
+    """Build the request body of whichever category the request is for."""
+    if isinstance(request, MachinePlanCreateRequest):
+        return _build_device_body(request)
+    if isinstance(request, M365PlanCreateRequest):
+        return _build_m365_body(request)
+    if isinstance(request, GWSPlanCreateRequest):
+        return _build_gws_body(request)
+    raise TypeError(
+        "A protection plan request must be a MachinePlanCreateRequest, M365PlanCreateRequest or "
+        f"GWSPlanCreateRequest, not {type(request).__name__}."
     )
 
 
-async def _get_plan_by_id(session: WebAPISession, plan_id: str) -> ProtectionPlan:
-    """Fetch a single plan by UUID and parse it."""
-    with _not_found_as(_RESOURCE_TYPE, plan_id, detail_code=4001):
-        raw = await session.get(f"/api/v1/plan/backup_plan/{_seg(plan_id)}")
-    plan_raw = raw if "id" in raw else raw.get("plan") or raw
-    cache = await _build_location_cache(session, [plan_raw])
-    return _parse_plan(plan_raw, cache)
+def _plan_spec(
+    service_type: str | tuple[str, ...], build_body: Callable[[_RequestT], dict[str, Any]]
+) -> _PlanSpec[ProtectionPlan, _RequestT]:
+    """The spec of the plans of some categories. service_type limits listings and name lookups;
+    get() and delete() take a plan of any category."""
+    return _PlanSpec(
+        resource_type="ProtectionPlan",
+        path_segment="backup_plan",
+        plan_type=ProtectionPlan,
+        not_found_code=4001,
+        in_use_flags={4019: "has_workloads", 4017: "has_server_template"},
+        in_use_reason="plan is still in use.",
+        build_body=build_body,
+        parse=_parse_plan,
+        resolve_locations=_build_location_cache,
+        service_type=service_type,
+        wrapped_in_plan=True,
+    )
 
 
 # ── ProtectionPlanCollection ─────────────────────────────────────────────
 
 
-class ProtectionPlanCollection:
+class ProtectionPlanCollection(
+    _BasePlanCollection[ProtectionPlan, MachinePlanCreateRequest | M365PlanCreateRequest | GWSPlanCreateRequest]
+):
     """Cross-domain collection for querying Protection Plans across all categories.
 
     Accessed via APMClient.plans; should not be instantiated directly.
@@ -169,8 +125,7 @@ class ProtectionPlanCollection:
     APMClient.m365.workloads.change_plan(), or APMClient.gws.workloads.change_plan().
     """
 
-    def __init__(self, session: WebAPISession) -> None:
-        self._session = session
+    _spec = _plan_spec(tuple(_SERVICE_TYPE_CODEC.table), _build_any_body)
 
     async def list(
         self,
@@ -190,11 +145,8 @@ class ProtectionPlanCollection:
         Returns:
             (list of ProtectionPlan, total count matching the filter)
         """
-        if category is not None:
-            service_types: list[str] | str = _CATEGORY_SERVICE_TYPE[category]
-        else:
-            service_types = list(_CATEGORY_SERVICE_TYPE.values())
-        return await _list_plans(self._session, service_types, keyword, limit, offset)
+        service_type = None if category is None else _SERVICE_TYPE_CODEC.encode(category)
+        return await self._list(keyword, limit, offset, service_type=service_type)
 
     async def get(self, plan_id: str) -> ProtectionPlan:
         """Fetch a Protection Plan by UUID (category-agnostic).
@@ -205,7 +157,7 @@ class ProtectionPlanCollection:
         Raises:
             ResourceNotFoundError: The specified plan_id does not exist.
         """
-        return await _get_plan_by_id(self._session, plan_id)
+        return await self._get(plan_id)
 
     async def get_by_name(self, name: str) -> ProtectionPlan:
         """Fetch a Protection Plan by name (cross-category search).
@@ -216,9 +168,7 @@ class ProtectionPlanCollection:
         Raises:
             ResourceNotFoundError: The specified plan does not exist.
         """
-        return await _get_plan_by_name(
-            self._session, list(_CATEGORY_SERVICE_TYPE.values()), name
-        )
+        return await self._get_by_name(name)
 
     async def create(
         self,
@@ -233,13 +183,10 @@ class ProtectionPlanCollection:
             The created plan with all fields populated.
 
         Raises:
+            TypeError: request is none of these classes; nothing is sent.
             PlanNameConflictError: A plan with this name already exists.
         """
-        if isinstance(request, MachinePlanCreateRequest):
-            return await _create_plan(self._session, request, _build_device_body)
-        if isinstance(request, GWSPlanCreateRequest):
-            return await _create_plan(self._session, request, _build_gws_body)
-        return await _create_plan(self._session, request, _build_m365_body)
+        return await self._create(request)
 
     async def delete(self, plan: ProtectionPlan | str) -> None:
         """Delete a Protection Plan by plan object or UUID.
@@ -252,19 +199,84 @@ class ProtectionPlanCollection:
         Raises:
             PlanInUseError: The plan is still assigned to workloads or used as a server template.
         """
-        await _delete_plan(self._session, plan, _RESOURCE_TYPE)
+        await self._delete(plan)
 
 
-# ── Shared base ───────────────────────────────────────────────────────────
+# ── MachinePlanCollection ─────────────────────────────────────────────────
 
 
-class _BasePlanCollection:
-    """Shared list / get / get_by_name / delete logic; subclasses only need to set _service_type."""
+class MachinePlanCollection(_BasePlanCollection[ProtectionPlan, MachinePlanCreateRequest]):
+    """Collection interface for managing device backup plans (Machine Protection Plans).
 
-    _service_type: ClassVar[str]
+    Accessed via APMClient.machine.plans; should not be instantiated directly.
+    Handles only category=MACHINE plans; for other categories use the corresponding domain collection.
+    """
 
-    def __init__(self, session: WebAPISession) -> None:
-        self._session = session
+    _spec = _plan_spec(_SERVICE_TYPE_CODEC.encode(WorkloadCategory.MACHINE), _build_device_body)
+
+    async def create(self, request: MachinePlanCreateRequest) -> ProtectionPlan:
+        """Create a Machine (DEVICE) Protection Plan.
+
+        Args:
+            request: Plan creation parameters.
+
+        Returns:
+            The created plan with all config fields populated.
+
+        Raises:
+            PlanNameConflictError: A plan with this name already exists.
+        """
+        return await self._create(request)
+
+    async def update(self, plan_id: str, request: MachinePlanCreateRequest) -> ProtectionPlan:
+        """Update an existing Machine Protection Plan.
+
+        Args:
+            plan_id: UUID of the plan to update.
+            request: New plan configuration.
+
+        Returns:
+            The updated plan with all config fields populated.
+
+        Raises:
+            PlanNameConflictError: The new name is already taken by another plan.
+        """
+        return await self._update(plan_id, request)
+
+    async def delete(self, plan: ProtectionPlan | str) -> None:
+        """Delete a Protection Plan by plan object or UUID.
+
+        Deleting a plan that does not exist is a no-op (the operation succeeds silently).
+
+        Args:
+            plan: ProtectionPlan object or plan UUID string.
+
+        Raises:
+            PlanInUseError: The plan is still assigned to workloads or used as a server template.
+        """
+        await self._delete(plan)
+
+    async def get(self, plan_id: str) -> ProtectionPlan:
+        """Fetch a Protection Plan by UUID.
+
+        Args:
+            plan_id: Plan UUID.
+
+        Raises:
+            ResourceNotFoundError: No matching plan found.
+        """
+        return await self._get(plan_id)
+
+    async def get_by_name(self, name: str) -> ProtectionPlan:
+        """Fetch a Protection Plan by name.
+
+        Args:
+            name: Plan name (exact match, case-insensitive).
+
+        Raises:
+            ResourceNotFoundError: Plan not found.
+        """
+        return await self._get_by_name(name)
 
     async def list(
         self,
@@ -282,96 +294,19 @@ class _BasePlanCollection:
         Returns:
             (list of ProtectionPlan, total count matching the filter)
         """
-        return await _list_plans(self._session, self._service_type, keyword, limit, offset)
-
-    async def get(self, plan_id: str) -> ProtectionPlan:
-        """Fetch a Protection Plan by UUID.
-
-        Args:
-            plan_id: Plan UUID.
-
-        Raises:
-            ResourceNotFoundError: No matching plan found.
-        """
-        return await _get_plan_by_id(self._session, plan_id)
-
-    async def get_by_name(self, name: str) -> ProtectionPlan:
-        """Fetch a Protection Plan by name.
-
-        Args:
-            name: Plan name (exact match, case-insensitive).
-
-        Raises:
-            ResourceNotFoundError: Plan not found.
-        """
-        return await _get_plan_by_name(self._session, self._service_type, name)
-
-    async def delete(self, plan: ProtectionPlan | str) -> None:
-        """Delete a Protection Plan by plan object or UUID.
-
-        Deleting a plan that does not exist is a no-op (the operation succeeds silently).
-
-        Args:
-            plan: ProtectionPlan object or plan UUID string.
-
-        Raises:
-            PlanInUseError: The plan is still assigned to workloads or used as a server template.
-        """
-        await _delete_plan(self._session, plan, _RESOURCE_TYPE)
-
-
-# ── MachinePlanCollection ─────────────────────────────────────────────────
-
-
-class MachinePlanCollection(_BasePlanCollection):
-    """Collection interface for managing device backup plans (Machine Protection Plans).
-
-    Accessed via APMClient.machine.plans; should not be instantiated directly.
-    Handles only category=MACHINE plans; for other categories use the corresponding domain collection.
-    """
-
-    _service_type = _CATEGORY_SERVICE_TYPE[WorkloadCategory.MACHINE]
-
-    async def create(self, request: MachinePlanCreateRequest) -> ProtectionPlan:
-        """Create a Machine (DEVICE) Protection Plan.
-
-        Args:
-            request: Plan creation parameters.
-
-        Returns:
-            The created plan with all config fields populated.
-
-        Raises:
-            PlanNameConflictError: A plan with this name already exists.
-        """
-        return await _create_plan(self._session, request, _build_device_body)
-
-    async def update(self, plan_id: str, request: MachinePlanCreateRequest) -> ProtectionPlan:
-        """Update an existing Machine Protection Plan.
-
-        Args:
-            plan_id: UUID of the plan to update.
-            request: New plan configuration.
-
-        Returns:
-            The updated plan with all config fields populated.
-
-        Raises:
-            PlanNameConflictError: The new name is already taken by another plan.
-        """
-        return await _update_plan(self._session, plan_id, request, _build_device_body)
+        return await self._list(keyword, limit, offset)
 
 
 # ── M365PlanCollection ────────────────────────────────────────────────────
 
 
-class M365PlanCollection(_BasePlanCollection):
+class M365PlanCollection(_BasePlanCollection[ProtectionPlan, M365PlanCreateRequest]):
     """Collection interface for managing M365 backup plans.
 
     Accessed via APMClient.m365.plans; should not be instantiated directly.
     """
 
-    _service_type = _CATEGORY_SERVICE_TYPE[WorkloadCategory.M365]
+    _spec = _plan_spec(_SERVICE_TYPE_CODEC.encode(WorkloadCategory.M365), _build_m365_body)
 
     async def create(self, request: M365PlanCreateRequest) -> ProtectionPlan:
         """Create an M365 Protection Plan.
@@ -385,7 +320,7 @@ class M365PlanCollection(_BasePlanCollection):
         Raises:
             PlanNameConflictError: A plan with this name already exists.
         """
-        return await _create_plan(self._session, request, _build_m365_body)
+        return await self._create(request)
 
     async def update(self, plan_id: str, request: M365PlanCreateRequest) -> ProtectionPlan:
         """Update an existing M365 Protection Plan.
@@ -400,19 +335,72 @@ class M365PlanCollection(_BasePlanCollection):
         Raises:
             PlanNameConflictError: The new name is already taken by another plan.
         """
-        return await _update_plan(self._session, plan_id, request, _build_m365_body)
+        return await self._update(plan_id, request)
+
+    async def delete(self, plan: ProtectionPlan | str) -> None:
+        """Delete a Protection Plan by plan object or UUID.
+
+        Deleting a plan that does not exist is a no-op (the operation succeeds silently).
+
+        Args:
+            plan: ProtectionPlan object or plan UUID string.
+
+        Raises:
+            PlanInUseError: The plan is still assigned to workloads or used as a server template.
+        """
+        await self._delete(plan)
+
+    async def get(self, plan_id: str) -> ProtectionPlan:
+        """Fetch a Protection Plan by UUID.
+
+        Args:
+            plan_id: Plan UUID.
+
+        Raises:
+            ResourceNotFoundError: No matching plan found.
+        """
+        return await self._get(plan_id)
+
+    async def get_by_name(self, name: str) -> ProtectionPlan:
+        """Fetch a Protection Plan by name.
+
+        Args:
+            name: Plan name (exact match, case-insensitive).
+
+        Raises:
+            ResourceNotFoundError: Plan not found.
+        """
+        return await self._get_by_name(name)
+
+    async def list(
+        self,
+        keyword: str | None = None,
+        limit: int = 500,
+        offset: int = 0,
+    ) -> ListResult[ProtectionPlan]:
+        """List Protection Plans.
+
+        Args:
+            keyword: Name fuzzy search. None = no filter.
+            limit:   Maximum records to return (default 500).
+            offset:  Pagination start offset (default 0).
+
+        Returns:
+            (list of ProtectionPlan, total count matching the filter)
+        """
+        return await self._list(keyword, limit, offset)
 
 
 # ── GWSPlanCollection ─────────────────────────────────────────────────────
 
 
-class GWSPlanCollection(_BasePlanCollection):
+class GWSPlanCollection(_BasePlanCollection[ProtectionPlan, GWSPlanCreateRequest]):
     """Collection interface for managing GWS backup plans.
 
     Accessed via APMClient.gws.plans; should not be instantiated directly.
     """
 
-    _service_type = _CATEGORY_SERVICE_TYPE[WorkloadCategory.GWS]
+    _spec = _plan_spec(_SERVICE_TYPE_CODEC.encode(WorkloadCategory.GWS), _build_gws_body)
 
     async def create(self, request: GWSPlanCreateRequest) -> ProtectionPlan:
         """Create a GWS Protection Plan.
@@ -426,7 +414,7 @@ class GWSPlanCollection(_BasePlanCollection):
         Raises:
             PlanNameConflictError: A plan with this name already exists.
         """
-        return await _create_plan(self._session, request, _build_gws_body)
+        return await self._create(request)
 
     async def update(self, plan_id: str, request: GWSPlanCreateRequest) -> ProtectionPlan:
         """Update an existing GWS Protection Plan.
@@ -441,48 +429,57 @@ class GWSPlanCollection(_BasePlanCollection):
         Raises:
             PlanNameConflictError: The new name is already taken by another plan.
         """
-        return await _update_plan(self._session, plan_id, request, _build_gws_body)
+        return await self._update(plan_id, request)
 
+    async def delete(self, plan: ProtectionPlan | str) -> None:
+        """Delete a Protection Plan by plan object or UUID.
 
-# ── Shared create / update / delete helpers ───────────────────────────────
+        Deleting a plan that does not exist is a no-op (the operation succeeds silently).
 
+        Args:
+            plan: ProtectionPlan object or plan UUID string.
 
-_PlanRequestT = TypeVar("_PlanRequestT", MachinePlanCreateRequest, M365PlanCreateRequest, GWSPlanCreateRequest)
+        Raises:
+            PlanInUseError: The plan is still assigned to workloads or used as a server template.
+        """
+        await self._delete(plan)
 
+    async def get(self, plan_id: str) -> ProtectionPlan:
+        """Fetch a Protection Plan by UUID.
 
-async def _create_plan(
-    session: WebAPISession,
-    request: _PlanRequestT,
-    body_builder: Callable[[_PlanRequestT], dict[str, Any]],
-) -> ProtectionPlan:
-    body = body_builder(request)
-    return await _create_plan_and_fetch(
-        session, "/api/v1/plan/backup_plan", body, request.name, _RESOURCE_TYPE,
-        lambda plan_id: _get_plan_by_id(session, plan_id),
-    )
+        Args:
+            plan_id: Plan UUID.
 
+        Raises:
+            ResourceNotFoundError: No matching plan found.
+        """
+        return await self._get(plan_id)
 
-async def _update_plan(
-    session: WebAPISession,
-    plan_id: str,
-    request: _PlanRequestT,
-    body_builder: Callable[[_PlanRequestT], dict[str, Any]],
-) -> ProtectionPlan:
-    body = body_builder(request)
-    return await _update_plan_and_fetch(
-        session, f"/api/v1/plan/backup_plan/{_seg(plan_id)}", body, request.name, _RESOURCE_TYPE,
-        lambda: _get_plan_by_id(session, plan_id),
-    )
+    async def get_by_name(self, name: str) -> ProtectionPlan:
+        """Fetch a Protection Plan by name.
 
+        Args:
+            name: Plan name (exact match, case-insensitive).
 
-async def _delete_plan(
-    session: WebAPISession,
-    plan: ProtectionPlan | str,
-    resource_type: str,
-) -> None:
-    plan_id = plan.plan_id if isinstance(plan, ProtectionPlan) else plan
-    await _delete_plan_checked(
-        session, f"/api/v1/plan/backup_plan/{_seg(plan_id)}", plan_id, resource_type,
-        in_use_flags={4019: "has_workloads", 4017: "has_server_template"},
-        message=f"Cannot delete plan {plan_id!r}: plan is still in use.",
-    )
+        Raises:
+            ResourceNotFoundError: Plan not found.
+        """
+        return await self._get_by_name(name)
+
+    async def list(
+        self,
+        keyword: str | None = None,
+        limit: int = 500,
+        offset: int = 0,
+    ) -> ListResult[ProtectionPlan]:
+        """List Protection Plans.
+
+        Args:
+            keyword: Name fuzzy search. None = no filter.
+            limit:   Maximum records to return (default 500).
+            offset:  Pagination start offset (default 0).
+
+        Returns:
+            (list of ProtectionPlan, total count matching the filter)
+        """
+        return await self._list(keyword, limit, offset)

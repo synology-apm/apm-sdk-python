@@ -2,15 +2,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 from ..enums import RemoteStorageStatus, RemoteStorageType
-from ._shared import auto_to_dict
+from ._base import _Model
 from .retirement_plan import RetirementPlan
 
 
 @dataclass(frozen=True)
-class RemoteStorage:
+class RemoteStorage(_Model):
     """A remote storage device configured in APM (External Vault).
 
     Attributes:
@@ -41,10 +40,6 @@ class RemoteStorage:
     vault_name:         str = ""
     account_name:       str = ""
     client_id:          str = ""
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
 
 
 @dataclass(frozen=True)
@@ -129,8 +124,8 @@ class _S3VendorStorageAddRequest:
 class AmazonS3StorageAddRequest(_S3VendorStorageAddRequest):
     """Parameters for registering a new Amazon S3 remote storage device.
 
-    access_key / secret_key are the AWS credentials; see _S3VendorStorageAddRequest and
-    GenericS3StorageAddRequest for the shared endpoint-derivation and catalog-conflict contract.
+    access_key / secret_key are the AWS credentials. No endpoint is needed; the other fields are
+    as in GenericS3StorageAddRequest.
     """
 
 
@@ -138,8 +133,8 @@ class AmazonS3StorageAddRequest(_S3VendorStorageAddRequest):
 class AmazonS3ChinaStorageAddRequest(_S3VendorStorageAddRequest):
     """Parameters for registering a new Amazon S3 China region remote storage device.
 
-    access_key / secret_key are the AWS credentials; see _S3VendorStorageAddRequest and
-    GenericS3StorageAddRequest for the shared endpoint-derivation and catalog-conflict contract.
+    access_key / secret_key are the AWS credentials. No endpoint is needed; the other fields are
+    as in GenericS3StorageAddRequest.
     """
 
 
@@ -147,8 +142,8 @@ class AmazonS3ChinaStorageAddRequest(_S3VendorStorageAddRequest):
 class C2ObjectStorageAddRequest(_S3VendorStorageAddRequest):
     """Parameters for registering a new Synology C2 Object Storage remote storage device.
 
-    access_key / secret_key are the C2 credentials; see _S3VendorStorageAddRequest and
-    GenericS3StorageAddRequest for the shared endpoint-derivation and catalog-conflict contract.
+    access_key / secret_key are the C2 credentials. No endpoint is needed; the other fields are
+    as in GenericS3StorageAddRequest.
     """
 
 
@@ -156,8 +151,8 @@ class C2ObjectStorageAddRequest(_S3VendorStorageAddRequest):
 class WasabiCloudStorageAddRequest(_S3VendorStorageAddRequest):
     """Parameters for registering a new Wasabi Cloud Storage remote storage device.
 
-    access_key / secret_key are the Wasabi credentials; see _S3VendorStorageAddRequest and
-    GenericS3StorageAddRequest for the shared endpoint-derivation and catalog-conflict contract.
+    access_key / secret_key are the Wasabi credentials. No endpoint is needed; the other fields are
+    as in GenericS3StorageAddRequest.
     """
 
 
@@ -183,7 +178,9 @@ class _AzureBlobStorageAddRequestBase:
 class AzureBlobStorageAddRequest(_AzureBlobStorageAddRequestBase):
     """Parameters for registering a new Azure Blob Storage remote storage device.
 
-    See _AzureBlobStorageAddRequestBase for the shared field contract.
+    tenant_id, client_id and secret are the credentials of an existing Microsoft Entra application,
+    account_name is the storage account and vault_name the container. The other fields are as in
+    GenericS3StorageAddRequest.
     """
 
 
@@ -191,7 +188,9 @@ class AzureBlobStorageAddRequest(_AzureBlobStorageAddRequestBase):
 class AzureBlobChinaStorageAddRequest(_AzureBlobStorageAddRequestBase):
     """Parameters for registering a new Azure Blob Storage (China region) remote storage device.
 
-    See _AzureBlobStorageAddRequestBase for the shared field contract.
+    tenant_id, client_id and secret are the credentials of an existing Microsoft Entra application,
+    account_name is the storage account and vault_name the container. The other fields are as in
+    GenericS3StorageAddRequest.
     """
 
 
@@ -240,7 +239,7 @@ class AccessKeyStorageUpdateRequest:
 
 
 @dataclass(frozen=True)
-class RemoteStorageAddResult:
+class RemoteStorageAddResult(_Model):
     """Result of a successful add() call.
 
     Attributes:
@@ -256,7 +255,3 @@ class RemoteStorageAddResult:
     storage:        RemoteStorage
     encryption_key: str | None
     relink_warning: str | None = None
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)

@@ -345,7 +345,8 @@ async def test_bridge_relays_clients_through_the_console_access() -> None:
             # One access for the open check and the client.
             assert con.opener.opened == [(BASE_URL, CONSOLE_PATH, LINK_ID)] * 2
             assert (con.mints(), con.link_gets()) == (1, 1)
-        assert probe.is_closed and client_console.is_closed
+        assert probe.is_closed
+        assert client_console.is_closed
 
 
 async def test_bridge_fails_on_open_when_console_unreachable() -> None:

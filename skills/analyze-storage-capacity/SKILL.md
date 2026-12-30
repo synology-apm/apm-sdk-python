@@ -15,29 +15,32 @@ relies on (list vs. get field completeness, pagination, permission modes).
    (`site_storage.logical_backup_data_bytes`, `site_storage.physical_backup_data_bytes`).
 
 2. Call `list_backup_servers` to get per-server storage:
-   - `storage_total_bytes`, `storage_used_bytes`, `logical_backup_data_bytes`, `physical_backup_data_bytes`
-   - Note any servers with `tiering_plan_name` set (data is being offloaded).
+   - `storage_total_bytes`, `storage_used_bytes`, and `storage_usage_pct`, which is unknown rather than 0
+     when `storage_total_bytes` is `null`
+   - `backup_data_reduction_ratio`: the percentage saved, not logical / physical
+   - `status`: the figures of a `disconnected` server may be stale
+   - `tiering_plan_name`, and `tiering_status` with what is still waiting to be tiered
+     (`pending_version_count`, `remaining_bytes`)
 
 3. Call `list_remote_storages` to get remote/tiered storage usage:
-   - `used_bytes`, `remaining_bytes` per destination.
+   - `status`, `used_bytes`, `remaining_bytes` per destination.
 
 4. Call `list_tiering_plans` to understand what tiering policies are active:
    - `tiering_after_days`, `daily_check_time`, destination storage.
 
-5. Compute:
-   - Deduplication ratio: logical / physical (higher = better compression/dedup)
-   - Usage percentage per server: used / total
-   - Estimated days until full (if growth rate can be inferred from recent activity)
+5. If the user asks when a server will be full, estimate its daily growth as one seventh of the summed
+   `data_transferred_bytes` of the last 7 days' backup activities (`list_backup_activities` with
+   `history=true` and `namespaces` = the server's `namespace`). This is an upper bound, because deleted
+   versions are not visible: present the result as "not before".
 
 6. Present:
-   - Per-server capacity bar (used / total, % full)
-   - Tiering status: how much data has been offloaded to remote storage
+   - Per-server capacity bar (used / total, % full), data reduction, and `status`
+   - Remote storage: `status`, used and remaining space
+   - Tiering: plan and pending data per server
    - Servers approaching capacity (>80% used): flag as needing attention
-   - Recommendation: enable tiering, add storage, or retire old workloads
+   - Recommendation: enable tiering (needs `admin` mode), add storage, or retire old workloads
 
 7. If the user asks about specific workload storage, call
    `list_machine_workloads`/`list_m365_workloads`/`list_gws_workloads` and sort by
    `protected_data_bytes` descending to identify the largest consumers. There is no server-side
-   sort — page through with `offset` until `total` is fully collected (see
-   `apm-mcp-conventions`) before sorting, otherwise the "largest" result is only the largest
-   within whichever single page happened to be returned.
+   sort: collect all pages before sorting.

@@ -1,0 +1,71 @@
+=== table
+$ synology-apm-cli infra hypervisor get esxi1.example.com
+exit code: 0
+--- stdout
+Hypervisor: esxi1.example.com
+──────────────────────────────────────
+ID:          123e4567-e89b-12d3-a456-426614174035
+Type:        VMware vSphere (ESXi)
+Address:     192.0.2.40
+Port:        443
+Account:     root
+Version:     7.0.0
+Description: Head office
+
+=== json
+$ synology-apm-cli infra hypervisor get esxi1.example.com -o json
+exit code: 0
+--- stdout
+{
+  "hypervisor_id": "123e4567-e89b-12d3-a456-426614174035",
+  "hostname": "esxi1.example.com",
+  "address": "192.0.2.40",
+  "host_type": "vsphere_esxi",
+  "account": "root",
+  "description": "Head office",
+  "port": 443,
+  "version": "7.0.0"
+}
+
+=== yaml
+$ synology-apm-cli infra hypervisor get esxi1.example.com -o yaml
+exit code: 0
+--- stdout
+hypervisor_id: 123e4567-e89b-12d3-a456-426614174035
+hostname: esxi1.example.com
+address: 192.0.2.40
+host_type: vsphere_esxi
+account: root
+description: Head office
+port: 443
+version: 7.0.0
+
+
+=== table: cloud inventory
+$ synology-apm-cli infra hypervisor get --id 'cloud inventory'
+exit code: 0
+--- stdout
+Hypervisor: aws-account-01
+──────────────────────────────────────
+ID:          123e4567-e89b-12d3-a456-426614174036
+Type:        Amazon Web Services
+Address:     -
+Port:        -
+Account:     -
+Version:     -
+Description: -
+
+=== json: cloud inventory
+$ synology-apm-cli infra hypervisor get --id 'cloud inventory' -o json
+exit code: 0
+--- stdout
+{
+  "hypervisor_id": "123e4567-e89b-12d3-a456-426614174036",
+  "hostname": "aws-account-01",
+  "address": "",
+  "host_type": "aws",
+  "account": "",
+  "description": "",
+  "port": 0,
+  "version": ""
+}

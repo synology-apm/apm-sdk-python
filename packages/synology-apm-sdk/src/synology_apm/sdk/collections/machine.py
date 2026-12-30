@@ -4,9 +4,9 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from .._http import WebAPISession
+from .._codec import EnumCodec, FallbackEnumCodec
+from .._transport import WebAPISession
 from ..enums import (
-    _VERIFY_STATUS_MAP,
     FileServerType,
     MachineWorkloadType,
     VerifyStatus,
@@ -14,6 +14,7 @@ from ..enums import (
     WorkloadStatus,
 )
 from ..exceptions import APIError, DuplicateWorkloadError, InvalidOperationError, ResourceNotFoundError
+from ..models.list_result import ListResult
 from ..models.protection_plan import ProtectionPlan
 from ..models.retirement_plan import RetirementPlan
 from ..models.version import WorkloadVersion
@@ -25,56 +26,53 @@ from ..models.workload import (
     MachineWorkload,
     Workload,
 )
-from ._shared import (
-    _MACHINE_WORKLOAD_TYPE_MAP,
-    ListResult,
-    _build_location_info,
+from ._copy_status import _VERIFY_STATUS_CODEC, _parse_verify_status
+from ._fields import _parse_ts_optional, _seg
+from ._locations import _build_location_info
+from ._lookup import _find_by_name, _not_found_as
+from ._pagination import _paginate
+from ._tunnel import _tunnel_post
+from ._versions import _VersionMixin
+from ._workload_common import (
+    _MACHINE_WORKLOAD_TYPE_CODEC,
     _build_workload_plan_ref,
     _check_active_for_write,
     _check_change_plan_preconditions,
     _check_not_retired,
     _machine_protect_status,
-    _not_found_as,
-    _paginate,
-    _parse_ts_optional,
-    _parse_verify_status,
     _raise_first_batch_error,
-    _seg,
-    _tunnel_headers,
-    _VersionMixin,
+    _wl_ref,
 )
 from .backup_servers import BackupServerCollection
 from .hypervisors import _parse_optional_host_type
 from .machine_sandbox import MachineSandboxCollection
 from .protection_plans import MachinePlanCollection
 
-_LVR_TO_STATUS: dict[str, WorkloadStatus] = {
+# Every WorkloadStatus but RETIRED is held by exactly one of these two raw fields, which is also
+# the one list() filters on. RETIRED comes from the plan and is listed through is_retired.
+_JOB_STATUS_CODEC = EnumCodec({
+    "WAITING_TASK": WorkloadStatus.QUEUING,
+    "RUNNING":      WorkloadStatus.BACKING_UP,
+    "DELETING":     WorkloadStatus.DELETING,
+})
+_LATEST_VERSION_RESULT_CODEC = FallbackEnumCodec({
     "VERSION_RESULT_SUCCESS":  WorkloadStatus.SUCCESS,
     "VERSION_RESULT_FAILED":   WorkloadStatus.FAILED,
     "VERSION_RESULT_PARTIAL":  WorkloadStatus.PARTIAL,
     "VERSION_RESULT_CANCELED": WorkloadStatus.CANCELED,
-}
+    "VERSION_RESULT_NONE":     WorkloadStatus.NO_BACKUPS,
+}, fallback=WorkloadStatus.NO_BACKUPS)
 
-# WorkloadStatus filter reverse maps: each filterable status is governed by exactly one of
-# these two raw fields (see _parse_workload() below for the equivalent forward derivation).
-# RETIRED is intentionally absent — it's controlled by the is_retired parameter, not a raw
-# status field, and is rejected by list() if requested via `status`.
-_STATUS_TO_JOB_STATUS: dict[WorkloadStatus, str] = {
-    WorkloadStatus.QUEUING:    "WAITING_TASK",
-    WorkloadStatus.BACKING_UP: "RUNNING",
-    WorkloadStatus.DELETING:   "DELETING",
-}
-_STATUS_TO_LVR: dict[WorkloadStatus, str] = {
-    **{v: k for k, v in _LVR_TO_STATUS.items()},
-    WorkloadStatus.NO_BACKUPS: "VERSION_RESULT_NONE",  # no forward-parse counterpart; see _parse_workload()
-}
-_VERIFY_STATUS_TO_API: dict[VerifyStatus, str] = {v: k for k, v in _VERIFY_STATUS_MAP.items()}
-
+# osName of a file server.
+_FILE_SERVER_TYPE_CODEC = FallbackEnumCodec({
+    "smb":     FileServerType.SMB,
+    "nas":     FileServerType.SYNOLOGY_NAS,
+    "nutanix": FileServerType.NUTANIX_FILES,
+    "netapp":  FileServerType.NETAPP_ONTAP,
+    "unknown": FileServerType.UNKNOWN,
+}, fallback=FileServerType.UNKNOWN)
 
 _FS_DUPLICATE_ERROR_CODE = 7001  # workload already exists in the same plan on the same server
-
-# osName API string → FileServerType (safe lookup; unrecognised values fall back to UNKNOWN)
-_FS_OS_TYPE_MAP: dict[str, FileServerType] = {t.value: t for t in FileServerType}
 
 
 def _raise_fs_duplicate(resource_id: str, error_code: int, response_body: object) -> None:
@@ -189,13 +187,15 @@ class MachineWorkloadCollection(_VersionMixin):
                 "WorkloadStatus.RETIRED cannot be used as a status filter; use is_retired=True instead."
             )
 
-        # Build params as list-of-tuples to support multi-value workloadType
         param_pairs: list[tuple[str, str | int]] = [
             ("filter.limit", limit),
             ("filter.offset", offset),
             ("filter.isFilterBasedOnNonWorkloadType", "true"),
         ]
-        param_pairs.extend(("filter.workloadType", wt.name) for wt in workload_types or ())
+        param_pairs.extend(
+            ("filter.workloadType", raw_type)
+            for wt in workload_types or () for raw_type in _MACHINE_WORKLOAD_TYPE_CODEC.filter_values(wt)
+        )
         if keyword:
             param_pairs.append(("filter.keyword", keyword))
         param_pairs.append(("filter.protectStatus", _machine_protect_status(is_retired)))
@@ -204,11 +204,15 @@ class MachineWorkloadCollection(_VersionMixin):
         if hypervisor_id:
             param_pairs.append(("filter.filterVm.inventoryId", hypervisor_id))
         for s in status or ():
-            if s in _STATUS_TO_JOB_STATUS:
-                param_pairs.append(("filter.jobStatus", _STATUS_TO_JOB_STATUS[s]))
+            if s in _JOB_STATUS_CODEC:
+                param_pairs.extend(("filter.jobStatus", v) for v in _JOB_STATUS_CODEC.filter_values(s))
             else:
-                param_pairs.append(("filter.latestVersionResult", _STATUS_TO_LVR[s]))
-        param_pairs.extend(("filter.verifyStatus", _VERIFY_STATUS_TO_API[vs]) for vs in verify_status or ())
+                param_pairs.extend(
+                    ("filter.latestVersionResult", v) for v in _LATEST_VERSION_RESULT_CODEC.filter_values(s)
+                )
+        param_pairs.extend(
+            ("filter.verifyStatus", v) for vs in verify_status or () for v in _VERIFY_STATUS_CODEC.filter_values(vs)
+        )
 
         raw = await self._session.get(
             "/api/v2/workload/device_workload", params=param_pairs
@@ -251,8 +255,6 @@ class MachineWorkloadCollection(_VersionMixin):
         Raises:
             ResourceNotFoundError: No workload with an exact match was found.
         """
-        q = name.lower()
-
         async def fetch(offset: int, limit: int) -> tuple[list[dict[str, Any]], int | None]:
             param_pairs: list[tuple[str, str | int]] = [
                 ("filter.isFilterBasedOnNonWorkloadType", "true"),
@@ -264,15 +266,8 @@ class MachineWorkloadCollection(_VersionMixin):
             raw = await self._session.get("/api/v2/workload/device_workload", params=param_pairs)
             return raw.get("workloads") or [], raw.get("total")
 
-        async for raw_wl in _paginate(fetch):
-            wl = _parse_workload(raw_wl)
-            if wl.name.lower() == q:
-                return wl
-        raise ResourceNotFoundError(
-            f"Workload '{name}' not found.",
-            resource_type="Workload",
-            resource_id=name,
-        )
+        workloads = (_parse_workload(raw) async for raw in _paginate(fetch))
+        return await _find_by_name(workloads, name, lambda wl: (wl.name,), "Workload")
 
     def _version_wl_type(self, workload: Workload) -> MachineWorkloadType | None:
         """Pass the device sub-type to the version parser so PS/VM verify status is resolved."""
@@ -290,7 +285,7 @@ class MachineWorkloadCollection(_VersionMixin):
         _check_active_for_write(workload, "cannot be backed up")
         await self._session.post(
             "/api/v1/workload/device_workload/backup",
-            json={"workloadRefs": [{"uid": workload.workload_id, "namespace": workload.namespace}]},
+            json={"workloadRefs": [_wl_ref(workload)]},
         )
 
     async def cancel_backup(self, workload: MachineWorkload) -> None:
@@ -305,7 +300,7 @@ class MachineWorkloadCollection(_VersionMixin):
         _check_active_for_write(workload, "has no active backup to cancel")
         await self._session.post(
             "/api/v1/workload/device_workload/cancel",
-            json={"workloadRefs": [{"uid": workload.workload_id, "namespace": workload.namespace}]},
+            json={"workloadRefs": [_wl_ref(workload)]},
         )
 
     async def add_file_server(self, request: FileServerAddRequest) -> None:
@@ -323,12 +318,12 @@ class MachineWorkloadCollection(_VersionMixin):
                 {
                     "namespace": request.namespace,
                     "spec": {
-                        "workloadType": MachineWorkloadType.FS.name,
+                        "workloadType": _MACHINE_WORKLOAD_TYPE_CODEC.encode(MachineWorkloadType.FS),
                         "workloadName": request.host_ip,
                         "configFs": {
                             "hostIp": request.host_ip,
                             "hostPort": request.host_port,
-                            "osName": request.server_type.value,
+                            "osName": _FILE_SERVER_TYPE_CODEC.encode(request.server_type),
                             "loginUser": request.login_user,
                             "loginPassword": request.login_password,
                             "remoteSessionList": _build_remote_session_list(request.selectors),
@@ -428,21 +423,20 @@ class MachineWorkloadCollection(_VersionMixin):
             version:  WorkloadVersion whose verify_status is SUCCESS.
 
         Returns:
-            A time-limited HTTPS URL; pass directly to apm.download_file().
+            A time-limited HTTPS URL; pass directly to apm.download_file(). A URL is returned
+            also for a version that has no video; downloading it then fails.
 
         Raises:
-            APIError: APM rejected the request or no verification video exists for this version.
+            APIError: APM rejected the request.
         """
-        resp = await self._session.post(
+        resp = await _tunnel_post(
+            self._session,
+            version.namespace,
             f"/api/v1/version/{_seg(version.version_id)}/video:download",
             json={
-                "workload": {
-                    "uid": workload.workload_id,
-                    "namespace": workload.namespace,
-                },
+                "workload": _wl_ref(workload),
                 "abbParams": {},
             },
-            headers=_tunnel_headers(version.namespace),
         )
         return str(resp["url"])
 
@@ -477,7 +471,7 @@ class MachineWorkloadCollection(_VersionMixin):
         """
         resp = await self._session.delete(
             "/api/v1/workload/device_workload/batch",
-            json={"workloadRefs": [{"uid": workload.workload_id, "namespace": workload.namespace}]},
+            json={"workloadRefs": [_wl_ref(workload)]},
         )
         _raise_first_batch_error(
             _batch_errors_from_failed(resp),
@@ -560,7 +554,7 @@ def _parse_workload(raw: dict[str, Any]) -> MachineWorkload:
     backup_copy_data_bytes = int(raw.get("copyDataUsage") or 0)
 
     api_type: str = spec.get("workloadType") or ""
-    wl_type = _MACHINE_WORKLOAD_TYPE_MAP.get(api_type, MachineWorkloadType.PC)
+    wl_type = _MACHINE_WORKLOAD_TYPE_CODEC.decode(api_type)
 
     plan_ref: dict[str, Any] = spec.get("planRef") or {}
     plan_name: str = raw.get("planName") or ""
@@ -574,21 +568,21 @@ def _parse_workload(raw: dict[str, Any]) -> MachineWorkload:
     backup_server = _build_location_info(server_info)
     backup_copy_destination = _build_location_info(copy_info)
 
-    job_status: str = status.get("jobStatus") or ""
+    job_status = _JOB_STATUS_CODEC.decode(status.get("jobStatus"))
     cache: dict[str, Any] = raw.get("cache") or {}
     backup_progress: int | None
     items_backed_up: int | None
     workload_status: WorkloadStatus
-    if job_status == "DELETING":
+    if job_status == WorkloadStatus.DELETING:
         backup_progress = None
         items_backed_up = None
-        workload_status = WorkloadStatus.DELETING
+        workload_status = job_status
     elif is_retired:
         backup_progress = None
         items_backed_up = None
         workload_status = WorkloadStatus.RETIRED
-    elif job_status == "RUNNING":
-        workload_status = WorkloadStatus.BACKING_UP
+    elif job_status == WorkloadStatus.BACKING_UP:
+        workload_status = job_status
         if api_type == "FS":
             backup_progress = None
             # processedSuccessCount is declared int32, not string, in the API schema — unlike
@@ -601,16 +595,10 @@ def _parse_workload(raw: dict[str, Any]) -> MachineWorkload:
             raw_prog = cache.get("progress")
             backup_progress = int(float(raw_prog)) if raw_prog is not None else 0
             items_backed_up = None
-    elif job_status == "WAITING_TASK":
-        backup_progress = None
-        items_backed_up = None
-        workload_status = WorkloadStatus.QUEUING
     else:
         backup_progress = None
         items_backed_up = None
-        workload_status = _LVR_TO_STATUS.get(
-            status.get("latestVersionResult") or "", WorkloadStatus.NO_BACKUPS
-        )
+        workload_status = job_status or _LATEST_VERSION_RESULT_CODEC.decode(status.get("latestVersionResult"))
 
     # agent config (PC/PS only)
     config_pc: dict[str, Any] = status.get("configPc") or {}
@@ -646,7 +634,7 @@ def _parse_workload(raw: dict[str, Any]) -> MachineWorkload:
         fs_config = FileServerConfig(
             host_ip=cfg.get("hostIp") or "",
             host_port=int(cfg.get("hostPort") or 445),
-            server_type=_FS_OS_TYPE_MAP.get(cfg.get("osName") or "", FileServerType.UNKNOWN),
+            server_type=_FILE_SERVER_TYPE_CODEC.decode(cfg.get("osName")),
             login_user=cfg.get("loginUser") or "",
             enable_vss=bool(cfg.get("agentlessEnableWindowsVss") or False),
             connection_timeout_seconds=int(cfg.get("connectionTimeout") or 180),

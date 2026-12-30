@@ -20,11 +20,9 @@ pip install synology-apm-cli
 
 ## Authentication
 
-Every command needs a host (hostname or IP, e.g. `apm.corp.com` or `apm.corp.com:10443`), username, and password. `https://` is always used — do not include the scheme. There are three ways to supply connection settings, applied in this priority order (highest first):
+Every command needs a host (hostname or IP, e.g. `apm.corp.com` or `apm.corp.com:10443`), username, and password. `https://` is always used — do not include the scheme. There are three ways to supply connection settings; [flags](#global-flags-before-the-subcommand) override [environment variables](#environment-variables), which override the [config file](#config-file--recommended).
 
 ### Config file — recommended
-
-Run once, then forget:
 
 ```bash
 synology-apm-cli config set --host apm.corp.com --username admin
@@ -32,14 +30,14 @@ synology-apm-cli config set --host apm.corp.com --username admin
 
 For self-signed certificates (lab / dev), answer `y` when the wizard asks `Skip SSL verification?` — or set `APM_NO_VERIFY_SSL=true` / pass the global `--no-verify-ssl` flag per invocation.
 
-By default the password is **not stored** — you will be prompted each time you run a command (or supply it via `APM_PASSWORD`). To store it, add `--save-password plaintext` (config file) or `--save-password keyring` (OS credential store — macOS Keychain / Windows Credential Manager / Linux Secret Service):
+Leave the wizard's password prompt blank to store no password, or to keep the one already saved. Without a saved password you are asked each time you run a command (or supply it via `APM_PASSWORD`). A password typed there is saved in the config file, or in the OS keyring if the profile already uses it. To choose where it is stored, add `--save-password plaintext` (config file) or `--save-password keyring` (OS credential store — macOS Keychain / Windows Credential Manager / Linux Secret Service):
 
 ```bash
 synology-apm-cli config set --host apm.corp.com --username admin --save-password plaintext
 synology-apm-cli config set --host apm.corp.com --username admin --save-password keyring
 ```
 
-> **Warning:** `--save-password plaintext` saves the password in **plain text**. Only use it on
+> **Warning:** the config file holds the password in **plain text**. Only store it there on
 > a trusted machine; prefer `--save-password keyring` or the `APM_PASSWORD` environment variable
 > on shared/server machines.
 
@@ -50,18 +48,21 @@ synology-apm-cli config set --host apm.corp.com --username admin --profile lab
 synology-apm-cli config set --host apm2.corp.com --username dr-admin --profile dr
 ```
 
-View or clear config:
+The `config` commands act on the profile given with `--profile`, after or before the command, then on the one in `APM_PROFILE`, then on `default`. `config set` takes `--host` and `--username` after the command only, and does not use the other environment variables.
+
+Use a profile, view or clear config:
 
 ```bash
-synology-apm-cli config show                  # show default profile + list all profiles
+synology-apm-cli --profile lab machine list   # run a command with a profile
+synology-apm-cli config show                  # show the selected profile + list all profiles
 synology-apm-cli config show --profile lab    # show specific profile
-synology-apm-cli config clear                 # clear default profile
+synology-apm-cli config clear                 # clear the selected profile
 synology-apm-cli config clear --profile lab   # clear specific profile
 synology-apm-cli config clear --all           # clear all profiles
 synology-apm-cli config clear --yes --quiet   # skip confirmation and success output (scripting)
 ```
 
-Config is stored in `~/.config/synology-apm/config.toml`.
+Config is stored in `~/.config/synology-apm/config.toml` (under `$XDG_CONFIG_HOME` instead of `~/.config` when it is set).
 
 ### Two-factor authentication (TOTP)
 
@@ -76,9 +77,8 @@ synology-apm-cli config set --host apm.corp.com --username admin --save-password
 # ✓ Registered a trusted device for two-factor authentication.
 ```
 
-This is the *only* place a verification code is ever requested — every other command fails
-with an actionable message (pointing back at `config set`) if no trusted device is on file, or
-the registered one is no longer valid. `config show` reports whether a profile has one
+Every other command fails with a message pointing back at `config set` if no trusted device is on
+file, or the registered one is no longer valid. `config show` reports whether a profile has one
 registered; to force re-verification (e.g. after revoking trusted devices in DSM) without
 touching the rest of the profile:
 
@@ -106,33 +106,37 @@ synology-apm-cli --host apm.corp.com \
     machine list
 ```
 
-Use `--no-input` to disable all interactive prompts (suitable for scripts and CI). If a required value such as the password is missing, the command exits immediately with code 1 instead of hanging:
+Use `--no-input` to disable all interactive prompts (suitable for scripts and CI). If a required value such as the password is missing, the command exits immediately with code 1 instead of hanging. A command that asks for a confirmation needs `--yes` as well; without it, nothing is changed and the command exits with code 1:
 
 ```bash
 APM_HOST=apm.corp.com APM_USERNAME=admin APM_PASSWORD=secret \
   synology-apm-cli --no-input machine list -o json
 ```
 
-Flags override environment variables, which override the config file.
-
 ---
 
 ## Output formats
 
-List, get, and info commands support `--output` / `-o` (action commands such as `backup`, `cancel`, and `config set` have no output option):
+List, get, and info commands, and `machine sandbox resources` / `start`, support `--output` / `-o`:
 
 | Value | Description | Availability |
 |-------|-------------|--------------|
-| `table` | Default — human-readable Rich table | All commands |
-| `json` | JSON — curated fields (nested structure), suitable for piping to `jq` | All commands |
-| `yaml` | YAML format | All commands |
+| `table` | Default — human-readable text | All of these |
+| `json` | JSON — curated fields (nested structure), suitable for piping to `jq` | All of these |
+| `yaml` | YAML format | All of these |
 | `csv` | Flat CSV — table-aligned columns, raw values (bytes as int, datetime as local-timezone ISO 8601) | `list` commands only |
 
 ```bash
 synology-apm-cli machine list -o json | jq '.[].name'
 synology-apm-cli infra server list -o yaml
 synology-apm-cli machine list -o csv > machines.csv
-synology-apm-cli activity backup list --since 24h -o csv
+```
+
+A list command that takes `--limit` prints one page: 25 items unless `--limit` says otherwise, and `--offset` skips items.
+`--page-all` fetches every page; with `-o json` it prints one record per line instead of an array:
+
+```bash
+synology-apm-cli machine list --page-all -o json | jq -r '.name'
 ```
 
 ---
@@ -160,8 +164,8 @@ synology-apm-cli --debug machine list -o json 2>debug.log | jq '.[].name'
 Manages device backup workloads: PC, Physical Server, VM, and File Server.
 
 Every subcommand below that operates on a single workload accepts it one of two mutually
-exclusive ways: **search mode** (a name/keyword positional argument) or **direct mode** (an
-exact ID lookup + `--namespace`). Flag support differs per subcommand:
+exclusive ways: **search mode** (its exact name, ignoring case) or **direct mode** (its ID +
+`--namespace`). Flag support differs per subcommand:
 
 | Subcommand | Direct-mode ID flag | `--retired` | `--yes` | `--quiet` |
 |---|---|---|---|---|
@@ -176,10 +180,7 @@ exact ID lookup + `--namespace`). Flag support differs per subcommand:
 | `sandbox resources` / `start` | `--workload-id` | – | `start` | `start` |
 | `sandbox screenshot` / `connect` / `vnc` | `--id` (restore activity; no `--namespace`) | – | `screenshot` | – |
 
-Every `version` subcommand uses `--workload-id` for the workload — `--id` there instead
-addresses the Version (`version get`/`lock`/`unlock`'s `--id`) or has no meaning at all
-(`version list`, which lists every version of the workload, so there's no single Version to
-address).
+For `version get` / `lock` / `unlock`, `--id` is the Version ID.
 
 #### `synology-apm-cli machine list`
 
@@ -201,14 +202,14 @@ synology-apm-cli machine list --status failed --status partial --verify-status n
 
 ```bash
 synology-apm-cli machine get "CORP-PC-001"
-synology-apm-cli machine get "old" --retired        # only among retired workloads
+synology-apm-cli machine get "old-laptop" --retired   # only among retired workloads
 synology-apm-cli machine get "CORP-PC-001" -o json
 synology-apm-cli machine get --id <workload-id> --namespace <namespace>
 ```
 
 #### `synology-apm-cli machine backup` / `cancel`
 
-`cancel` requires confirmation in both modes, unless `--yes` is passed.
+`cancel` requires confirmation, unless `--yes` is passed.
 
 ```bash
 synology-apm-cli machine backup "CORP-PC-001"
@@ -220,20 +221,19 @@ synology-apm-cli machine cancel --id <workload-id> --namespace <namespace> --yes
 
 #### `synology-apm-cli machine retire`
 
-Irreversible; requires confirmation in both modes, unless `--yes` is passed. `--plan` is
-required — get the ID from `synology-apm-cli plan retirement list --verbose`.
+Irreversible; requires confirmation, unless `--yes` is passed. `--plan` is
+required: a plan name, or an ID from `synology-apm-cli plan retirement list --verbose`.
 
 ```bash
-synology-apm-cli machine retire "CORP-PC-001" --plan <retirement-plan-id>
+synology-apm-cli machine retire "CORP-PC-001" --plan "Compliance Retention"
 synology-apm-cli machine retire --id <workload-id> --namespace <namespace> --plan <retirement-plan-id> --yes
 ```
 
 #### `synology-apm-cli machine change-plan`
 
-`--plan` accepts a plan name or UUID. The plan type it is resolved
-against is auto-detected from the workload's current state: a Protection Plan for an active
-Workload, a Retirement Plan for an already-retired one (add `--retired` in search mode to look up
-a retired Workload by name).
+`--plan` accepts the name or ID of a Protection Plan for an active Workload, and of a Retirement
+Plan for an already-retired one (add `--retired` to look it up by name). Requires confirmation,
+unless `--yes` is passed.
 
 ```bash
 # Change the Protection Plan of an active Workload (search mode)
@@ -249,8 +249,7 @@ synology-apm-cli machine change-plan --id <workload-id> --namespace <namespace> 
 #### `synology-apm-cli machine version list`
 
 Lists backup versions. Table columns: #, Created, Status, Locked, Verification (PS/VM only), Changed Size, Copy Status, Locations, Version ID.
-Footer shows pagination info (e.g. `Showing 1 of 42`). Use `--verbose` to show Workload ID + Namespace in the header.
-Default search mode finds protected workloads; use `--retired` for retired workloads.
+Use `--verbose` to show Workload ID + Namespace in the header.
 `--status` (repeatable: `success` / `partial` / `failed` / `canceled`) lists only versions with one of those statuses; the `m365` and `gws` `version list` commands take it too.
 
 ```bash
@@ -267,15 +266,15 @@ synology-apm-cli machine version list --workload-id <workload-id> --namespace <n
 
 #### `synology-apm-cli machine version get`
 
-Shows version info (Version ID, Workload ID, Namespace, storage Locations) followed by activity detail (status, timing, Data Change / Transferred / Actual Capacity Used metrics, logs). File Server (FS) activities additionally show `Processed items: N succeeded, N warning, N error`.
-`--id` is the Version ID (from `version list`); omit to get the latest version automatically. Default search mode finds protected workloads; use `--retired` for retired workloads.
+Shows version info (Version ID, Workload ID, Namespace, storage Locations) followed by activity detail (status, timing, Data Change / Transferred / Actual Capacity Used metrics, logs). File Server (FS) activities additionally show `Processed items: N succeeded, N warnings, N errors`.
+`--id` is the Version ID (from `version list`); omit to get the latest version automatically.
 
 ```bash
 # Search mode (omit --id to get the latest version)
 synology-apm-cli machine version get "CORP-PC-001"
 synology-apm-cli machine version get "old-laptop" --id <version-id> --retired
 
-# Direct mode (skips workload lookup — faster)
+# Direct mode
 synology-apm-cli machine version get --workload-id <workload-id> --namespace <namespace> --id <version-id>
 ```
 
@@ -334,24 +333,23 @@ Manages Microsoft 365 backup workloads grouped by service type.
 
 Service types: `exchange` | `onedrive` | `chat` | `group` | `sharepoint` | `teams`
 
-The `--tenant-id` / `-t` option selects the M365 tenant: optional in search mode (auto-resolves
-to the first M365 tenant from `synology-apm-cli saas list` when omitted), not needed in direct
-mode.
+The `--tenant-id` / `-t` option selects the M365 tenant. When omitted, the first M365 tenant from
+`synology-apm-cli saas list` is used.
 
 The examples below use `exchange`; every other service type has the identical interface (substitute the scope name).
 
 ```bash
 TENANT="123e4567-e89b-12d3-a456-426614174005"
 
-# List M365 workloads by service type (scopes: exchange / onedrive / chat / group / sharepoint / teams)
+# List M365 workloads
 # In table mode, tenant name and domain are displayed above the workload table.
 synology-apm-cli m365 exchange list                                                  # auto-resolve tenant
 synology-apm-cli m365 exchange list -t $TENANT --retired --search "alice" --verbose   # combine filters
 synology-apm-cli m365 exchange list --status failed --status partial --namespace <ns1> --namespace <ns2>  # repeatable
 synology-apm-cli m365 exchange list -o json                                          # JSON output (no tenant header)
 
-# Inspect a single M365 workload — search mode auto-resolves tenant if -t omitted (add --retired
-# to search among retired workloads); direct mode needs no --tenant-id:
+# Inspect a single M365 workload, by display name, UPN or group email (add --retired to search among
+# retired workloads), or by ID
 synology-apm-cli m365 exchange get "alice@contoso.com"
 synology-apm-cli m365 exchange get --id <workload-uid> --namespace <ns>
 
@@ -359,19 +357,19 @@ synology-apm-cli m365 exchange get --id <workload-uid> --namespace <ns>
 synology-apm-cli m365 exchange backup "alice@contoso.com"
 synology-apm-cli m365 exchange cancel --id <workload-uid> --namespace <ns> --yes
 
-# Retire (irreversible — get the plan ID from `synology-apm-cli plan retirement list --verbose`)
-synology-apm-cli m365 exchange retire "alice@contoso.com" --plan <retirement-plan-id>
+# Retire (irreversible)
+synology-apm-cli m365 exchange retire "alice@contoso.com" --plan "Compliance Retention"
 
-# Change plan (--plan accepts name or UUID; type auto-detected from the workload's current state)
+# Change plan (as in `machine change-plan`)
 synology-apm-cli m365 exchange change-plan "alice@contoso.com" --plan "Daily Backup"
 synology-apm-cli m365 exchange change-plan "bob@contoso.com" --retired --plan "Compliance Retention"
 
-# List backup versions (Table columns: #, Created, Status, Locked, Changed Size, Copy Status, Locations, Version ID)
+# List backup versions
 synology-apm-cli m365 exchange version list "alice@contoso.com" --limit 25 --offset 25              # page 2
 synology-apm-cli m365 exchange version list --workload-id <workload-uid> --namespace <ns> --since 7d  # direct mode
 
 # Show version info + activity detail (omit --id for the latest version); M365 activities
-# additionally show "Processed items: N succeeded, N warning, N error"
+# additionally show "Processed items: N succeeded, N warnings, N errors"
 synology-apm-cli m365 exchange version get "alice@contoso.com"
 synology-apm-cli m365 exchange version get --workload-id <workload-uid> --namespace <ns> --id <version-id>
 
@@ -401,14 +399,12 @@ Manages Google Workspace backup workloads grouped by service type.
 
 Service types: `mail` | `calendar` | `contact` | `drive` | `shared-drive`
 
-The `--domain` / `-d` option selects the GWS domain, working the same way `--tenant-id` does
-for [`m365`](#synology-apm-cli-m365) above (auto-resolves to the first GWS domain in search
-mode when omitted; not needed in direct mode). Command syntax is otherwise identical to
-`m365` — substitute the scope name, `-t`/`--tenant-id` for `-d`/`--domain`, and the tenant /
-mailbox identifiers for a GWS domain / email address. Two differences:
+Command syntax is the same as for [`m365`](#synology-apm-cli-m365), with a GWS domain
+(`--domain` / `-d`; the first one is used when omitted) in place of the tenant, and email addresses
+in place of UPNs. Two differences:
 
 - No `export` sub-app exists for any scope — GWS backups have no mailbox-export operation.
-- `shared-drive` is identified by drive name instead of email.
+- `shared-drive` is addressed by drive name only; it has no email.
 
 ```bash
 DOMAIN="gwsdemo.example.com"
@@ -419,7 +415,6 @@ synology-apm-cli gws mail   backup "alice@gwsdemo.example.com"
 synology-apm-cli gws mail   change-plan "alice@gwsdemo.example.com" --plan "Daily Backup"
 synology-apm-cli gws mail   version list "alice@gwsdemo.example.com"
 
-# Shared Drive: identified by drive name instead of email
 synology-apm-cli gws shared-drive get "Marketing Drive"
 ```
 
@@ -485,7 +480,7 @@ synology-apm-cli activity backup list --history --limit 25 --offset 25   # page 
 
 # Filter options (status/machine-type/m365-type/gws-type/namespace are repeatable/OR;
 # --since/--until are single-value, not repeatable)
-synology-apm-cli activity backup list --status failed --status partial
+synology-apm-cli activity backup list --history --status failed --status partial
 synology-apm-cli activity backup list --machine-type pc --machine-type vm       # Machine sub-type
 synology-apm-cli activity backup list --m365-type exchange --m365-type teams    # M365 service type
 synology-apm-cli activity backup list --gws-type mail --gws-type drive         # GWS service type
@@ -499,7 +494,7 @@ synology-apm-cli activity backup get --id <activity-id> -o json
 synology-apm-cli activity backup cancel --id <activity-id> --yes --quiet
 ```
 
-> **Tip:** Activity ID is shown by default in `synology-apm-cli activity backup list`. Use it with `synology-apm-cli activity backup get` and `synology-apm-cli activity backup cancel`.
+> **Note:** Activity ID is shown in the `list` output of both `activity backup` and `activity restore`.
 
 ---
 
@@ -512,7 +507,7 @@ synology-apm-cli activity restore list
 synology-apm-cli activity restore list --verbose --history --limit 25 --offset 25   # page 2 of history
 
 # Filter options (--status is repeatable/OR; --since/--until are single-value, not repeatable)
-synology-apm-cli activity restore list --status success --status failed --since 7d --until 24h
+synology-apm-cli activity restore list --history --status success --status failed --since 7d --until 24h
 
 # Inspect a single restore activity (includes log entries) — search mode or direct (Activity ID)
 synology-apm-cli activity restore get "CORP-PC-001"
@@ -521,8 +516,6 @@ synology-apm-cli activity restore get --id <activity-id> -o json
 # Cancel a running restore activity (requires confirmation; --yes skips it, --quiet suppresses output)
 synology-apm-cli activity restore cancel --id <activity-id> --yes --quiet
 ```
-
-> **Tip:** Activity ID is shown in `synology-apm-cli activity restore list`. Use it with `synology-apm-cli activity restore get` and `synology-apm-cli activity restore cancel`.
 
 ---
 
@@ -537,8 +530,10 @@ synology-apm-cli infra info
 
 # List / inspect backup servers — filters: --search, --status (repeatable), --type dp|nas (repeatable), --verbose
 synology-apm-cli infra server list --status healthy --status warning --type dp --verbose
-synology-apm-cli infra server get "apm-server-01"       # Search mode (keyword search)
+synology-apm-cli infra server get "apm-server-01"       # Search mode (name or hostname)
 synology-apm-cli infra server get --id <server-id>      # Direct mode (exact lookup by Server ID)
+synology-apm-cli infra server change-plan "apm-server-01" --plan "30-Day Tiering"   # Assign a tiering plan
+synology-apm-cli infra server change-plan "apm-server-01" --remove                  # Remove it
 
 # List / inspect remote storages (External Vaults) — Usage column: "442.8 KB (341.8 GB left)" / "442.8 KB" / "-"
 synology-apm-cli infra storage list --verbose               # add Remote Storage ID column
@@ -560,8 +555,7 @@ Query server-scoped logs from a specific DP (ActiveProtect Appliance) backup ser
 Get the Server ID with: `synology-apm-cli infra server list --verbose`
 
 ```bash
-# Activity logs — search mode (server name keyword) or direct mode (server ID, from
-# `synology-apm-cli infra server list --verbose`)
+# Activity logs — search mode (server name or hostname) or direct mode (server ID)
 synology-apm-cli log activity list "apm-server-01" --level warning --level error --type protection --since 24h
 synology-apm-cli log activity list --id <server-id> --limit 100 -o json     # direct mode, JSON output
 synology-apm-cli log activity list --id <server-id> --limit 100 -v         # -v adds Server ID/Namespace columns (table output only)
@@ -575,9 +569,6 @@ synology-apm-cli log connection list "apm-server-01" --search "signed in" --sinc
 
 # Advanced system logs
 synology-apm-cli log system list --id <server-id> --since 7d -o json
-
-# Pagination (same --limit/--offset pattern as other list commands)
-synology-apm-cli log activity list --id <server-id> --limit 25 --offset 25
 ```
 
 ---
@@ -587,8 +578,8 @@ synology-apm-cli log activity list --id <server-id> --limit 25 --offset 25
 | Code | Meaning |
 |------|---------|
 | `0` | Success |
-| `1` | General error (API error, invalid argument) |
-| `2` | Authentication failure (bad credentials, session expired) |
+| `1` | General error (API error, resource not found, failed operation) |
+| `2` | Authentication failure (bad credentials, session expired), or a usage error (missing required input, unknown option, invalid option value or combination of options) |
 | `3` | Connection failure (host unreachable, TLS error) |
 | `4` | Cancelled by user (declined a confirmation prompt, Ctrl+C while one is shown, or Ctrl+C during an interruptible wait such as `export download` polling; `machine sandbox vnc` exits `0` on Ctrl+C) |
 | `5` | Feature not supported on this APM version |
@@ -603,17 +594,17 @@ synology-apm-cli log activity list --id <server-id> --limit 25 --offset 25
 #!/bin/bash
 # Print any workloads that failed backup in the last 24 hours
 # (--history: failed runs are in the completed history, not the ongoing list)
-synology-apm-cli activity backup list --history --status failed --since 24h -o json \
-  | jq -r '.[].workload_name'
+synology-apm-cli activity backup list --history --status failed --since 24h --page-all -o json \
+  | jq -r '.workload_name'
 ```
 
-### Apply a plan to all retired VMs
+### Apply a retirement plan to all retired VMs
 
 ```bash
-synology-apm-cli machine list --type vm --retired -o json \
-  | jq -r '.[] | "\(.workload_id) \(.namespace)"' \
+synology-apm-cli machine list --type vm --retired --page-all -o json \
+  | jq -r '"\(.workload_id) \(.namespace)"' \
   | while read -r id ns; do
-      synology-apm-cli machine change-plan --id "$id" --namespace "$ns" --plan <plan-id> --yes
+      synology-apm-cli machine change-plan --id "$id" --namespace "$ns" --plan <retirement-plan-id> --yes
     done
 ```
 
@@ -622,12 +613,4 @@ synology-apm-cli machine list --type vm --retired -o json \
 ```bash
 synology-apm-cli infra server list -o json \
   | jq '[.[] | {name, used: .storage_used_bytes, total: .storage_total_bytes}]'
-```
-
-### Use a specific profile
-
-```bash
-# Run a command against a non-default profile
-synology-apm-cli --profile lab machine list
-synology-apm-cli --profile dr infra server list -o json
 ```

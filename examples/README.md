@@ -45,8 +45,8 @@ variables, a configured profile, or a script's own `--profile` flag instead.)
 
 The tables below show only the script name for readability.
 
-All scripts print progress to `stderr` and machine-readable output (`-o csv` / `-o json`,
-where supported) to `stdout`, so
+All scripts print progress and status to `stderr` and their report (`-o table|csv|json`, where
+supported) to `stdout`, so
 `uv run --env-file .env python examples/<name>.py -o csv > out.csv` captures data cleanly
 while still showing progress in the terminal.
 
@@ -73,7 +73,7 @@ while still showing progress in the terminal.
 
 | Example | Description |
 |---------|-------------|
-| [apm_import_export.py](apm_import_export.py) | Export and import Protection Plans, Retirement Plans, Tiering Plans, File Server workloads, and M365/GWS auto-backup rules via YAML; supports `--on-conflict skip\|overwrite` for updates |
+| [apm_import_export.py](apm_import_export.py) | Export and import Protection Plans, Retirement Plans, Tiering Plans, Remote Storages, File Server workloads, and M365/GWS auto-backup rules via YAML; supports `--on-conflict skip\|overwrite` for updates. Its implementation is the package `_apm_import_export/` |
 | [export_m365_mailbox.py](export_m365_mailbox.py) | Bulk-export M365 Exchange mailboxes or M365 Group mailboxes to PST files, with CSV-based resume support |
 
 ## Developing New Examples

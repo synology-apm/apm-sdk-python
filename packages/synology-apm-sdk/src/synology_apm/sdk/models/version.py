@@ -3,15 +3,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
 
 from ..enums import CopyReason, VerifyStatus, VersionCopyStatus, VersionStatus
-from ._shared import auto_to_dict
+from ._base import _Model
 from .location import LocationInfo
 
 
 @dataclass(frozen=True)
-class VersionLocation:
+class VersionLocation(_Model):
     """A single lockable version copy within a WorkloadVersion, at a specific storage location.
 
     Each instance represents one (namespace, id) pair used for lock/unlock and download/export
@@ -29,13 +28,9 @@ class VersionLocation:
     location_id: str
     connection_id: str | None = None
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class WorkloadVersion:
+class WorkloadVersion(_Model):
     """A complete backup version of a Workload at a specific point in time.
 
     Attributes:
@@ -53,7 +48,7 @@ class WorkloadVersion:
                             every other workload sub-type/category (PC/FS, M365, GWS).
         locations:          List of all physical storage locations.
         copy_status:        Backup copy status for this version; NOT_ENABLED when Backup Copy
-                            is not configured; None when the raw status is missing or unrecognized.
+                            is not configured; None when it is unavailable or not recognised.
         copy_reason:        Detail reason when copy_status is SKIPPED, RETRY, or FAILED; None otherwise.
     """
     version_id: str
@@ -71,6 +66,4 @@ class WorkloadVersion:
     copy_status: VersionCopyStatus | None = field(default=None, kw_only=True)
     copy_reason: CopyReason | None = field(default=None, kw_only=True)
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self, exclude=frozenset({"execution_id"}))
+    _dict_exclude = frozenset({"execution_id"})

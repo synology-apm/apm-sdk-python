@@ -10,36 +10,41 @@ When the user asks to compute backup charges per workload group, server, or prot
 See [apm-mcp-conventions](../apm-mcp-conventions/SKILL.md) for shared conventions this skill
 relies on (list vs. get field completeness, pagination, permission modes).
 
-1. Call `list_machine_workloads` (limit=500), with `is_retired=true` in a second pass to also
-   capture retired (e.g. Retirement-Plan-billed) workloads. Call `list_saas_applications` first to
-   enumerate tenants and domains, then call `list_m365_workloads` once per (tenant,
-   `workload_type`) pair — covering all six types (exchange, onedrive, chat, sharepoint, teams,
-   group) — and `list_gws_workloads` once per (domain, `workload_type`) pair — covering all five
-   types (mail, calendar, contact, drive, shared_drive). Each takes a single `workload_type` and
-   has no "all types" option, so call each with both `is_retired=false` and `is_retired=true`.
-   Every one of these calls returns `{items, total}` — if `total` exceeds the returned item
-   count, keep paging with `offset` until you've collected everything (see
-   `apm-mcp-conventions`); a charge computed from a partial page silently undercounts.
+1. Ask for what the request leaves open: the pricing model (a rate per GB, per workload or per user)
+   and whether retired workloads are billed.
 
-2. Group workloads by the dimension the user requests:
-   - **By plan**: group on `plan.name`
-   - **By server**: group on `backup_server.name`
+2. Collect every workload, protected and retired: call each list tool below with both
+   `is_retired=false` and `is_retired=true`, and collect all pages — a charge computed from a partial
+   page silently undercounts.
+   - `list_machine_workloads`
+   - `list_m365_workloads`, once per tenant and `workload_type` (six types)
+   - `list_gws_workloads`, once per domain and `workload_type` (five types)
+
+   `list_saas_applications` lists the tenants and domains with their display `name`.
+
+3. Group workloads by the dimension the user requests:
+   - **By plan**: group on `plan.plan_id`, shown as `plan.name`
+   - **By server**: group on `namespace`, shown as `backup_server.name`
    - **By type**: group on `workload_type` (vm, pc, exchange, mail, ...)
-   - **By tenant/domain**: group on `tenant_id` (M365) or `domain` (GWS)
+   - **By tenant/domain**: group on `tenant_id` (M365), shown as the tenant's display name, or `domain`
+     (GWS)
+   - **By user**: group on `info.user_principal_name` (M365) or `info.email` (GWS). One user has several
+     workloads and counts once. Workloads whose `info.kind` is not `user`, and machines, belong to no
+     user: report them apart.
 
-3. For each group, sum `protected_data_bytes` (total protected data under management) — this is
-   the only field the charge in step 4 is based on. `backup_copy_data_bytes` (data in a
+4. For each group, sum `protected_data_bytes` (total protected data under management) — this is
+   the only volume a per-GB charge is based on. `backup_copy_data_bytes` (data in a
    configured Backup Copy destination) is informational only; report it separately if the user
    wants visibility into secondary-copy storage, but don't fold it into the charge.
 
-4. If the user provides a per-GB rate (e.g., "$0.05/GB/month"), compute the cost:
-   - `charge = protected_data_bytes / 1024**3 * rate` (binary GB/GiB, matching the reference
-     `examples/billing_report.py` tool's convention)
+5. Compute each group's charge:
+   - Per GB: `protected_data_bytes / 1024**3 * rate`
+   - Per workload: number of workloads * rate
+   - Per user: number of distinct users * rate
 
-5. Present:
+6. Present:
    - Summary table: group name | workload count | protected data (GB) | estimated charge
    - Sort by protected data descending
-   - Include a totals row
-
-6. Note: this skill computes estimates — actual billing depends on your organization's
-   pricing model.
+   - Include a totals row, and show retired workloads separately, billed or not
+   - State the rate, that a GB is 1024**3 bytes, and the time of the report: the figures are a snapshot
+     taken now, not the usage over a month

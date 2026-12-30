@@ -48,6 +48,7 @@ Python SDK for `Synology ActiveProtect Manager <https://www.synology.com/product
    :caption: Models
 
    api/synology_apm.sdk.models.workload
+   api/synology_apm.sdk.models.list_result
    api/synology_apm.sdk.models.location
    api/synology_apm.sdk.models.activity
    api/synology_apm.sdk.models.protection_plan
@@ -60,6 +61,7 @@ Python SDK for `Synology ActiveProtect Manager <https://www.synology.com/product
    api/synology_apm.sdk.models.saas
    api/synology_apm.sdk.models.m365_auto_backup_rule
    api/synology_apm.sdk.models.gws_auto_backup_rule
+   api/synology_apm.sdk.models.m365_export
    api/synology_apm.sdk.models.system
    api/synology_apm.sdk.models.remote_storage
    api/synology_apm.sdk.models.sandbox

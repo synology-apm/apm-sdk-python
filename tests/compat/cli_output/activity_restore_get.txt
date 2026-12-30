@@ -1,0 +1,265 @@
+=== table
+$ synology-apm-cli activity restore get vm-web-01
+exit code: 0
+--- stdout
+Restore Activity Detail — vm-web-01
+────────────────────────────────────────────
+Status:                 ✓ Success
+Workload:               vm-web-01
+Restore Type:           VM Full Restore
+Version:                2026-04-20 07:30:00
+Restore from:           DSM-Storage (MyVault)
+Destination:            vm-web-01-restored
+Destination path:       /restore/vm-web-01
+Destination hypervisor: esxi1.example.com (192.0.2.40)
+Operator:               admin
+
+Start:                  2026-04-22 03:15:30
+End:                    2026-04-22 04:20:35
+Duration:               1:05:05
+
+Transferred:            2.0 GB
+Processed items:        120 succeeded, 2 warnings, 1 error
+
+── Logs
+ Time                ┃ Level    ┃ Message                            
+━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 2026-04-22 03:15:00 │ INFO     │ Message at level info [step 0].    
+ 2026-04-22 03:15:01 │ WARNING  │ Message at level warning [step 1]. 
+ 2026-04-22 03:15:02 │ ERROR    │ Message at level error [step 2].   
+
+=== json
+$ synology-apm-cli activity restore get vm-web-01 -o json
+exit code: 0
+--- stdout
+{
+  "activity_id": "123e4567-e89b-12d3-a456-426614174082",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "category": "machine",
+  "workload_type": "machine_vm",
+  "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+  "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "workload_name": "vm-web-01",
+  "plan_name": "Daily Backup",
+  "started_at": "2026-04-22T03:15:30+05:30",
+  "finished_at": "2026-04-22T04:20:35+05:30",
+  "duration_seconds": 3905,
+  "data_transferred_bytes": 2147483648,
+  "progress": 100,
+  "log_entries": [
+    {
+      "timestamp": "2026-04-22T03:15:00+05:30",
+      "level": "info",
+      "message": "Message at level info [step 0]."
+    },
+    {
+      "timestamp": "2026-04-22T03:15:01+05:30",
+      "level": "warning",
+      "message": "Message at level warning [step 1]."
+    },
+    {
+      "timestamp": "2026-04-22T03:15:02+05:30",
+      "level": "error",
+      "message": "Message at level error [step 2]."
+    }
+  ],
+  "processed_success_count": 120,
+  "processed_warning_count": 2,
+  "processed_error_count": 1,
+  "status": "success",
+  "restore_type": "vm_full",
+  "restore_destination": "vm-web-01-restored",
+  "operator": "admin",
+  "version_timestamp": "2026-04-20T07:30:00+05:30",
+  "restore_from_info": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "destination_path": "/restore/vm-web-01",
+  "destination_inventory": {
+    "hostname": "esxi1.example.com",
+    "address": "192.0.2.40",
+    "host_type": "vsphere_esxi"
+  },
+  "items_processed": 123,
+  "activity_type": "restore"
+}
+
+=== yaml
+$ synology-apm-cli activity restore get vm-web-01 -o yaml
+exit code: 0
+--- stdout
+activity_id: 123e4567-e89b-12d3-a456-426614174082
+namespace: 123e4567-e89b-12d3-a456-426614174003
+category: machine
+workload_type: machine_vm
+workload_id: 123e4567-e89b-12d3-a456-426614174050
+workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+workload_name: vm-web-01
+plan_name: Daily Backup
+started_at: '2026-04-22T03:15:30+05:30'
+finished_at: '2026-04-22T04:20:35+05:30'
+duration_seconds: 3905
+data_transferred_bytes: 2147483648
+progress: 100
+log_entries:
+- timestamp: '2026-04-22T03:15:00+05:30'
+  level: info
+  message: Message at level info [step 0].
+- timestamp: '2026-04-22T03:15:01+05:30'
+  level: warning
+  message: Message at level warning [step 1].
+- timestamp: '2026-04-22T03:15:02+05:30'
+  level: error
+  message: Message at level error [step 2].
+processed_success_count: 120
+processed_warning_count: 2
+processed_error_count: 1
+status: success
+restore_type: vm_full
+restore_destination: vm-web-01-restored
+operator: admin
+version_timestamp: '2026-04-20T07:30:00+05:30'
+restore_from_info:
+  is_remote_storage: true
+  identifier: 123e4567-e89b-12d3-a456-426614174002
+  name: DSM-Storage
+  endpoint: 192.0.2.20:8444
+  vault: MyVault
+destination_path: /restore/vm-web-01
+destination_inventory:
+  hostname: esxi1.example.com
+  address: 192.0.2.40
+  host_type: vsphere_esxi
+items_processed: 123
+activity_type: restore
+
+
+=== table: ongoing
+$ synology-apm-cli activity restore get --id ongoing
+exit code: 0
+--- stdout
+Restore Activity Detail — vm-web-01
+────────────────────────────────────────────
+Status:                 ⠸ Restoring (40%)
+Workload:               vm-web-01
+
+Start:                  2026-04-21 08:30:00
+End:                    -
+Duration:               -
+
+Transferred:            -
+
+=== json: ongoing
+$ synology-apm-cli activity restore get --id ongoing -o json
+exit code: 0
+--- stdout
+{
+  "activity_id": "123e4567-e89b-12d3-a456-426614174084",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "category": "machine",
+  "workload_type": "machine_vm",
+  "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+  "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "workload_name": "vm-web-01",
+  "plan_name": "",
+  "started_at": "2026-04-21T08:30:00+05:30",
+  "finished_at": null,
+  "duration_seconds": null,
+  "data_transferred_bytes": null,
+  "progress": 40,
+  "status": "restoring",
+  "items_processed": null,
+  "activity_type": "restore"
+}
+
+=== table: to an inventory without address
+$ synology-apm-cli activity restore get --id 'to an inventory without address'
+exit code: 0
+--- stdout
+Restore Activity Detail — vm-web-01
+────────────────────────────────────────────
+Status:                 ⠸ Migrating
+Workload:               vm-web-01
+Restore Type:           Instant Restore (VMware)
+Destination hypervisor: aws-account-01
+
+Start:                  2026-04-21 08:30:00
+End:                    -
+Duration:               -
+
+Transferred:            -
+
+=== json: to an inventory without address
+$ synology-apm-cli activity restore get --id 'to an inventory without address' -o json
+exit code: 0
+--- stdout
+{
+  "activity_id": "123e4567-e89b-12d3-a456-426614174085",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "category": "machine",
+  "workload_type": "machine_vm",
+  "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+  "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "workload_name": "vm-web-01",
+  "plan_name": "",
+  "started_at": "2026-04-21T08:30:00+05:30",
+  "finished_at": null,
+  "duration_seconds": null,
+  "data_transferred_bytes": null,
+  "progress": 40,
+  "status": "migrating",
+  "restore_type": "instant_vmware",
+  "destination_inventory": {
+    "hostname": "aws-account-01",
+    "address": "",
+    "host_type": "aws"
+  },
+  "items_processed": null,
+  "activity_type": "restore"
+}
+
+=== table: sandbox
+$ synology-apm-cli activity restore get --id sandbox
+exit code: 0
+--- stdout
+Restore Activity Detail — prod-server-01
+────────────────────────────────────────────
+Status:                 ● Ready
+Workload:               prod-server-01
+Restore Type:           Instant Restore (Sandbox)
+Destination:            drill-01
+
+Start:                  2026-04-25 06:30:00
+End:                    -
+Duration:               -
+
+Transferred:            -
+
+=== json: sandbox
+$ synology-apm-cli activity restore get --id sandbox -o json
+exit code: 0
+--- stdout
+{
+  "activity_id": "rst-uid-001",
+  "namespace": "123e4567-e89b-12d3-a456-426614174021",
+  "category": "machine",
+  "workload_type": "machine_ps",
+  "workload_id": "123e4567-e89b-12d3-a456-426614174001",
+  "workload_namespace": "123e4567-e89b-12d3-a456-426614174002",
+  "workload_name": "prod-server-01",
+  "plan_name": "",
+  "started_at": "2026-04-25T06:30:00+05:30",
+  "finished_at": null,
+  "duration_seconds": null,
+  "data_transferred_bytes": null,
+  "progress": 0,
+  "status": "sandbox_ready",
+  "restore_type": "instant_sandbox",
+  "restore_destination": "drill-01",
+  "items_processed": null,
+  "activity_type": "restore"
+}

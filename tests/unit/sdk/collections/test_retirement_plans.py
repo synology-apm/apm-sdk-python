@@ -73,25 +73,23 @@ async def test_list_parses_plan_fields() -> None:
 
 
 async def test_list_returns_empty_when_no_plans() -> None:
-    """list() should return [] when API returns empty plans array."""
     async with connected_session() as (session, m):
 
         m.get(PLANS_URL, payload={"plans": [], "total": 0})
         col = RetirementPlanCollection(session)
-        result, total = await col.list()
+        result, _total = await col.list()
         await session.disconnect()
 
     assert result == []
 
 
 async def test_list_with_keyword_sends_keyword_param() -> None:
-    """list(keyword=...) should append keyword= to the request."""
     keyword_url = f"{BASE_URL}/api/v1/plan/archive_plan?offset=0&limit=500&keyword=Keep"
     async with connected_session() as (session, m):
 
         m.get(keyword_url, payload={"plans": [SAMPLE_PLAN_RAW], "total": 1})
         col = RetirementPlanCollection(session)
-        result, total = await col.list(keyword="Keep")
+        result, _total = await col.list(keyword="Keep")
         await session.disconnect()
 
     assert len(result) == 1
@@ -103,7 +101,7 @@ async def test_list_retention_keep_latest() -> None:
 
         m.get(PLANS_URL, payload={"plans": [PLAN_KEEP_LATEST_RAW], "total": 1})
         col = RetirementPlanCollection(session)
-        result, total = await col.list()
+        result, _total = await col.list()
         await session.disconnect()
 
     retention = result[0].retention
@@ -189,6 +187,31 @@ async def test_get_by_name_returns_exact_match_among_partials() -> None:
         await session.disconnect()
 
     assert plan.plan_id == PLAN_ID
+
+
+async def test_get_by_name_passes_over_malformed_plan_before_the_match() -> None:
+    """get_by_name() reads only the name of a plan it passes, so one without an id does not
+    keep it from the requested plan."""
+    keyword_url = f"{BASE_URL}/api/v1/plan/archive_plan?keyword=Keep+30+Days&limit=100&offset=0"
+    plan_without_id = {k: v for k, v in PLAN_KEEP_LATEST_RAW.items() if k != "id"}
+    async with connected_session() as (session, m):
+        m.get(keyword_url, payload={"plans": [plan_without_id, SAMPLE_PLAN_RAW], "total": 2})
+        plan = await RetirementPlanCollection(session).get_by_name("Keep 30 Days")
+        await session.disconnect()
+
+    assert plan.plan_id == PLAN_ID
+    assert plan.name == "Keep 30 Days"
+
+
+async def test_get_by_name_fails_on_malformed_match() -> None:
+    """get_by_name() does not pass over the plan with the requested name when that plan has no id."""
+    keyword_url = f"{BASE_URL}/api/v1/plan/archive_plan?keyword=Keep+30+Days&limit=100&offset=0"
+    match_without_id = {k: v for k, v in SAMPLE_PLAN_RAW.items() if k != "id"}
+    async with connected_session() as (session, m):
+        m.get(keyword_url, payload={"plans": [match_without_id], "total": 1})
+        with pytest.raises(KeyError, match="id"):
+            await RetirementPlanCollection(session).get_by_name("Keep 30 Days")
+        await session.disconnect()
 
 
 # ── create() ─────────────────────────────────────────────────────────────────
@@ -363,7 +386,6 @@ async def test_delete_plan_in_use_raises_plan_in_use_error() -> None:
 
 
 async def test_run_schedule_by_controller_time_absent_means_false() -> None:
-    """run_schedule_by_controller_time is False when the controller-time flag is absent."""
     async with connected_session() as (session, m):
         m.get(PLANS_URL, payload={"plans": [SAMPLE_PLAN_RAW], "total": 1})
         col = RetirementPlanCollection(session)
@@ -374,7 +396,6 @@ async def test_run_schedule_by_controller_time_absent_means_false() -> None:
 
 
 async def test_run_schedule_by_controller_time_present_means_true() -> None:
-    """run_schedule_by_controller_time is True when the controller-time flag is present."""
     plan_raw = {
         **SAMPLE_PLAN_RAW,
         "spec": {**SAMPLE_PLAN_RAW["spec"], "controllerUtcOffset": 0},
@@ -392,7 +413,6 @@ async def test_run_schedule_by_controller_time_present_means_true() -> None:
 
 
 async def test_get_raises_resource_not_found_on_api_error_4002() -> None:
-    """get() should raise ResourceNotFoundError when the API returns error detail code 4002."""
     direct_url = f"{BASE_URL}/api/v1/plan/archive_plan/{PLAN_ID}"
     error_body: dict[str, Any] = {
         "error": {"code": 500, "details": [{"errorCode": 4002}]}

@@ -27,7 +27,7 @@ def cfg() -> _PricingConfig:
 
 # ── groups_for ────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("plan_id,namespace,expected", [
+@pytest.mark.parametrize(("plan_id", "namespace", "expected"), [
     # plan-001 matches GroupA via plan AND GroupB via server ns-001
     ("plan-001", "ns-001", ("GroupA", "GroupB")),
     # plan-003 matches GroupB via plan AND ns-001 matches GroupB via server — deduped to one
@@ -46,7 +46,7 @@ def test_groups_for(
 
 # ── pricing_plan_for_plan ─────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("plan_id,expected_name", [
+@pytest.mark.parametrize(("plan_id", "expected_name"), [
     ("plan-001", "Premium"),   # explicit assignment overrides fallback
     ("plan-002", "Standard"),  # not in assignments → fallback
     ("plan-999", "Standard"),  # unknown plan → fallback
@@ -90,7 +90,7 @@ def test_pricing_plan_for_server_assignment() -> None:
 
 # ── pricing_plan_for_group ────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("group_name,expected_name", [
+@pytest.mark.parametrize(("group_name", "expected_name"), [
     ("GroupA", "Standard"),
     ("GroupB", "Premium"),
 ])
@@ -206,7 +206,7 @@ _GROUPS_PREFIX = (
     "    pricing_plan: Standard\n"
 )
 
-@pytest.mark.parametrize("yaml_content,match", [
+@pytest.mark.parametrize(("yaml_content", "match"), [
     (
         "pricing_plans: []\n",
         "at least one entry",

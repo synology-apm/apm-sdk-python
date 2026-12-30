@@ -1,12 +1,8 @@
 """Unit tests for the import pipeline in examples/apm_import_export.py.
 
-Covers per-item execution dispatch, credential auto-detection, the resource index fetch,
-dry-run plan rendering, the run_import orchestrator, and main() argument wiring. The
-file-server, remote-storage, and M365 auto-backup-rule subtopics have their own sibling
-test modules (see test_apm_import_export_import_flow_fs.py,
-test_apm_import_export_import_flow_rs.py, test_apm_import_export_import_flow_m365_rules.py);
-conflict checking and deferred-RS plan-request building live in
-test_apm_import_export_import_flow_conflicts.py.
+Covers credential auto-detection, the run_import orchestrator, and main() argument wiring. The
+resource kinds have test modules of their own (test_apm_import_export_plans.py, _file_servers.py,
+_remote_storages.py and _auto_backup_rules.py).
 """
 from __future__ import annotations
 
@@ -18,30 +14,33 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call
 
-import apm_import_export as ie
+import apm_import_export as script
 import pytest
 import yaml
+from _apm_import_export import cli, import_flow
+from _apm_import_export.credentials import (
+    FILE_SERVER_CREDENTIALS,
+    STORAGE_CREDENTIALS,
+    CredentialFile,
+    find_credentials,
+)
+from _apm_import_export.protection_plans import plan_names_by_ref
+from _apm_import_export.reporting import ItemResult, result_cell, status_line
 
 from synology_apm.sdk import (
     APMError,
     GWSAutoBackupRuleListResult,
-    GWSPlanCreateRequest,
     M365AutoBackupRule,
     M365AutoBackupRuleListResult,
     M365CollabServiceSetting,
-    M365PlanCreateRequest,
-    MachinePlanCreateRequest,
     MachineWorkloadType,
-    PlanNameConflictError,
     ProtectionRetentionPolicy,
     ProtectionSchedule,
     RemoteStorageAddResult,
     RemoteStorageConflictError,
     ResourceNotFoundError,
     RetentionType,
-    RetirementPlanCreateRequest,
     ScheduleFrequency,
-    TieringPlanCreateRequest,
     WorkloadCategory,
 )
 from tests.unit.examples._fixtures import (
@@ -66,238 +65,35 @@ _SCHEDULE = ProtectionSchedule(ScheduleFrequency.DAILY, start_time=time(2, 0))
 @pytest.fixture
 def no_interrupt(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep run_import from touching real SIGINT handlers."""
-    monkeypatch.setattr(ie, "register_interrupt", lambda loop, event: None)
-    monkeypatch.setattr(ie, "unregister_interrupt", lambda loop: None)
+    monkeypatch.setattr(import_flow, "register_interrupt", lambda loop, event: None)
+    monkeypatch.setattr(import_flow, "unregister_interrupt", lambda loop: None)
 
 
-def _make_import_entry(
-    *,
-    name: str = "Daily Backup",
-    kind: str = "protection-plan",
-    parse_error: str | None = None,
-    request: Any = None,
-    resolved_name: str | None = None,
-) -> ie._ImportEntry:
-    return ie._ImportEntry(
-        name=name,
-        kind=kind,
-        subtype="machine" if kind == "protection-plan" else "",
-        raw={},
-        request=request,
-        parse_error=parse_error,
-        resolved_name=resolved_name,
-    )
-
-
-# ── _execute_one ──────────────────────────────────────────────────────────────
-
-
-def _machine_req(name: str = "Daily Backup") -> MachinePlanCreateRequest:
-    return MachinePlanCreateRequest(name=name, retention=_RETENTION, schedule=_SCHEDULE)
-
-
-async def test_execute_one_error_action_returns_failed_with_parse_error() -> None:
-    entry = _make_import_entry(parse_error="bad retention")
-    apm = make_fake_apm()
-
-    result = await ie._execute_one(apm, entry, "error", None)
-
-    assert (result.action, result.result, result.error_msg) == ("error", "failed", "bad retention")
-
-
-async def test_execute_one_skip_action_returns_skipped() -> None:
-    entry = _make_import_entry(request=_machine_req())
-    apm = make_fake_apm()
-
-    result = await ie._execute_one(apm, entry, "skip", _MACHINE_PLAN_UUID)
-
-    assert (result.action, result.result, result.error_msg) == ("skip", "skipped", "")
-
-
-async def test_execute_one_missing_request_returns_failed() -> None:
-    entry = _make_import_entry(request=None)
-    apm = make_fake_apm()
-
-    result = await ie._execute_one(apm, entry, "create", None)
-
-    assert (result.result, result.error_msg) == ("failed", "no request")
-
-
-async def test_execute_one_create_dispatches_by_request_type() -> None:
-    """Each request type creates through its own SDK collection."""
-    apm = make_fake_apm()
-    apm.machine.plans.create = AsyncMock()
-    apm.m365.plans.create = AsyncMock()
-    apm.gws.plans.create = AsyncMock()
-    apm.retirement_plans.create = AsyncMock()
-    apm.tiering_plans.create = AsyncMock()
-
-    machine_req = _machine_req()
-    m365_req = M365PlanCreateRequest(
-        name="M365 Daily Backup", retention=_RETENTION, schedule=_SCHEDULE
-    )
-    gws_req = GWSPlanCreateRequest(
-        name="GWS Daily Backup", retention=_RETENTION, schedule=_SCHEDULE
-    )
-    retirement_req = RetirementPlanCreateRequest(name="Compliance Retention", retention_days=365)
-    tiering_req = TieringPlanCreateRequest(
-        name="Tier Old Versions",
-        tiering_after_days=30,
-        destination=make_remote_storage(),
-        daily_check_time=time(20, 0),
-    )
-
-    for req in (machine_req, m365_req, gws_req, retirement_req, tiering_req):
-        entry = _make_import_entry(request=req)
-        result = await ie._execute_one(apm, entry, "create", None)
-        assert (result.result, result.error_msg) == ("ok", "")
-
-    apm.machine.plans.create.assert_awaited_once_with(machine_req)
-    apm.m365.plans.create.assert_awaited_once_with(m365_req)
-    apm.gws.plans.create.assert_awaited_once_with(gws_req)
-    apm.retirement_plans.create.assert_awaited_once_with(retirement_req)
-    apm.tiering_plans.create.assert_awaited_once_with(tiering_req)
-
-
-async def test_execute_one_overwrite_updates_with_existing_id() -> None:
-    apm = make_fake_apm()
-    apm.machine.plans.update = AsyncMock()
-    req = _machine_req()
-    entry = _make_import_entry(request=req)
-
-    result = await ie._execute_one(apm, entry, "overwrite", _MACHINE_PLAN_UUID)
-
-    assert (result.result, result.error_msg) == ("ok", "")
-    apm.machine.plans.update.assert_awaited_once_with(_MACHINE_PLAN_UUID, req)
-
-
-async def test_execute_one_overwrite_dispatches_by_request_type() -> None:
-    """Overwrite (update) dispatch for m365/gws/retirement/tiering -- machine's own update
-    dispatch is covered by test_execute_one_overwrite_updates_with_existing_id above."""
-    apm = make_fake_apm()
-    apm.m365.plans.update = AsyncMock()
-    apm.gws.plans.update = AsyncMock()
-    apm.retirement_plans.update = AsyncMock()
-    apm.tiering_plans.update = AsyncMock()
-
-    m365_req = M365PlanCreateRequest(
-        name="M365 Daily Backup", retention=_RETENTION, schedule=_SCHEDULE
-    )
-    gws_req = GWSPlanCreateRequest(
-        name="GWS Daily Backup", retention=_RETENTION, schedule=_SCHEDULE
-    )
-    retirement_req = RetirementPlanCreateRequest(name="Compliance Retention", retention_days=365)
-    tiering_req = TieringPlanCreateRequest(
-        name="Tier Old Versions",
-        tiering_after_days=30,
-        destination=make_remote_storage(),
-        daily_check_time=time(20, 0),
-    )
-
-    for req in (m365_req, gws_req, retirement_req, tiering_req):
-        entry = _make_import_entry(request=req)
-        result = await ie._execute_one(apm, entry, "overwrite", _MACHINE_PLAN_UUID)
-        assert (result.result, result.error_msg) == ("ok", "")
-
-    apm.m365.plans.update.assert_awaited_once_with(_MACHINE_PLAN_UUID, m365_req)
-    apm.gws.plans.update.assert_awaited_once_with(_MACHINE_PLAN_UUID, gws_req)
-    apm.retirement_plans.update.assert_awaited_once_with(_MACHINE_PLAN_UUID, retirement_req)
-    apm.tiering_plans.update.assert_awaited_once_with(_MACHINE_PLAN_UUID, tiering_req)
-
-
-async def test_execute_one_resolved_name_replaces_uuid_in_request_name() -> None:
-    """When name_or_id was a UUID, the update request carries the real display name so the
-    overwrite does not rename the plan."""
-    apm = make_fake_apm()
-    apm.machine.plans.update = AsyncMock()
-    req = _machine_req(name=_MACHINE_PLAN_UUID)
-    entry = _make_import_entry(
-        name=_MACHINE_PLAN_UUID, request=req, resolved_name="Daily Backup"
-    )
-
-    result = await ie._execute_one(apm, entry, "overwrite", _MACHINE_PLAN_UUID)
-
-    assert result.result == "ok"
-    sent_req = apm.machine.plans.update.await_args.args[1]
-    assert sent_req.name == "Daily Backup"
-    assert req.name == _MACHINE_PLAN_UUID  # original request is not mutated
-
-
-async def test_execute_one_plan_name_conflict_maps_to_failed() -> None:
-    apm = make_fake_apm()
-    apm.machine.plans.create = AsyncMock(
-        side_effect=PlanNameConflictError(
-            "name taken", resource_type="ProtectionPlan", resource_id="Daily Backup"
-        )
-    )
-    entry = _make_import_entry(request=_machine_req())
-
-    result = await ie._execute_one(apm, entry, "create", None)
-
-    assert result.result == "failed"
-    assert result.error_msg == "name conflict: name taken"
-
-
-async def test_execute_one_apm_error_maps_to_failed() -> None:
-    apm = make_fake_apm()
-    apm.machine.plans.create = AsyncMock(side_effect=APMError("backend busy"))
-    entry = _make_import_entry(request=_machine_req())
-
-    result = await ie._execute_one(apm, entry, "create", None)
-
-    assert (result.result, result.error_msg) == ("failed", "backend busy")
-
-
-async def test_execute_one_value_error_maps_to_failed() -> None:
-    """A bare ValueError from the SDK call (not APMError/PlanNameConflictError) is still
-    reported as a failure rather than propagating."""
-    apm = make_fake_apm()
-    apm.machine.plans.create = AsyncMock(side_effect=ValueError("invalid field combination"))
-    entry = _make_import_entry(request=_machine_req())
-
-    result = await ie._execute_one(apm, entry, "create", None)
-
-    assert (result.result, result.error_msg) == ("failed", "invalid field combination")
-
-
-# ── _status_line / _result_cell ────────────────────────────────────────────────
+# ── status_line / result_cell ─────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
-    ("result", "error_msg", "ok_warning", "expected"),
+    ("result", "message", "expected"),
     [
-        ("ok", "", False, "ok"),
-        ("ok", "relink required", True, "ok (warning: relink required)"),
-        ("ok", "relink required", False, "ok"),
-        ("failed", "backend busy", False, "failed: backend busy"),
-        ("skipped", "", False, "skipped"),
+        ("ok", "", "ok"),
+        ("ok", "relink required", "ok (warning: relink required)"),
+        ("failed", "backend busy", "failed: backend busy"),
+        ("skipped", "", "skipped"),
     ],
-    ids=["ok", "ok-with-warning", "ok-warning-not-requested", "failed", "skipped-fallback"],
+    ids=["ok", "ok-with-warning", "failed", "skipped"],
 )
-def test_status_line_formats_by_result(
-    result: str, error_msg: str, ok_warning: bool, expected: str
-) -> None:
-    assert ie._status_line(result, error_msg, ok_warning=ok_warning) == expected
+def test_result_formats(result: str, message: str, expected: str) -> None:
+    """The status line and the final table say the same about an entry."""
+    item = ItemResult("DSM-Storage", "remote_storage", "RS 'DSM-Storage'", "create", result, message)
+
+    assert status_line(item) == f"  [create] RS 'DSM-Storage'... {expected}"
+    assert result_cell(item) == expected
 
 
-@pytest.mark.parametrize(
-    ("result", "error_msg", "ok_warning", "expected"),
-    [
-        ("ok", "", False, "ok"),
-        ("ok", "relink required", True, "ok (warning: relink required)"),
-        ("ok", "relink required", False, "ok"),
-        ("failed", "backend busy", False, "failed: backend busy"),
-        ("skipped", "", False, "skipped"),
-    ],
-    ids=["ok", "ok-with-warning", "ok-warning-not-requested", "failed", "skipped-fallback"],
-)
-def test_result_cell_formats_by_result(
-    result: str, error_msg: str, ok_warning: bool, expected: str
-) -> None:
-    assert ie._result_cell(result, error_msg, ok_warning=ok_warning) == expected
+# ── find_credentials ──────────────────────────────────────────────────────────
 
 
-# ── _autodetect_and_load_credentials ──────────────────────────────────────────
+_NO_PATHS: dict[CredentialFile, str | None] = {FILE_SERVER_CREDENTIALS: None, STORAGE_CREDENTIALS: None}
 
 
 def _write_fs_creds(path: Path) -> None:
@@ -314,100 +110,66 @@ def _write_rs_creds(path: Path) -> None:
     os.chmod(path, 0o600)
 
 
-def test_autodetect_credentials_nothing_found_returns_none_tuple(tmp_path: Path) -> None:
+def test_find_credentials_nothing_there_returns_nothing(tmp_path: Path) -> None:
     input_path = str(tmp_path / "config.yaml")
 
-    result = ie._autodetect_and_load_credentials(input_path, None, None)
+    result = find_credentials(input_path, _NO_PATHS)
 
-    assert result == (None, None, None)
+    assert result == {}
 
 
-def test_autodetect_credentials_discovers_sibling_files(
+def test_find_credentials_discovers_sibling_files(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     input_path = tmp_path / "config.yaml"
     _write_fs_creds(tmp_path / "config.fs-credentials.csv")
     _write_rs_creds(tmp_path / "config.storage-credentials.csv")
 
-    result = ie._autodetect_and_load_credentials(str(input_path), None, None)
+    result = find_credentials(str(input_path), _NO_PATHS)
 
     assert result is not None
-    fs_creds, rs_creds, rs_path = result
-    assert fs_creds == {("10.0.0.10", "admin"): "fs-pw"}
-    assert rs_creds == {
+    assert result[FILE_SERVER_CREDENTIALS].rows == {("10.0.0.10", "admin"): {"password": "fs-pw"}}
+    assert result[STORAGE_CREDENTIALS].rows == {
         ("s3_compatible", "https://s3.example.com:443", "my-bucket"): {
             "access_key": "AK", "secret_key": "SK", "relink_encryption_key": "",
             "tenant_id": "", "client_id": "", "secret": "",
         }
     }
-    assert rs_path == str(tmp_path / "config.storage-credentials.csv")
+    assert result[STORAGE_CREDENTIALS].path == str(tmp_path / "config.storage-credentials.csv")
     err = capsys.readouterr().err
     assert "Using auto-detected FS credentials:" in err
     assert "Using auto-detected storage credentials:" in err
 
 
-def test_autodetect_credentials_explicit_fs_load_error_returns_none(
+def test_find_credentials_explicit_fs_load_error_returns_none(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     bad = tmp_path / "bad.csv"
     bad.write_text("wrong,header\n", encoding="utf-8")
 
-    result = ie._autodetect_and_load_credentials(
-        str(tmp_path / "config.yaml"), str(bad), None
+    result = find_credentials(
+        str(tmp_path / "config.yaml"), {**_NO_PATHS, FILE_SERVER_CREDENTIALS: str(bad)}
     )
 
     assert result is None
     assert "Error loading fs-credentials file" in capsys.readouterr().err
 
 
-def test_autodetect_credentials_explicit_storage_load_error_returns_none(
+def test_find_credentials_explicit_storage_load_error_returns_none(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    result = ie._autodetect_and_load_credentials(
-        str(tmp_path / "config.yaml"), None, str(tmp_path / "missing.csv")
+    result = find_credentials(
+        str(tmp_path / "config.yaml"), {**_NO_PATHS, STORAGE_CREDENTIALS: str(tmp_path / "missing.csv")}
     )
 
     assert result is None
     assert "Error loading storage-credentials file" in capsys.readouterr().err
 
 
-# ── _fetch_import_index ───────────────────────────────────────────────────────
+# ── plan_names_by_ref ─────────────────────────────────────────────────────
 
 
-async def test_fetch_import_index_returns_all_six_lists() -> None:
-    bs = make_backup_server()
-    rs = make_remote_storage()
-    machine_stub = make_protection_plan(plan_id=_MACHINE_PLAN_UUID)
-    m365_stub = make_protection_plan(
-        plan_id=_M365_PLAN_UUID, name="M365 Daily Backup", category=WorkloadCategory.M365
-    )
-    fs_wl = make_machine_workload(
-        workload_type=MachineWorkloadType.FS, fs_config=make_file_server_config()
-    )
-    apm = make_fake_apm()
-    apm.backup_servers.list = AsyncMock(return_value=([bs], 1))
-    apm.remote_storages.list = AsyncMock(return_value=([rs], 1))
-    apm.machine.plans.list = AsyncMock(return_value=([machine_stub], 1))
-    apm.m365.plans.list = AsyncMock(return_value=([m365_stub], 1))
-    apm.machine.workloads.list = AsyncMock(return_value=([fs_wl], 1))
-
-    bs_list, rs_list, machine_stubs, m365_stubs, gws_stubs, fs_wls = await ie._fetch_import_index(apm)
-
-    assert bs_list == [bs]
-    assert rs_list == [rs]
-    assert machine_stubs == [machine_stub]
-    assert m365_stubs == [m365_stub]
-    assert gws_stubs == []
-    assert fs_wls == [fs_wl]
-    assert apm.machine.workloads.list.await_args.kwargs["workload_types"] == [
-        MachineWorkloadType.FS
-    ]
-
-
-# ── _build_plan_name_by_ref ─────────────────────────────────────────────────────
-
-
-def test_build_plan_name_by_ref_skips_entry_missing_ref_key_or_name_or_id() -> None:
+def test_plan_names_by_ref_skips_entry_missing_ref_key_or_name_or_id() -> None:
     data: dict[str, Any] = {
         "protection_plans": [
             {"ref_key": "", "name_or_id": "Daily Backup"},
@@ -415,171 +177,32 @@ def test_build_plan_name_by_ref_skips_entry_missing_ref_key_or_name_or_id() -> N
         ]
     }
 
-    assert ie._build_plan_name_by_ref(data, []) == {}
+    assert plan_names_by_ref(data["protection_plans"], []) == {}
 
 
-def test_build_plan_name_by_ref_resolves_uuid_to_stub_name() -> None:
+def test_plan_names_by_ref_resolves_uuid_to_stub_name() -> None:
     stub = make_protection_plan(plan_id=_MACHINE_PLAN_UUID, name="Daily Backup")
     data: dict[str, Any] = {
         "protection_plans": [{"ref_key": "plan-1", "name_or_id": _MACHINE_PLAN_UUID}]
     }
 
-    assert ie._build_plan_name_by_ref(data, [stub]) == {"plan-1": "Daily Backup"}
+    assert plan_names_by_ref(data["protection_plans"], [stub]) == {"plan-1": "Daily Backup"}
 
 
-def test_build_plan_name_by_ref_unmatched_uuid_is_omitted() -> None:
+def test_plan_names_by_ref_unmatched_uuid_is_omitted() -> None:
     data: dict[str, Any] = {
         "protection_plans": [{"ref_key": "plan-1", "name_or_id": _MACHINE_PLAN_UUID}]
     }
 
-    assert ie._build_plan_name_by_ref(data, []) == {}
+    assert plan_names_by_ref(data["protection_plans"], []) == {}
 
 
-def test_build_plan_name_by_ref_uses_name_as_is() -> None:
+def test_plan_names_by_ref_uses_name_as_is() -> None:
     data: dict[str, Any] = {
         "protection_plans": [{"ref_key": "plan-1", "name_or_id": "Daily Backup"}]
     }
 
-    assert ie._build_plan_name_by_ref(data, []) == {"plan-1": "Daily Backup"}
-
-
-# ── _report_parse_errors ─────────────────────────────────────────────────────────
-
-
-def test_report_parse_errors_prints_every_section_with_blank_line_separators(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Every category's parse errors are printed, and a blank line separates each populated
-    section from the previous one -- this function is never exercised end-to-end by
-    run_import (every scenario there either has no parse errors or aborts earlier)."""
-    plan_entry = _make_import_entry(name="Daily Backup", parse_error="bad retention")
-    fs_entry = ie._FsEntry(
-        host_ip="10.0.0.10", backup_server_ref="server-1", resolved_namespace="ns-1",
-        plan_name="Daily Backup", raw={}, parse_error="host_ip is required",
-    )
-    rs_entry = ie._RsEntry(
-        name_or_id="tiering-remote", ref_key="storage-1", endpoint="", vault_name="my-bucket",
-        storage_type_str="s3_compatible", raw={}, parse_error="endpoint is required",
-    )
-    m365_rule = ie._M365RuleEntry(
-        tenant_id=_TENANT_UUID, kind="m365_user_rule", backup_server_ref="server-1",
-        resolved_namespace="", plan_ref="plan-2", resolved_plan_id="",
-        exchange_groups=[], onedrive_groups=[], chat_groups=[], raw={},
-        parse_error="plan_ref is required",
-    )
-    m365_collab = ie._M365CollabEntry(
-        tenant_id=_TENANT_UUID, group_exchange=None, mysite=None, sharepoint=None, teams=None,
-        parse_error="backup_server_ref is required",
-    )
-    gws_rule = ie._GWSRuleEntry(
-        domain="gwsdemo.example.com", kind="gws_user_rule", backup_server_ref="server-1",
-        resolved_namespace="", plan_ref="plan-2", resolved_plan_id="",
-        mail_groups=[], calendar_groups=[], contact_groups=[], drive_groups=[], raw={},
-        parse_error="plan_ref is required",
-    )
-    gws_collab = ie._GWSCollabEntry(
-        domain="gwsdemo.example.com", shared_drive_specified=True, shared_drive=None,
-        shared_drive_parse_error="backup_server_ref is required",
-        include_unlicensed_accounts=None, include_archived_accounts=None,
-    )
-
-    ie._report_parse_errors(
-        [plan_entry], [fs_entry], [rs_entry], [m365_rule], [m365_collab], [gws_rule], [gws_collab],
-    )
-
-    err = capsys.readouterr().err
-    assert "1 plan parse error:" in err
-    assert "bad retention" in err
-    assert "1 file server parse error:" in err
-    assert "host_ip is required" in err
-    assert "1 remote storage parse error:" in err
-    assert "endpoint is required" in err
-    assert "[m365_user_rule]" in err and "plan_ref is required" in err
-    assert "[m365_collab]" in err and "backup_server_ref is required" in err
-    assert "[gws_user_rule]" in err
-    assert "[gws_collab]" in err
-    # Every section after the first (plan/fs/rs/m365/gws) is preceded by exactly one blank
-    # separator line -- verifies _report_parse_errors' printed-flag bookkeeping directly.
-    lines = err.splitlines()
-    section_starts = [
-        next(i for i, ln in enumerate(lines) if marker in ln)
-        for marker in (
-            "plan parse error:", "file server parse error:", "remote storage parse error:",
-            "[m365_user_rule]", "[gws_user_rule]",
-        )
-    ]
-    assert section_starts == sorted(section_starts)  # sections appear in the expected order
-    assert all(lines[i - 1] == "" for i in section_starts[1:])
-
-
-# ── _print_dry_run_plan ───────────────────────────────────────────────────────
-
-
-def _make_fs_entry(
-    *,
-    host_ip: str = "10.0.0.10",
-    resolved_namespace: str = "ns-apm-server-01",
-    plan_name: str = "Daily Backup",
-    raw: dict[str, Any] | None = None,
-    parse_error: str | None = None,
-) -> ie._FsEntry:
-    return ie._FsEntry(
-        host_ip=host_ip,
-        backup_server_ref="server-1",
-        resolved_namespace=resolved_namespace,
-        plan_name=plan_name,
-        raw=raw if raw is not None else {"host_ip": host_ip, "login_user": "admin"},
-        parse_error=parse_error,
-    )
-
-
-def _make_rs_entry(
-    *,
-    name_or_id: str = "tiering-remote",
-    ref_key: str = "storage-1",
-    endpoint: str = "https://s3.example.com:443",
-    vault_name: str = "my-bucket",
-    storage_type_str: str = "s3_compatible",
-    raw: dict[str, Any] | None = None,
-    parse_error: str | None = None,
-) -> ie._RsEntry:
-    return ie._RsEntry(
-        name_or_id=name_or_id,
-        ref_key=ref_key,
-        endpoint=endpoint,
-        vault_name=vault_name,
-        storage_type_str=storage_type_str,
-        raw=raw if raw is not None else {"trust_self_signed": True},
-        parse_error=parse_error,
-    )
-
-
-def test_print_dry_run_plan_table_and_counts(capsys: pytest.CaptureFixture[str]) -> None:
-    entry = _make_import_entry(name="Daily Backup")
-    fse = _make_fs_entry()
-    rse = _make_rs_entry()
-    plan_actions: dict[str, tuple[str, str | None]] = {
-        "protection-plan:Daily Backup": ("create", None)
-    }
-    fs_actions = {"10.0.0.10:ns-apm-server-01:Daily Backup": "overwrite"}
-    rs_actions = {ie._rs_key(rse): "skip"}
-    m365_dry = [(f"{_TENANT_UUID}:server-1", "m365_user_rule", "error")]
-
-    n_create, n_overwrite, n_error = ie._print_dry_run_plan(
-        [entry], [fse], [rse], plan_actions, fs_actions, rs_actions, m365_dry, []
-    )
-
-    assert (n_create, n_overwrite, n_error) == (1, 1, 1)
-    captured = capsys.readouterr()
-    plan_line = next(ln for ln in captured.out.splitlines() if "Daily Backup" in ln and "machine" in ln)
-    assert "create" in plan_line
-    fs_line = next(ln for ln in captured.out.splitlines() if "10.0.0.10" in ln)
-    assert "file_server" in fs_line
-    assert "overwrite" in fs_line
-    rs_line = next(ln for ln in captured.out.splitlines() if "tiering-remote" in ln)
-    assert "remote_storage" in rs_line
-    assert "skip" in rs_line
-    assert "1 to create, 1 to overwrite, 1 to skip, 1 error." in captured.err
+    assert plan_names_by_ref(data["protection_plans"], []) == {"plan-1": "Daily Backup"}
 
 
 # ── run_import ────────────────────────────────────────────────────────────────
@@ -648,7 +271,7 @@ async def test_run_import_full_pipeline_happy_path(
     no_interrupt: None,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A YAML covering every section runs the whole 7-phase pipeline: RS create with
+    """A YAML covering every section runs the whole pipeline: RS create with
     encryption-key write-back, deferred plan/tiering resolution against the newly created
     storage, plan overwrite/create, FS create, and M365 rule + collab application."""
     input_path = _write_import_yaml(tmp_path, {
@@ -717,7 +340,7 @@ async def test_run_import_full_pipeline_happy_path(
         storage=created_rs, encryption_key="NEWKEY123", relink_warning=None
     ))
     apm.machine.plans.update = AsyncMock()
-    # Phase 7 resolves the M365 rule's plan_id from this create() return value directly
+    # The M365 rule resolves its plan_id from this create() return value directly
     # (no re-fetch of the plan list), so it must return the real created plan.
     apm.m365.plans.create = AsyncMock(return_value=m365_stub)
     apm.retirement_plans.create = AsyncMock()
@@ -726,9 +349,9 @@ async def test_run_import_full_pipeline_happy_path(
     apm.m365.auto_backup_rules.list = AsyncMock(return_value=_empty_rules_result())
     apm.m365.auto_backup_rules.create = AsyncMock()
     apm.m365.auto_backup_rules.update_collab_settings = AsyncMock()
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="overwrite", dry_run=False, yes=True, concurrency=2
     )
 
@@ -756,7 +379,7 @@ async def test_run_import_full_pipeline_happy_path(
     assert fs_req.login_password == "fs-pw"
     assert fs_req.plan_id == _MACHINE_PLAN_UUID
     assert fs_req.namespace == "ns-apm-server-01"
-    # M365 rule and collab settings applied against the plan created in Phase 6.
+    # M365 rule and collab settings applied against the plan created before them.
     apm.m365.auto_backup_rules.create.assert_awaited_once_with(
         tenant_id=_TENANT_UUID,
         namespace="ns-apm-server-01",
@@ -771,6 +394,7 @@ async def test_run_import_full_pipeline_happy_path(
     )
     assert collab_kwargs["group_exchange"] is None
     captured = capsys.readouterr()
+    assert captured.out == ""
     assert "succeeded, 0 failed." in captured.err
 
 
@@ -784,15 +408,16 @@ async def test_run_import_dry_run_prints_plan_without_executing(
     )
     apm = make_fake_apm()
     apm.machine.plans.create = AsyncMock()
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="skip", dry_run=True, yes=True
     )
 
     assert exit_code == 0
     apm.machine.plans.create.assert_not_awaited()
     captured = capsys.readouterr()
+    assert captured.out == ""
     assert "1 to create, 0 to overwrite, 0 to skip, 0 errors." in captured.err
 
 
@@ -806,14 +431,14 @@ async def test_run_import_confirmation_declined_aborts(
     )
     apm = make_fake_apm()
     apm.machine.plans.create = AsyncMock()
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
     async def _decline(message: str) -> bool:
         return False
 
-    monkeypatch.setattr(ie, "prompt_yes_no", _decline)
+    monkeypatch.setattr(import_flow, "prompt_yes_no", _decline)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="skip", dry_run=False, yes=False
     )
 
@@ -834,9 +459,9 @@ async def test_run_import_all_skips_reports_nothing_to_do(
     apm = make_fake_apm()
     apm.machine.plans.list = AsyncMock(return_value=([stub], 1))
     apm.machine.plans.update = AsyncMock()
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="skip", dry_run=False, yes=True
     )
 
@@ -856,14 +481,15 @@ async def test_run_import_failed_create_returns_one(
     )
     apm = make_fake_apm()
     apm.machine.plans.create = AsyncMock(side_effect=APMError("backend busy"))
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="skip", dry_run=False, yes=True
     )
 
     assert exit_code == 1
     captured = capsys.readouterr()
+    assert captured.out == ""
     assert "0 succeeded, 1 failed." in captured.err
 
 
@@ -877,9 +503,9 @@ async def test_run_import_unresolved_backup_server_ref_aborts(
         "file_servers": [_fs_raw()],
     })
     apm = make_fake_apm()
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="skip", dry_run=False, yes=True
     )
 
@@ -899,9 +525,9 @@ async def test_run_import_unresolved_remote_storage_ref_aborts(
         "remote_storages": [{"ref_key": "storage-1", "name_or_id": "no-such-storage"}],
     })
     apm = make_fake_apm()
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="skip", dry_run=False, yes=True
     )
 
@@ -914,12 +540,12 @@ async def test_run_import_credential_load_error_returns_one(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A malformed explicit --fs-credentials file aborts the import before any APM
-    connection is made (_autodetect_and_load_credentials returning None)."""
+    connection is made (find_credentials returning None)."""
     input_path = _write_import_yaml(tmp_path, {})
     bad_creds = tmp_path / "bad.csv"
     bad_creds.write_text("wrong,header\n", encoding="utf-8")
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="skip", dry_run=False, yes=True,
         fs_credentials_path=str(bad_creds),
     )
@@ -937,9 +563,9 @@ async def test_run_import_saas_and_gws_domain_ref_warnings(
         "gws_domains": [{"ref_key": "domain-1"}],   # missing domain
     })
     apm = make_fake_apm()
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
-    exit_code = await ie.run_import(input_path, on_conflict="skip", dry_run=False, yes=True)
+    exit_code = await import_flow.run_import(input_path, on_conflict="skip", dry_run=False, yes=True)
 
     assert exit_code == 0
     err = capsys.readouterr().err
@@ -950,10 +576,8 @@ async def test_run_import_saas_and_gws_domain_ref_warnings(
 async def test_run_import_interrupt_mid_flight_skips_remaining_work(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """An interrupt fired right as Phase 4 begins (before any RS/plan/FS SDK call) causes
-    all three to skip rather than proceed -- covers the interrupted.is_set() guard in each
-    of _run_rs/_run_plan/_run_fs, which the standalone execute-function tests never exercise
-    at the run_import level."""
+    """An interrupt fired before the first storage/plan/file server SDK call causes all three to
+    skip rather than proceed."""
     input_path = _write_import_yaml(tmp_path, {
         "remote_storages": [_rs_yaml_entry()],
         "protection_plans": [_machine_plan_yaml()],
@@ -971,15 +595,15 @@ async def test_run_import_interrupt_mid_flight_skips_remaining_work(
     apm.machine.plans.create = AsyncMock()
     apm.remote_storages.add = AsyncMock()
     apm.machine.workloads.add_file_server = AsyncMock()
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
     def _fake_register_interrupt(loop: Any, event: asyncio.Event) -> None:
         event.set()
 
-    monkeypatch.setattr(ie, "register_interrupt", _fake_register_interrupt)
-    monkeypatch.setattr(ie, "unregister_interrupt", lambda loop: None)
+    monkeypatch.setattr(import_flow, "register_interrupt", _fake_register_interrupt)
+    monkeypatch.setattr(import_flow, "unregister_interrupt", lambda loop: None)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="skip", dry_run=False, yes=True, concurrency=2
     )
 
@@ -992,9 +616,8 @@ async def test_run_import_interrupt_mid_flight_skips_remaining_work(
 async def test_run_import_m365_prefetch_failure_warns(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A failure fetching existing M365 rules during the dry-run prefetch (phase 3c) warns
-    per-tenant rather than aborting -- distinct from the export-side and execution-phase
-    (_execute_m365_rules) fetch-failure cases, which are tested separately."""
+    """A failure fetching existing M365 rules while planning warns per tenant
+    rather than aborting."""
     input_path = _write_import_yaml(tmp_path, {
         "saas_tenants": [{"ref_key": "tenant-1", "tenant_id": _TENANT_UUID}],
         "backup_servers": [{"ref_key": "server-1", "name_or_id": "apm-server-01"}],
@@ -1019,9 +642,9 @@ async def test_run_import_m365_prefetch_failure_warns(
     apm.m365.plans.list = AsyncMock(return_value=([m365_stub], 1))
     apm.machine.workloads.list = AsyncMock(return_value=([], 0))
     apm.m365.auto_backup_rules.list = AsyncMock(side_effect=APMError("tenant offline"))
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="overwrite", dry_run=True, yes=True, concurrency=2
     )
 
@@ -1063,9 +686,9 @@ async def test_run_import_rs_creation_fallback_locates_storage_after_conflict(
         "already registered", resource_type="RemoteStorage", resource_id="tiering-remote"
     ))
     apm.machine.plans.update = AsyncMock()
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="overwrite", dry_run=False, yes=True, concurrency=2
     )
 
@@ -1100,9 +723,9 @@ async def test_run_import_plan_action_flips_to_error_when_rs_never_resolves(
         "already registered", resource_type="RemoteStorage", resource_id="tiering-remote"
     ))
     apm.machine.plans.update = AsyncMock()
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="overwrite", dry_run=False, yes=True, concurrency=2
     )
 
@@ -1116,10 +739,7 @@ async def test_run_import_fs_and_rs_overwrite_end_to_end(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_interrupt: None,
 ) -> None:
     """When the target server already has a matching FS workload and RS (matched by UUID),
-    both are updated rather than created -- no run_import test previously populated
-    existing_fs/existing_rs_by_name from a non-empty live list, so this path was only ever
-    unit-tested at the helper-function level (_build_fs_requests/_execute_one_fs, RS
-    action-selection)."""
+    both are updated rather than created."""
     rs_uuid = "123e4567-e89b-12d3-a456-426614174099"
     input_path = _write_import_yaml(tmp_path, {
         "backup_servers": [{"ref_key": "server-1", "name_or_id": "apm-server-01"}],
@@ -1149,9 +769,9 @@ async def test_run_import_fs_and_rs_overwrite_end_to_end(
     apm.machine.plans.update = AsyncMock()
     apm.machine.workloads.update_file_server = AsyncMock()
     apm.remote_storages.update = AsyncMock()
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="overwrite", dry_run=False, yes=True, concurrency=2
     )
 
@@ -1169,9 +789,7 @@ async def test_run_import_gws_full_pipeline(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """GWS-flavored variant of test_run_import_full_pipeline_happy_path (gws_domains +
-    gws_auto_backup_rules instead of saas_tenants + m365_auto_backup_rules) -- no other
-    run_import test supplies these sections at all, so the GWS existing-rules prefetch
-    (phase 3c) and GWS rule execution (phase 8) were previously unreachable."""
+    gws_auto_backup_rules instead of saas_tenants + m365_auto_backup_rules)."""
     gws_plan_uuid = "123e4567-e89b-12d3-a456-426614174003"
     input_path = _write_import_yaml(tmp_path, {
         "backup_servers": [{"ref_key": "server-1", "name_or_id": "apm-server-01"}],
@@ -1208,7 +826,7 @@ async def test_run_import_gws_full_pipeline(
     apm.m365.plans.list = AsyncMock(return_value=([], 0))
     apm.gws.plans.list = AsyncMock(return_value=([], 0))
     apm.machine.workloads.list = AsyncMock(return_value=([], 0))
-    # Phase 8 resolves the GWS rule's plan_id from this create() return value directly
+    # The GWS rule resolves its plan_id from this create() return value directly
     # (no re-fetch of the plan list), mirroring the M365 happy-path test.
     apm.gws.plans.create = AsyncMock(return_value=gws_stub)
     apm.gws.auto_backup_rules.list = AsyncMock(return_value=GWSAutoBackupRuleListResult(
@@ -1217,9 +835,9 @@ async def test_run_import_gws_full_pipeline(
     ))
     apm.gws.auto_backup_rules.create = AsyncMock()
     apm.gws.auto_backup_rules.update_collab_settings = AsyncMock()
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="overwrite", dry_run=False, yes=True, concurrency=2
     )
 
@@ -1246,7 +864,7 @@ async def test_run_import_gws_prefetch_failure_warns(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:
     """GWS-flavored variant of test_run_import_m365_prefetch_failure_warns: a failure fetching
-    existing GWS rules during the dry-run prefetch (phase 3c) warns per-domain rather than
+    existing GWS rules while planning warns per domain rather than
     aborting."""
     input_path = _write_import_yaml(tmp_path, {
         "backup_servers": [{"ref_key": "server-1", "name_or_id": "apm-server-01"}],
@@ -1274,9 +892,9 @@ async def test_run_import_gws_prefetch_failure_warns(
     apm.gws.plans.list = AsyncMock(return_value=([gws_stub], 1))
     apm.machine.workloads.list = AsyncMock(return_value=([], 0))
     apm.gws.auto_backup_rules.list = AsyncMock(side_effect=APMError("domain offline"))
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="overwrite", dry_run=True, yes=True, concurrency=2
     )
 
@@ -1291,7 +909,7 @@ async def test_run_import_invalid_yaml_returns_one(
     p = tmp_path / "config.yaml"
     p.write_text("version: 2\n", encoding="utf-8")
 
-    exit_code = await ie.run_import(str(p), on_conflict="skip", dry_run=False, yes=True)
+    exit_code = await import_flow.run_import(str(p), on_conflict="skip", dry_run=False, yes=True)
 
     assert exit_code == 1
     assert "Error loading" in capsys.readouterr().err
@@ -1306,9 +924,9 @@ async def test_run_import_no_matching_entries_returns_zero(
         tmp_path, {"protection_plans": [_machine_plan_yaml()]}
     )
     apm = make_fake_apm()
-    patch_make_client(monkeypatch, ie, apm)
+    patch_make_client(monkeypatch, import_flow, apm)
 
-    exit_code = await ie.run_import(
+    exit_code = await import_flow.run_import(
         input_path, on_conflict="skip", dry_run=False, yes=True,
         import_types={"retirement-plan"},
     )
@@ -1320,10 +938,10 @@ async def test_run_import_no_matching_entries_returns_zero(
 # ── main() argument wiring ────────────────────────────────────────────────────
 
 
-_ALL_IMPORT_TYPES = {
+_ALL_IMPORT_TYPES = (
     "remote-storage", "protection-plan", "retirement-plan",
     "tiering-plan", "file-server", "m365-auto-backup-rule", "gws-auto-backup-rule",
-}
+)
 
 
 @pytest.fixture
@@ -1331,9 +949,9 @@ def wired_main(monkeypatch: pytest.MonkeyPatch) -> tuple[MagicMock, MagicMock]:
     """Patch run_export/run_import (and run_main) so main() only records the call args."""
     run_export = MagicMock(name="run_export")
     run_import = MagicMock(name="run_import")
-    monkeypatch.setattr(ie, "run_export", run_export)
-    monkeypatch.setattr(ie, "run_import", run_import)
-    monkeypatch.setattr(ie, "run_main", MagicMock(name="run_main"))
+    monkeypatch.setattr(cli, "run_export", run_export)
+    monkeypatch.setattr(cli, "run_import", run_import)
+    monkeypatch.setattr(cli, "run_main", MagicMock(name="run_main"))
     return run_export, run_import
 
 
@@ -1343,7 +961,7 @@ def test_main_export_defaults(
     run_export, _ = wired_main
     monkeypatch.setattr(sys, "argv", ["apm_import_export.py", "export", "out.yaml"])
 
-    ie.main()
+    script.main()
 
     assert run_export.call_args == call("out.yaml", 5, True, False, profile=None)
 
@@ -1357,7 +975,7 @@ def test_main_export_flags(
         "--concurrency", "3", "--no-credentials-template", "--yes", "--profile", "lab",
     ])
 
-    ie.main()
+    script.main()
 
     assert run_export.call_args == call("out.yaml", 3, False, True, profile="lab")
 
@@ -1368,7 +986,7 @@ def test_main_import_defaults_expand_type_all(
     _, run_import = wired_main
     monkeypatch.setattr(sys, "argv", ["apm_import_export.py", "import", "config.yaml"])
 
-    ie.main()
+    script.main()
 
     assert run_import.call_args == call(
         "config.yaml", "skip", False, False, 5, None, None, _ALL_IMPORT_TYPES, profile=None
@@ -1387,10 +1005,10 @@ def test_main_import_single_type_and_flags(
         "--profile", "lab",
     ])
 
-    ie.main()
+    script.main()
 
     assert run_import.call_args == call(
-        "config.yaml", "overwrite", True, True, 2, "fs.csv", "rs.csv", {"file-server"},
+        "config.yaml", "overwrite", True, True, 2, "fs.csv", "rs.csv", ("file-server",),
         profile="lab",
     )
 
@@ -1403,6 +1021,6 @@ def test_main_requires_subcommand(
     monkeypatch.setattr(sys, "argv", ["apm_import_export.py"])
 
     with pytest.raises(SystemExit) as exc_info:
-        ie.main()
+        script.main()
 
     assert exc_info.value.code == 2

@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from synology_apm.sdk.collections._shared import _fetch_remote_storage_location
+from synology_apm.sdk.collections._locations import _fetch_remote_storage_location
 from synology_apm.sdk.collections.backup_servers import BackupServerCollection
 from synology_apm.sdk.enums import BackupServerRole, BackupServerType, ServerStatus
 from synology_apm.sdk.exceptions import APIError
@@ -60,7 +60,7 @@ async def test_sync_status_disconnected_variants_override_normal_status(sync_sta
     async with connected_session() as (session, m):
         m.get(SERVERS_URL, payload={"backupServers": [raw]})
         collection = BackupServerCollection(session)
-        servers, total = await collection.list()
+        servers, _total = await collection.list()
         await session.disconnect()
 
     assert servers[0].status == ServerStatus.DISCONNECTED
@@ -81,14 +81,13 @@ async def test_sync_status_synced_does_not_force_disconnected() -> None:
     async with connected_session() as (session, m):
         m.get(SERVERS_URL, payload={"backupServers": [raw]})
         collection = BackupServerCollection(session)
-        servers, total = await collection.list()
+        servers, _total = await collection.list()
         await session.disconnect()
 
     assert servers[0].status == ServerStatus.HEALTHY
 
 
 async def test_spec_sync_status_joining_maps_to_syncing() -> None:
-    """When spec.syncStatus=JOINING, status should be SYNCING."""
     raw = {
         "id": "srv-6", "namespace": "ns-6",
         "spec": {"addr": "1.2.3.9", "syncStatus": "JOINING"},
@@ -102,7 +101,7 @@ async def test_spec_sync_status_joining_maps_to_syncing() -> None:
     async with connected_session() as (session, m):
         m.get(SERVERS_URL, payload={"backupServers": [raw]})
         collection = BackupServerCollection(session)
-        servers, total = await collection.list()
+        servers, _total = await collection.list()
         await session.disconnect()
 
     assert servers[0].status == ServerStatus.SYNCING
@@ -110,7 +109,6 @@ async def test_spec_sync_status_joining_maps_to_syncing() -> None:
 
 @pytest.mark.parametrize("api_status", ["NOTINITIALIZED", "INCOMPATIBLE"])
 async def test_notinitialized_and_incompatible_server_map_to_disconnected(api_status: str) -> None:
-    """When the API returns NOTINITIALIZED or INCOMPATIBLE, SDK status should be DISCONNECTED."""
     raw = {
         "id": "srv-1", "namespace": "ns-1",
         "spec": {"addr": "1.2.3.4"},
@@ -124,7 +122,7 @@ async def test_notinitialized_and_incompatible_server_map_to_disconnected(api_st
     async with connected_session() as (session, m):
         m.get(SERVERS_URL, payload={"backupServers": [raw]})
         collection = BackupServerCollection(session)
-        servers, total = await collection.list()
+        servers, _total = await collection.list()
         await session.disconnect()
 
     assert servers[0].status == ServerStatus.DISCONNECTED
@@ -161,7 +159,6 @@ def test_backup_data_reduction_ratio_zero_logical() -> None:
 
 
 def test_backup_data_reduction_bytes_none_when_data_unavailable() -> None:
-    """When logical_backup_data_bytes=None, backup_data_reduction_bytes should be None."""
     from synology_apm.sdk.models.backup_server import BackupServer
     server = BackupServer(
         backup_server_id="s", namespace="n", server_type=BackupServerType.DP,
@@ -198,7 +195,6 @@ def _raw_with_upgrade_status(upgrade_status: str) -> dict[str, Any]:
 
 @pytest.mark.parametrize("upgrade_status", ["PRECHECK", "BUILTIN_UPDATING", "DSM_UPDATING", "REBOOTING"])
 async def test_is_updating_true_for_active_states(upgrade_status: str) -> None:
-    """is_updating should be True when upgradeStatus is one of the active update states."""
     async with connected_session() as (session, m):
         m.get(SERVERS_URL, payload={"backupServers": [_raw_with_upgrade_status(upgrade_status)]})
         servers, _ = await BackupServerCollection(session).list()
@@ -233,7 +229,6 @@ async def test_is_updating_false_when_upgrade_field_absent() -> None:
 
 
 async def test_leader_role_parses_as_primary() -> None:
-    """API role=LEADER should be parsed as BackupServerRole.PRIMARY."""
     raw = {**SAMPLE_SERVER_RAW, "role": "LEADER"}
     async with connected_session() as (session, m):
         m.get(SERVERS_URL, payload={"backupServers": [raw]})
@@ -244,7 +239,6 @@ async def test_leader_role_parses_as_primary() -> None:
 
 
 async def test_replica_role_parses_as_secondary() -> None:
-    """API role=REPLICA should be parsed as BackupServerRole.SECONDARY."""
     raw = {**SAMPLE_SERVER_RAW, "role": "REPLICA"}
     async with connected_session() as (session, m):
         m.get(SERVERS_URL, payload={"backupServers": [raw]})
@@ -407,7 +401,7 @@ async def test_fetch_remote_storage_location_survives_null_id_and_endpoint() -> 
     assert loc.vault is None
 
 
-@pytest.mark.parametrize("total_bytes,used_bytes,expected", [
+@pytest.mark.parametrize(("total_bytes", "used_bytes", "expected"), [
     (1000, 250, 25.0),
     (0, 100, 0.0),
 ], ids=["nonzero_total", "zero_total"])

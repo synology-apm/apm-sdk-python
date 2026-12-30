@@ -1,0 +1,2 @@
+# Recorded output: the padding at the end of a table line is part of it.
+*.txt -text -whitespace

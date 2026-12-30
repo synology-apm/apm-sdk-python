@@ -1,0 +1,264 @@
+=== table
+$ synology-apm-cli gws drive get alice@gwsdemo.example.com
+exit code: 0
+--- stdout
+Workload: Alice
+── Workload Information
+  ID:             123e4567-e89b-12d3-a456-426614174063
+  Namespace:      123e4567-e89b-12d3-a456-426614174003
+  Type:           GWS / Drive
+  Email:          alice@gwsdemo.example.com
+  Domain:         gwsdemo.example.com
+
+── Backup Status
+  Status:         ⠸ Backing up (321 items)
+  Plan:           Daily Backup
+  Plan ID:        123e4567-e89b-12d3-a456-426614174010
+  Last Backup:    2026-04-22 03:15:30
+  Protected Size: 100.0 MB
+  Copy Size:      2.0 GB
+  Backup Server:  apm-server-01
+  Copy Dest:      DSM-Storage (MyVault)
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== json
+$ synology-apm-cli gws drive get alice@gwsdemo.example.com -o json
+exit code: 0
+--- stdout
+{
+  "workload_id": "123e4567-e89b-12d3-a456-426614174063",
+  "name": "Alice",
+  "category": "gws",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "last_backup_at": "2026-04-22T03:15:30+05:30",
+  "is_retired": false,
+  "protected_data_bytes": 104857600,
+  "status": "backing_up",
+  "backup_progress": null,
+  "items_backed_up": 321,
+  "backup_server": {
+    "is_remote_storage": false,
+    "identifier": "123e4567-e89b-12d3-a456-426614174001",
+    "name": "apm-server-01",
+    "endpoint": "192.0.2.1",
+    "vault": null
+  },
+  "backup_copy_destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "backup_copy_data_bytes": 2147483648,
+  "workload_type": "drive",
+  "domain": "gwsdemo.example.com",
+  "info": {
+    "email": "alice@gwsdemo.example.com",
+    "label": "alice@gwsdemo.example.com",
+    "kind": "user"
+  },
+  "backup_user": null,
+  "is_anomaly": false,
+  "is_backing_up": true,
+  "plan_name": "Daily Backup",
+  "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+  "info_label": "alice@gwsdemo.example.com"
+}
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== yaml
+$ synology-apm-cli gws drive get alice@gwsdemo.example.com -o yaml
+exit code: 0
+--- stdout
+workload_id: 123e4567-e89b-12d3-a456-426614174063
+name: Alice
+category: gws
+namespace: 123e4567-e89b-12d3-a456-426614174003
+last_backup_at: '2026-04-22T03:15:30+05:30'
+is_retired: false
+protected_data_bytes: 104857600
+status: backing_up
+backup_progress: null
+items_backed_up: 321
+backup_server:
+  is_remote_storage: false
+  identifier: 123e4567-e89b-12d3-a456-426614174001
+  name: apm-server-01
+  endpoint: 192.0.2.1
+  vault: null
+backup_copy_destination:
+  is_remote_storage: true
+  identifier: 123e4567-e89b-12d3-a456-426614174002
+  name: DSM-Storage
+  endpoint: 192.0.2.20:8444
+  vault: MyVault
+backup_copy_data_bytes: 2147483648
+workload_type: drive
+domain: gwsdemo.example.com
+info:
+  email: alice@gwsdemo.example.com
+  label: alice@gwsdemo.example.com
+  kind: user
+backup_user: null
+is_anomaly: false
+is_backing_up: true
+plan_name: Daily Backup
+plan_id: 123e4567-e89b-12d3-a456-426614174010
+info_label: alice@gwsdemo.example.com
+
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== retired
+$ synology-apm-cli gws drive get alice@gwsdemo.example.com --retired
+exit code: 0
+--- stdout
+Workload: Alice
+── Workload Information
+  ID:             123e4567-e89b-12d3-a456-426614174065
+  Namespace:      123e4567-e89b-12d3-a456-426614174003
+  Type:           GWS / Drive
+  Email:          alice@gwsdemo.example.com
+  Domain:         gwsdemo.example.com
+
+── Backup Status
+  Plan:           Compliance Retention
+  Plan ID:        123e4567-e89b-12d3-a456-426614174015
+  Last Backup:    2026-04-22 03:15:30
+  Protected Size: 100.0 MB
+  Copy Size:      2.0 GB
+  Backup Server:  apm-server-01
+  Copy Dest:      DSM-Storage (MyVault)
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== table: never backed up
+$ synology-apm-cli gws drive get --id 'never backed up' --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 0
+--- stdout
+Workload: Alice
+── Workload Information
+  ID:             123e4567-e89b-12d3-a456-426614174064
+  Namespace:      123e4567-e89b-12d3-a456-426614174003
+  Type:           GWS / Drive
+  Email:          alice@gwsdemo.example.com
+  Domain:         gwsdemo.example.com
+
+── Backup Status
+  Status:         — No Backups
+  Plan:           M365 Daily
+  Plan ID:        123e4567-e89b-12d3-a456-426614174011
+  Last Backup:    -
+  Protected Size: 0 B
+  Backup Server:  -
+  Copy Dest:      -
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== json: never backed up
+$ synology-apm-cli gws drive get --id 'never backed up' --namespace 123e4567-e89b-12d3-a456-426614174003 -o json
+exit code: 0
+--- stdout
+{
+  "workload_id": "123e4567-e89b-12d3-a456-426614174064",
+  "name": "Alice",
+  "category": "gws",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "last_backup_at": null,
+  "is_retired": false,
+  "protected_data_bytes": 0,
+  "status": "no_backups",
+  "backup_progress": null,
+  "items_backed_up": null,
+  "backup_server": null,
+  "backup_copy_destination": null,
+  "backup_copy_data_bytes": 0,
+  "workload_type": "drive",
+  "domain": "gwsdemo.example.com",
+  "info": {
+    "email": "alice@gwsdemo.example.com",
+    "label": "alice@gwsdemo.example.com",
+    "kind": "user"
+  },
+  "backup_user": null,
+  "is_anomaly": false,
+  "is_backing_up": false,
+  "plan_name": "M365 Daily",
+  "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+  "info_label": "alice@gwsdemo.example.com"
+}
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== table: retired
+$ synology-apm-cli gws drive get --id retired --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 0
+--- stdout
+Workload: Alice
+── Workload Information
+  ID:             123e4567-e89b-12d3-a456-426614174065
+  Namespace:      123e4567-e89b-12d3-a456-426614174003
+  Type:           GWS / Drive
+  Email:          alice@gwsdemo.example.com
+  Domain:         gwsdemo.example.com
+
+── Backup Status
+  Plan:           Compliance Retention
+  Plan ID:        123e4567-e89b-12d3-a456-426614174015
+  Last Backup:    2026-04-22 03:15:30
+  Protected Size: 100.0 MB
+  Copy Size:      2.0 GB
+  Backup Server:  apm-server-01
+  Copy Dest:      DSM-Storage (MyVault)
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== json: retired
+$ synology-apm-cli gws drive get --id retired --namespace 123e4567-e89b-12d3-a456-426614174003 -o json
+exit code: 0
+--- stdout
+{
+  "workload_id": "123e4567-e89b-12d3-a456-426614174065",
+  "name": "Alice",
+  "category": "gws",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "last_backup_at": "2026-04-22T03:15:30+05:30",
+  "is_retired": true,
+  "protected_data_bytes": 104857600,
+  "status": "retired",
+  "backup_progress": null,
+  "items_backed_up": null,
+  "backup_server": {
+    "is_remote_storage": false,
+    "identifier": "123e4567-e89b-12d3-a456-426614174001",
+    "name": "apm-server-01",
+    "endpoint": "192.0.2.1",
+    "vault": null
+  },
+  "backup_copy_destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "backup_copy_data_bytes": 2147483648,
+  "workload_type": "drive",
+  "domain": "gwsdemo.example.com",
+  "info": {
+    "email": "alice@gwsdemo.example.com",
+    "label": "alice@gwsdemo.example.com",
+    "kind": "user"
+  },
+  "backup_user": null,
+  "is_anomaly": false,
+  "is_backing_up": false,
+  "plan_name": "Compliance Retention",
+  "plan_id": "123e4567-e89b-12d3-a456-426614174015",
+  "info_label": "alice@gwsdemo.example.com"
+}
+--- stderr
+(Using domain: gwsdemo.example.com)

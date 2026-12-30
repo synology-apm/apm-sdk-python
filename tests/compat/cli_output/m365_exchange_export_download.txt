@@ -1,0 +1,424 @@
+=== default
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+exit code: 0
+--- stdout
+✓ Saved to Alice_<today>_mailbox.pst
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+
+=== quiet
+$ synology-apm-cli m365 exchange export download alice@contoso.com --quiet
+exit code: 0
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== direct
+$ synology-apm-cli m365 exchange export download --workload-id 'never backed up' --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 0
+--- stdout
+✓ Saved to Alice_<today>_mailbox.pst
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+
+=== given tenant
+$ synology-apm-cli m365 exchange export download alice@contoso.com --tenant-id example
+exit code: 0
+--- stdout
+✓ Saved to Alice_<today>_mailbox.pst
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+
+=== no tenant
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+exit code: 1
+--- stderr
+✗ No M365 tenant found. Add a tenant in the APM UI or specify --tenant-id.
+
+=== no arguments
+$ synology-apm-cli m365 exchange export download
+exit code: 2
+--- stderr
+Usage: synology-apm-cli m365 exchange export download [OPTIONS] [name]
+Try 'synology-apm-cli m365 exchange export download -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --workload-id.                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli m365 exchange export download vm-web-01 --workload-id vm --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ <name> cannot be used with --workload-id / --namespace
+
+=== id without namespace
+$ synology-apm-cli m365 exchange export download --workload-id vm
+exit code: 2
+--- stderr
+✗ --workload-id requires --namespace
+
+=== namespace without id
+$ synology-apm-cli m365 exchange export download --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ --namespace requires --workload-id
+
+=== retired
+$ synology-apm-cli m365 exchange export download alice@contoso.com --retired
+exit code: 0
+--- stdout
+✓ Saved to Alice_<today>_mailbox.pst
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+
+=== given version and file
+$ synology-apm-cli m365 exchange export download alice@contoso.com --version-id 'failed without locations' --export-name export.pst --filename mailbox.pst
+exit code: 0
+--- stdout
+✓ Saved to mailbox.pst
+--- stderr
+(Using tenant: tenant-001)
+
+
+=== archive mailbox
+$ synology-apm-cli m365 exchange export download alice@contoso.com --archive-mailbox
+exit code: 0
+--- stdout
+Export started for Alice (archive mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+✓ Saved to Alice_<today>_archive_mailbox.pst
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+
+=== waiting
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+exit code: 0
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+✓ Saved to Alice_<today>_mailbox.pst
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+
+=== waiting quiet
+$ synology-apm-cli m365 exchange export download alice@contoso.com --quiet
+exit code: 0
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== no wait
+$ synology-apm-cli m365 exchange export download alice@contoso.com --no-wait
+exit code: 0
+--- stdout
+✓ Export started for Alice (mailbox)
+  Activity ID: 123e4567-e89b-12d3-a456-426614174086
+  Re-run with --id <activity-id> to download.
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== no wait quiet
+$ synology-apm-cli m365 exchange export download alice@contoso.com --no-wait --quiet
+exit code: 0
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== no wait, not listed yet
+$ synology-apm-cli m365 exchange export download alice@contoso.com --no-wait
+exit code: 0
+--- stdout
+✓ Export started for Alice (mailbox)
+  Run synology-apm-cli m365 exchange export list alice@contoso.com to get the Activity ID
+  Re-run with --id <activity-id> to download.
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== ended as downloaded
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+exit code: 1
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+✗ Export ended with status: Downloaded
+
+=== ended as failed
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+exit code: 1
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+✗ Export ended with status: Failed
+
+=== ended as canceled
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+exit code: 1
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+✗ Export ended with status: Canceled
+
+=== ended as expired
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+exit code: 1
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+✗ Export ended with status: Expired
+
+=== interrupted, cancel
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+input: "y\n"
+exit code: 4
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+
+Cancel export task on APM? [y/N] ✓ Export task canceled.
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== interrupted, keep
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+input: "n\n"
+exit code: 4
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+
+Cancel export task on APM? [y/N]   Export task still running on APM.
+  Activity ID: 123e4567-e89b-12d3-a456-426614174088
+  Run synology-apm-cli m365 exchange export list alice@contoso.com to check status.
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== interrupted, cancel interrupted
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+input: "y\n"
+exit code: 4
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+
+Cancel export task on APM? [y/N] 
+  Export task still running on APM.
+  Activity ID: 123e4567-e89b-12d3-a456-426614174088
+  Run synology-apm-cli m365 exchange export list alice@contoso.com to check status.
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== interrupted, finished, cancel
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+input: "y\n"
+exit code: 4
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+
+Cancel export task on APM? [y/N]   Export task has already finished on APM.
+  Run synology-apm-cli m365 exchange export list alice@contoso.com to check status.
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== interrupted, lookup fails, cancel
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+input: "y\n"
+exit code: 4
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+
+Cancel export task on APM? [y/N]   Export task still running on APM.
+  Run synology-apm-cli m365 exchange export list alice@contoso.com to check status.
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+✗ The export could not be canceled: Cannot connect to apm.corp.com
+
+=== interrupted, end of input
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+exit code: 4
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+
+Cancel export task on APM? [y/N] 
+  Export task still running on APM.
+  Activity ID: 123e4567-e89b-12d3-a456-426614174088
+  Run synology-apm-cli m365 exchange export list alice@contoso.com to check status.
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== interrupted, no input
+$ synology-apm-cli --no-input m365 exchange export download alice@contoso.com
+exit code: 4
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+
+  Export task still running on APM.
+  Activity ID: 123e4567-e89b-12d3-a456-426614174088
+  Run synology-apm-cli m365 exchange export list alice@contoso.com to check status.
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== interrupted, not listed yet, cancel
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+input: "y\n"
+exit code: 4
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+
+Cancel export task on APM? [y/N]   Export task still running on APM.
+  Run synology-apm-cli m365 exchange export list alice@contoso.com to check status.
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+✗ The export could not be canceled: it is not listed yet.
+
+=== interrupted, listed later, cancel
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+input: "y\n"
+exit code: 4
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+
+Cancel export task on APM? [y/N] ✓ Export task canceled.
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== interrupted, not listed yet, keep
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+input: "n\n"
+exit code: 4
+--- stdout
+Export started for Alice (mailbox)
+Waiting for APM to finish exporting...  (Ctrl+C to interrupt)
+
+Cancel export task on APM? [y/N]   Export task still running on APM.
+  Run synology-apm-cli m365 exchange export list alice@contoso.com to check status.
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+=== existing export
+$ synology-apm-cli m365 exchange export download alice@contoso.com --id 123e4567-e89b-12d3-a456-426614174086
+exit code: 0
+--- stdout
+✓ Saved to Alice_123e4567.pst
+--- stderr
+(Using tenant: tenant-001)
+
+
+=== existing export quiet
+$ synology-apm-cli m365 exchange export download alice@contoso.com --id 123e4567-e89b-12d3-a456-426614174086 --quiet
+exit code: 0
+--- stderr
+(Using tenant: tenant-001)
+
+=== unknown activity
+$ synology-apm-cli m365 exchange export download alice@contoso.com --id 123e4567-e89b-12d3-a456-426614174097
+exit code: 1
+--- stderr
+(Using tenant: tenant-001)
+✗ Activity '123e4567-e89b-12d3-a456-426614174097' not found.
+
+=== file exists, answered yes
+$ synology-apm-cli m365 exchange export download alice@contoso.com --filename mailbox.pst
+input: "y\n"
+exit code: 0
+--- stdout
+Overwrite? [y/N]: y
+✓ Saved to mailbox.pst
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+! File already exists: mailbox.pst
+
+
+=== file exists, answered no
+$ synology-apm-cli m365 exchange export download alice@contoso.com --filename mailbox.pst
+input: "n\n"
+exit code: 4
+--- stdout
+Overwrite? [y/N]: n
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+! File already exists: mailbox.pst
+
+Cancelled.
+
+=== file exists, no input
+$ synology-apm-cli --no-input m365 exchange export download alice@contoso.com --filename mailbox.pst
+exit code: 1
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+✗ File already exists: mailbox.pst
+  Pass --yes to overwrite it when using --no-input.
+
+=== file exists, yes
+$ synology-apm-cli m365 exchange export download alice@contoso.com --filename mailbox.pst --yes
+exit code: 0
+--- stdout
+✓ Saved to mailbox.pst
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+
+=== file exists, existing export
+$ synology-apm-cli m365 exchange export download alice@contoso.com --id 123e4567-e89b-12d3-a456-426614174086 --filename mailbox.pst
+input: "n\n"
+exit code: 4
+--- stdout
+Overwrite? [y/N]: n
+--- stderr
+(Using tenant: tenant-001)
+! File already exists: mailbox.pst
+
+Cancelled.
+
+=== disk full
+$ synology-apm-cli m365 exchange export download alice@contoso.com
+exit code: 1
+--- stderr
+(Using tenant: tenant-001)
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+
+✗ Download failed: [Errno 28] No space left on device

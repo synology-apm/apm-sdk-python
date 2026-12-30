@@ -1,17 +1,17 @@
 """Tests for _helpers.py: resolve_* and pagination utilities."""
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import MagicMock
 
 import pytest
 
-from synology_apm.sdk import ResourceNotFoundError
+from synology_apm.sdk import ProtectionPlan, ResourceNotFoundError
+from tests.unit.factories import make_backup_server
 from tests.unit.mcp.conftest import (
-    make_backup_server,
     make_export_activity,
     make_m365_workload,
-    make_machine_workload,
-    make_workload_version,
+    make_protection_plan,
 )
 
 
@@ -96,7 +96,7 @@ class TestListResult:
     @pytest.mark.asyncio
     async def test_no_truncated_flag_on_last_page_with_offset(self, mock_apm: MagicMock) -> None:
         """offset=90, limit=10, total=95 -> 5 items on the true last page must not be
-        flagged truncated (regression test for offset-unaware truncation)."""
+        flagged truncated."""
         from synology_apm.mcp._helpers import list_result
 
         bs = make_backup_server()
@@ -163,8 +163,99 @@ class TestToEnumList:
         from synology_apm.mcp._helpers import to_enum_list
         from synology_apm.sdk import LogLevel
 
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="'bogus' is not a valid LogLevel"):
             to_enum_list(LogLevel, ["bogus"])
+
+
+class TestParseDtOptional:
+    @pytest.mark.parametrize(("value", "expected"), [
+        ("2026-07-14T02:00:00", "2026-07-14T02:00:00+00:00"),
+        ("2026-07-14", "2026-07-14T00:00:00+00:00"),
+        ("2026-07-14T02:00:00Z", "2026-07-14T02:00:00+00:00"),
+        ("2026-07-14T02:00:00+08:00", "2026-07-14T02:00:00+08:00"),
+    ], ids=["no-offset", "date-only", "utc", "offset-kept"])
+    def test_value_without_an_offset_is_utc(self, value: str, expected: str) -> None:
+        from synology_apm.mcp._helpers import parse_dt_optional
+
+        parsed = parse_dt_optional(value, "since")
+        assert parsed is not None
+        assert parsed.isoformat() == expected
+
+    @pytest.mark.parametrize("value", [None, ""])
+    def test_no_value(self, value: str | None) -> None:
+        from synology_apm.mcp._helpers import parse_dt_optional
+
+        assert parse_dt_optional(value, "since") is None
+
+
+class TestMapBounded:
+    @pytest.mark.asyncio
+    async def test_few_calls_at_a_time_and_results_in_input_order(self) -> None:
+        from synology_apm.mcp._helpers import map_bounded
+
+        running = peak = 0
+
+        async def double(value: int) -> int:
+            nonlocal running, peak
+            running += 1
+            peak = max(peak, running)
+            await asyncio.sleep(0.001 * (value % 3))
+            running -= 1
+            return value * 2
+
+        assert await map_bounded(double, range(50)) == [value * 2 for value in range(50)]
+        assert peak == 8
+
+    @pytest.mark.asyncio
+    async def test_a_failure_ends_the_work(self) -> None:
+        from synology_apm.mcp._helpers import map_bounded
+
+        started: list[int] = []
+        finished: list[int] = []
+
+        async def fail_on_first(value: int) -> None:
+            started.append(value)
+            await asyncio.sleep(0)
+            if value == 0:
+                raise ResourceNotFoundError("not found", "RetirementPlan", "plan-0")
+            await asyncio.sleep(0.01)
+            finished.append(value)
+
+        with pytest.raises(ResourceNotFoundError):
+            await map_bounded(fail_on_first, range(50))
+        await asyncio.sleep(0.03)
+        assert (started, finished) == (list(range(8)), [])
+
+    @pytest.mark.asyncio
+    async def test_no_items(self) -> None:
+        from synology_apm.mcp._helpers import map_bounded
+
+        assert await map_bounded(asyncio.sleep, []) == []
+
+
+class TestResolvePlanFilter:
+    @pytest.mark.asyncio
+    async def test_lookups_are_bounded_and_keep_the_order_of_the_ids(self, mock_apm: MagicMock) -> None:
+        from synology_apm.mcp._helpers import resolve_plan_filter
+
+        running = peak = 0
+
+        async def get(plan_id: str) -> ProtectionPlan:
+            nonlocal running, peak
+            running += 1
+            peak = max(peak, running)
+            await asyncio.sleep(0)
+            running -= 1
+            return make_protection_plan(plan_id=plan_id)
+
+        mock_apm.plans.get.side_effect = get
+        ids = [f"plan-{number}" for number in range(30)]
+
+        plans = await resolve_plan_filter(mock_apm, ids)
+
+        assert plans is not None
+        assert [plan.plan_id for plan in plans] == ids
+        assert peak == 8
 
 
 class TestResolveExportActivity:
@@ -259,36 +350,11 @@ class TestCoerceJsonEncodedList:
         assert coerce_json_encoded_list(raw) == raw
 
 
-class TestResolveMachineVersion:
-    @pytest.mark.asyncio
-    async def test_resolves_workload_and_version(self, mock_apm: MagicMock) -> None:
-        from synology_apm.mcp._helpers import resolve_machine_version
+class TestIsGiven:
+    @pytest.mark.parametrize(("value", "given"), [
+        (None, False), ("", False), ([], False), (False, True), (0, True), ("a", True), (["a"], True),
+    ])
+    def test_only_none_and_empty_values_are_not_given(self, value: object, given: bool) -> None:
+        from synology_apm.mcp._helpers import is_given
 
-        wl = make_machine_workload()
-        version = make_workload_version()
-        mock_apm.machine.workloads.get.return_value = wl
-        mock_apm.machine.workloads.get_version.return_value = version
-
-        workload, ver = await resolve_machine_version(
-            mock_apm, workload_id="123e4567-e89b-12d3-a456-426614174001", namespace="default", version_id="ver-001",
-        )
-        assert workload.name == "vm-web-01"
-        assert ver.version_id == "ver-001"
-        mock_apm.machine.workloads.get_latest_version.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_resolves_latest_version_when_version_id_omitted(self, mock_apm: MagicMock) -> None:
-        from synology_apm.mcp._helpers import resolve_machine_version
-
-        wl = make_machine_workload()
-        version = make_workload_version()
-        mock_apm.machine.workloads.get.return_value = wl
-        mock_apm.machine.workloads.get_latest_version.return_value = version
-
-        workload, ver = await resolve_machine_version(
-            mock_apm, workload_id="123e4567-e89b-12d3-a456-426614174001", namespace="default", version_id=None,
-        )
-        assert workload.name == "vm-web-01"
-        assert ver.version_id == version.version_id
-        mock_apm.machine.workloads.get_latest_version.assert_called_once_with(wl)
-        mock_apm.machine.workloads.get_version.assert_not_called()
+        assert is_given(value) is given

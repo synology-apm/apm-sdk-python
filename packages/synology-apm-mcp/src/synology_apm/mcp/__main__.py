@@ -21,12 +21,9 @@ def main() -> None:  # pragma: no cover
     try:
         run(resolved, debug=args.debug, mode=mode, config_error=config_error)
     except KeyboardInterrupt:
-        # os._exit(), not sys.exit(): FastMCP's stdio transport keeps a background
-        # thread blocked reading stdin (there's no client to send EOF), so normal
-        # interpreter shutdown would hang joining it in threading._shutdown() -- and
-        # a second Ctrl+C landing during that hang corrupts the shutdown sequence
-        # (see the "Fatal Python error: _enter_buffered_busy" crash this replaces).
-        # os._exit() terminates the process immediately, skipping that entirely.
+        # os._exit(), not sys.exit(): FastMCP's stdio transport keeps a background thread
+        # blocked reading stdin, so a normal interpreter shutdown would hang joining it, and a
+        # second Ctrl+C during that hang crashes the interpreter.
         os._exit(130)
 
 

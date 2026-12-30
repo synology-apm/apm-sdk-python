@@ -21,7 +21,7 @@ from _common import add_output_arg, add_profile_arg, make_client, run_main
 async def run(output_format: str, profile: str | None = None) -> int | None:
     print("Collecting data...", file=sys.stderr)
     async with make_client(profile=profile) as apm:
-        servers, total = await apm.backup_servers.list()
+        servers, total = await apm.backup_servers.list()  # noqa: RUF059 -- for the code that replaces the "..."
     ...
     return 0  # None also means success; run_main() maps APMError to exit code 1
 

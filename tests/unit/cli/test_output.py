@@ -1,13 +1,19 @@
 """Unit tests for synology_apm.cli/output.py — formatting utilities."""
 from __future__ import annotations
 
+import importlib.metadata
+import os
+import re
+import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from unittest.mock import AsyncMock, call, patch
 
 import pytest
-import typer
 from rich.table import Table
 
+from synology_apm.cli._spinner import api_spinner
 from synology_apm.cli.output import (
     ListOutputFormat,
     cell,
@@ -33,13 +39,18 @@ def test_print_json_serializes_datetime() -> None:
     assert "2026-04-21" in captured[0]
 
 
-# ── print_yaml: ImportError ────────────────────────────────────────────────
+# ── print_yaml ─────────────────────────────────────────────────────────────
 
 
-def test_print_yaml_no_pyyaml_exits_1() -> None:
-    with patch.dict("sys.modules", {"yaml": None}), pytest.raises(typer.Exit) as exc_info:
-        print_yaml({"key": "value"})
-    assert exc_info.value.exit_code == 1
+def test_yaml_library_is_installed_with_the_cli() -> None:
+    """`-o yaml` works on a plain install only if the package itself declares PyYAML."""
+    requirements = importlib.metadata.requires("synology-apm-cli") or []
+    assert any(re.match(r"pyyaml\b", r, re.IGNORECASE) for r in requirements)
+
+
+def test_print_yaml_keeps_key_order_and_unicode(capsys: pytest.CaptureFixture[str]) -> None:
+    print_yaml({"name": "Zoë", "id": "wl-001"})
+    assert capsys.readouterr().out.strip() == "name: Zoë\nid: wl-001"
 
 
 # ── print_csv: empty list returns immediately ──────────────────────────────
@@ -123,6 +134,18 @@ def test_print_csv_streaming_header_once(capsys: pytest.CaptureFixture[str]) -> 
     assert captured.out == "a,b\n1,2\n3,4\n"
 
 
+def test_print_csv_refuses_a_key_without_a_column(capsys: pytest.CaptureFixture[str]) -> None:
+    """A value that has no column under the given headers raises before any row is written."""
+    with pytest.raises(RuntimeError, match=r"'c'"):
+        print_csv([{"a": 1, "b": 2}, {"a": 3, "c": 4}], headers=["a", "b"], write_header=False)
+    assert capsys.readouterr().out == ""
+
+
+def test_print_csv_missing_key_is_an_empty_cell(capsys: pytest.CaptureFixture[str]) -> None:
+    print_csv([{"a": 1}], headers=["a", "b"], write_header=False)
+    assert capsys.readouterr().out == "1,\n"
+
+
 # ── dispatch_paginated_list ──────────────────────────────────────────────────
 
 
@@ -149,7 +172,8 @@ async def test_dispatch_paginated_list_single_page_json_dispatches_and_returns_n
     assert result is None
     fetch.assert_awaited_once_with(0, 2)
     captured = capsys.readouterr()
-    assert '"id"' in captured.out and '"a"' in captured.out
+    assert '"id"' in captured.out
+    assert '"a"' in captured.out
 
 
 async def test_dispatch_paginated_list_page_all_table_accumulates_pages(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -193,7 +217,7 @@ async def test_dispatch_paginated_list_page_all_yaml_multi_doc(monkeypatch: pyte
     fetch = AsyncMock(side_effect=[(["a", "b"], 3), (["c"], 3)])
     captured: list[str] = []
     with patch("synology_apm.cli.output.console") as mock_console:
-        mock_console.print.side_effect = lambda s="": captured.append(s)
+        mock_console.print.side_effect = lambda s="", **_: captured.append(s)
         result = await dispatch_paginated_list(
             fetch, limit=2, offset=0, page_all=True, output=ListOutputFormat.YAML,
             to_dict=_to_dict,
@@ -231,7 +255,7 @@ async def test_dispatch_paginated_list_page_all_yaml_no_trailing_empty_doc(monke
     fetch = AsyncMock(side_effect=[(["a", "b"], 0), ([], 0)])
     captured: list[str] = []
     with patch("synology_apm.cli.output.console") as mock_console:
-        mock_console.print.side_effect = lambda s="": captured.append(s)
+        mock_console.print.side_effect = lambda s="", **_: captured.append(s)
         result = await dispatch_paginated_list(
             fetch, limit=2, offset=0, page_all=True, output=ListOutputFormat.YAML,
             to_dict=_to_dict,
@@ -270,3 +294,45 @@ def test_print_json_serializes_dataclass_and_enum(capsys: pytest.CaptureFixture[
     print_json(Item(name="vm-web-01", category=WorkloadCategory.MACHINE))
     out = json.loads(capsys.readouterr().out)
     assert out == {"name": "vm-web-01", "category": "machine"}
+
+
+# ── Output while a spinner is displayed ─────────────────────────────────────
+
+
+def _name_table() -> Table:
+    table = Table("name")
+    table.add_row("vm-web-01")
+    return table
+
+
+@pytest.mark.parametrize("write", [
+    lambda: print_json([{"name": "vm-web-01"}]),
+    lambda: print_ndjson_item({"name": "vm-web-01"}),
+    lambda: print_yaml([{"name": "vm-web-01"}]),
+    lambda: print_csv([{"name": "vm-web-01"}]),
+    lambda: print_table(_name_table()),
+], ids=["json", "ndjson", "yaml", "csv", "table"])
+def test_data_goes_to_standard_output_while_a_spinner_is_displayed(
+    write: Callable[[], object], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    if sys.platform == "win32":
+        pytest.skip("There is no pty on Windows.")
+    import pty
+
+    main_fd, terminal_fd = pty.openpty()
+    file = tmp_path / "out"
+    with file.open("w", encoding="utf-8") as stdout, os.fdopen(terminal_fd, "w", encoding="utf-8") as stderr:
+        monkeypatch.setattr(sys, "stdout", stdout)
+        monkeypatch.setattr(sys, "stderr", stderr)
+        with api_spinner("Fetching..."):
+            replaced = sys.stdout is not stdout
+            write()
+        assert sys.stdout is stdout
+        print("end", file=stderr, flush=True)
+        on_terminal = os.read(main_fd, 65536)
+    os.close(main_fd)
+
+    assert replaced  # by Rich, with one that writes to the terminal the spinner is on
+    assert "vm-web-01" in file.read_text(encoding="utf-8")
+    assert on_terminal.endswith(b"end\r\n")
+    assert b"vm-web-01" not in on_terminal

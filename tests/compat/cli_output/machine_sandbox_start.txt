@@ -1,0 +1,617 @@
+=== table
+$ synology-apm-cli machine sandbox start vm-web-01 --dry-run
+exit code: 0
+--- stdout
+✓ Settings are valid; nothing was started.
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network adapter 1:      net-1 · RTL8139 · SR-IOV off
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+
+=== json
+$ synology-apm-cli machine sandbox start vm-web-01 --dry-run -o json
+exit code: 0
+--- stdout
+{
+  "location_id": "123e4567-e89b-12d3-a456-426614174010",
+  "name": "drill-01",
+  "cpu_count": 4,
+  "memory_mb": 4096,
+  "cpu_compatibility_mode": false,
+  "hyperv_enlightenments": true,
+  "video_card": "vga",
+  "machine_type": "q35",
+  "network_adapters": [
+    {
+      "network_id": "net-1",
+      "model": "rtl8139",
+      "sriov": false
+    },
+    {
+      "network_id": "net-2",
+      "model": "virtio",
+      "sriov": true
+    }
+  ],
+  "disks": [
+    {
+      "controller": "sata",
+      "space_reclamation": false
+    },
+    {
+      "controller": "scsi",
+      "space_reclamation": true
+    }
+  ]
+}
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network adapter 1:      net-1 · RTL8139 · SR-IOV off
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+
+=== yaml
+$ synology-apm-cli machine sandbox start vm-web-01 --dry-run -o yaml
+exit code: 0
+--- stdout
+location_id: 123e4567-e89b-12d3-a456-426614174010
+name: drill-01
+cpu_count: 4
+memory_mb: 4096
+cpu_compatibility_mode: false
+hyperv_enlightenments: true
+video_card: vga
+machine_type: q35
+network_adapters:
+- network_id: net-1
+  model: rtl8139
+  sriov: false
+- network_id: net-2
+  model: virtio
+  sriov: true
+disks:
+- controller: sata
+  space_reclamation: false
+- controller: scsi
+  space_reclamation: true
+
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network adapter 1:      net-1 · RTL8139 · SR-IOV off
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+
+=== every setting given
+$ synology-apm-cli machine sandbox start vm-web-01 --dry-run --location-id 123e4567-e89b-12d3-a456-426614174090 --vm-name drill-02 --cpu 2 --memory 2048 --cpu-compatibility-mode --no-hyperv --video-card cirrus --machine-type pc --nic net-1:e1000:off --nic net-2:virtio:on --disk ide:on --disk sata:off --disk scsi:on
+exit code: 0
+--- stdout
+✓ Settings are valid; nothing was started.
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174090 (set)
+  Name:                   drill-02 (set)
+  CPU:                    2 (set)
+  Memory:                 2048 MB (set)
+  CPU compatibility mode: on (set)
+  Hyper-V enlightenments: off (set)
+  Video card:             Cirrus (set)
+  Machine type:           PC (set)
+  Network adapter 1:      net-1 · E1000 · SR-IOV off (set)
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on (set)
+  Virtual disk 1:         IDE controller · space reclamation on (set)
+  Virtual disk 2:         SATA controller · space reclamation off (set)
+  Virtual disk 3:         SCSI controller · space reclamation on (set)
+
+=== no network
+$ synology-apm-cli machine sandbox start vm-web-01 --dry-run --no-network --video-card vmvga
+exit code: 0
+--- stdout
+✓ Settings are valid; nothing was started.
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VMware SVGA (set)
+  Machine type:           Q35
+  Network:                No connection (set)
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+
+=== answered yes
+$ synology-apm-cli machine sandbox start vm-web-01
+input: "y\n"
+exit code: 0
+--- stdout
+✓ Sandbox started.
+  Workload: vm-web-01
+  Sandbox:  drill-01
+
+  Use `synology-apm-cli activity restore list` to check progress.
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network adapter 1:      net-1 · RTL8139 · SR-IOV off
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+
+  Start this sandbox? [y/N]: y
+
+=== answered no
+$ synology-apm-cli machine sandbox start vm-web-01
+input: "n\n"
+exit code: 4
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network adapter 1:      net-1 · RTL8139 · SR-IOV off
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+
+  Start this sandbox? [y/N]: n
+
+Cancelled.
+
+=== no input
+$ synology-apm-cli --no-input machine sandbox start vm-web-01
+exit code: 1
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network adapter 1:      net-1 · RTL8139 · SR-IOV off
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+✗ Confirmation is required: pass --yes when using --no-input.
+
+=== yes
+$ synology-apm-cli machine sandbox start vm-web-01 --yes
+exit code: 0
+--- stdout
+✓ Sandbox started.
+  Workload: vm-web-01
+  Sandbox:  drill-01
+
+  Use `synology-apm-cli activity restore list` to check progress.
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network adapter 1:      net-1 · RTL8139 · SR-IOV off
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+
+=== quiet, answered yes
+$ synology-apm-cli machine sandbox start vm-web-01 --quiet
+input: "y\n"
+exit code: 0
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network adapter 1:      net-1 · RTL8139 · SR-IOV off
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+
+  Start this sandbox? [y/N]: y
+
+=== yes quiet
+$ synology-apm-cli machine sandbox start vm-web-01 --yes --quiet
+exit code: 0
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network adapter 1:      net-1 · RTL8139 · SR-IOV off
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+
+=== direct
+$ synology-apm-cli machine sandbox start --workload-id vm --namespace 123e4567-e89b-12d3-a456-426614174003 --version-id 'failed without locations'
+input: "y\n"
+exit code: 0
+--- stdout
+✓ Sandbox started.
+  Workload: vm-web-01
+  Sandbox:  drill-01
+
+  Use `synology-apm-cli activity restore list` to check progress.
+--- stderr
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174075 (2026-04-21 07:30:00)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network adapter 1:      net-1 · RTL8139 · SR-IOV off
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+
+  Start this sandbox? [y/N]: y
+
+=== no arguments
+$ synology-apm-cli machine sandbox start
+exit code: 2
+--- stderr
+Usage: synology-apm-cli machine sandbox start [OPTIONS] [name]
+Try 'synology-apm-cli machine sandbox start -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --workload-id.                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli machine sandbox start vm-web-01 --workload-id vm --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ <name> cannot be used with --workload-id / --namespace
+
+=== id without namespace
+$ synology-apm-cli machine sandbox start --workload-id vm
+exit code: 2
+--- stderr
+✗ --workload-id requires --namespace
+
+=== namespace without id
+$ synology-apm-cli machine sandbox start --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+Usage: synology-apm-cli machine sandbox start [OPTIONS] [name]
+Try 'synology-apm-cli machine sandbox start -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --workload-id.                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== json, answered yes
+$ synology-apm-cli machine sandbox start vm-web-01 -o json
+input: "y\n"
+exit code: 0
+--- stdout
+{
+  "location_id": "123e4567-e89b-12d3-a456-426614174010",
+  "name": "drill-01",
+  "cpu_count": 4,
+  "memory_mb": 4096,
+  "cpu_compatibility_mode": false,
+  "hyperv_enlightenments": true,
+  "video_card": "vga",
+  "machine_type": "q35",
+  "network_adapters": [
+    {
+      "network_id": "net-1",
+      "model": "rtl8139",
+      "sriov": false
+    },
+    {
+      "network_id": "net-2",
+      "model": "virtio",
+      "sriov": true
+    }
+  ],
+  "disks": [
+    {
+      "controller": "sata",
+      "space_reclamation": false
+    },
+    {
+      "controller": "scsi",
+      "space_reclamation": true
+    }
+  ]
+}
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network adapter 1:      net-1 · RTL8139 · SR-IOV off
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+
+  Start this sandbox? [y/N]: y
+
+=== yaml, yes quiet
+$ synology-apm-cli machine sandbox start vm-web-01 -o yaml --yes --quiet
+exit code: 0
+--- stdout
+location_id: 123e4567-e89b-12d3-a456-426614174010
+name: drill-01
+cpu_count: 4
+memory_mb: 4096
+cpu_compatibility_mode: false
+hyperv_enlightenments: true
+video_card: vga
+machine_type: q35
+network_adapters:
+- network_id: net-1
+  model: rtl8139
+  sriov: false
+- network_id: net-2
+  model: virtio
+  sriov: true
+disks:
+- controller: sata
+  space_reclamation: false
+- controller: scsi
+  space_reclamation: true
+
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network adapter 1:      net-1 · RTL8139 · SR-IOV off
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+
+=== dry run quiet
+$ synology-apm-cli machine sandbox start vm-web-01 --dry-run --quiet
+exit code: 0
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network adapter 1:      net-1 · RTL8139 · SR-IOV off
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+
+=== given settings
+$ synology-apm-cli machine sandbox start vm-web-01 --vm-name drill-02 --no-network
+input: "y\n"
+exit code: 0
+--- stdout
+✓ Sandbox started.
+  Workload: vm-web-01
+  Sandbox:  drill-02
+
+  Use `synology-apm-cli activity restore list` to check progress.
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-02 (set)
+  CPU:                    4
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network:                No connection (set)
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+
+  Start this sandbox? [y/N]: y
+
+=== setting not allowed
+$ synology-apm-cli machine sandbox start vm-web-01 --cpu 99 --yes
+exit code: 1
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+Sandbox settings:
+  Workload:               vm-web-01 (Virtual Machine, ID: 123e4567-e89b-12d3-a456-426614174050)
+  Version:                123e4567-e89b-12d3-a456-426614174073 (2026-04-22 03:15:30)
+  Location ID:            123e4567-e89b-12d3-a456-426614174010
+  Name:                   drill-01
+  CPU:                    99 (set)
+  Memory:                 4096 MB
+  CPU compatibility mode: off
+  Hyper-V enlightenments: on
+  Video card:             VGA
+  Machine type:           Q35
+  Network adapter 1:      net-1 · RTL8139 · SR-IOV off
+  Network adapter 2:      net-2 · VirtIO · SR-IOV on
+  Virtual disk 1:         SATA controller · space reclamation off
+  Virtual disk 2:         SCSI controller · space reclamation on
+✗ --cpu: cpu_count must be between 1 and 8.
+  Allowed values: synology-apm-cli machine sandbox resources --workload-id 123e4567-e89b-12d3-a456-426614174050 --namespace 123e4567-e89b-12d3-a456-426614174003 --version-id 123e4567-e89b-12d3-a456-426614174073
+
+=== --nic and --no-network
+$ synology-apm-cli machine sandbox start vm-web-01 --nic net-1:e1000:on --no-network
+exit code: 2
+--- stderr
+✗ --nic and --no-network are mutually exclusive
+
+=== --nic without model
+$ synology-apm-cli machine sandbox start vm-web-01 --nic net-1
+exit code: 2
+--- stderr
+✗ --nic 'net-1': expected NETWORK_ID:MODEL:on|off (MODEL: rtl8139, e1000, virtio; on|off: SR-IOV)
+
+=== --nic with unknown model
+$ synology-apm-cli machine sandbox start vm-web-01 --nic net-1:ne2000:on
+exit code: 2
+--- stderr
+✗ --nic 'net-1:ne2000:on': expected NETWORK_ID:MODEL:on|off (MODEL: rtl8139, e1000, virtio; on|off: SR-IOV)
+
+=== --nic with unknown state
+$ synology-apm-cli machine sandbox start vm-web-01 --nic net-1:e1000:yes
+exit code: 2
+--- stderr
+✗ --nic 'net-1:e1000:yes': expected NETWORK_ID:MODEL:on|off (MODEL: rtl8139, e1000, virtio; on|off: SR-IOV)
+
+=== --disk without state
+$ synology-apm-cli machine sandbox start vm-web-01 --disk sata
+exit code: 2
+--- stderr
+✗ --disk 'sata': expected CONTROLLER:on|off (CONTROLLER: ide, sata, scsi; on|off: space reclamation)
+
+=== --disk with unknown controller
+$ synology-apm-cli machine sandbox start vm-web-01 --disk nvme:on
+exit code: 2
+--- stderr
+✗ --disk 'nvme:on': expected CONTROLLER:on|off (CONTROLLER: ide, sata, scsi; on|off: space reclamation)
+
+=== --disk with unknown state
+$ synology-apm-cli machine sandbox start vm-web-01 --disk sata:yes
+exit code: 2
+--- stderr
+✗ --disk 'sata:yes': expected CONTROLLER:on|off (CONTROLLER: ide, sata, scsi; on|off: space reclamation)
+
+=== unknown video card
+$ synology-apm-cli machine sandbox start vm-web-01 --video-card matrox
+exit code: 2
+--- stderr
+✗ Unsupported --video-card value: matrox (available: cirrus, vga, vmvga)
+
+=== unknown machine type
+$ synology-apm-cli machine sandbox start vm-web-01 --machine-type mac
+exit code: 2
+--- stderr
+✗ Unsupported --machine-type value: mac (available: pc, q35)
+
+=== conflict with a default
+$ synology-apm-cli machine sandbox start vm-web-01 --cpu-compatibility-mode
+exit code: 1
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+✗ --cpu-compatibility-mode: hyperv_enlightenments must be False when cpu_compatibility_mode is True.
+
+=== conflict between given settings
+$ synology-apm-cli machine sandbox start vm-web-01 --cpu-compatibility-mode --hyperv
+exit code: 1
+--- stderr
+(Using version: 123e4567-e89b-12d3-a456-426614174073, created at 2026-04-22 03:15:30)
+✗ --hyperv and --cpu-compatibility-mode: hyperv_enlightenments must be False when cpu_compatibility_mode is True.

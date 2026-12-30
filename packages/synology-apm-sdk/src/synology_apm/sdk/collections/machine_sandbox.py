@@ -7,10 +7,12 @@ import math
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from typing import TYPE_CHECKING, Any, TypedDict
 
+from .._codec import EnumCodec, FallbackEnumCodec
 from .._console import SandboxConsole, SandboxConsoles
-from .._http import WebAPISession
+from .._transport import WebAPISession
 from ..enums import (
     MachineWorkloadType,
     RestoreActivityStatus,
@@ -42,17 +44,18 @@ from ..models.sandbox import (
 )
 from ..models.version import VersionLocation, WorkloadVersion
 from ..models.workload import MachineWorkload
-from ._activity_parsers import _MACHINE_TYPE_TO_CATEGORY_SERVICE
-from ._shared import _check_active_for_write, _not_found_as, _tunnel_headers, _wl_params, _wl_ref
+from ._activity_parsers import _CATEGORY_SERVICE_CODEC
+from ._concurrency import _map_concurrently
+from ._fields import _uid_ref
+from ._lookup import _not_found_as
+from ._tunnel import _tunnel_get, _tunnel_post
+from ._workload_common import _check_active_for_write, _wl_params, _wl_ref
 from .backup_servers import BackupServerCollection
 
 if TYPE_CHECKING:
     from .machine import MachineWorkloadCollection
 
-# A sandbox is a restore activity (raw restoreType INSTANT_RESTORE_AEM). Settings and start
-# calls go to the portal "vmm" endpoints routed with the chosen version location's namespace;
-# connect_to_vm is routed with the activity's namespace. Request contract: BEHAVIOR_REFERENCE.md,
-# MachineSandboxCollection.
+# Request contract and routing: BEHAVIOR_REFERENCE.md, MachineSandboxCollection.
 _VMM = "/api/v1/portal/vmm/"
 _BRIDGE_HOST = "127.0.0.1"
 _KEY_DELAY_DEFAULT_S = 2.0
@@ -70,26 +73,31 @@ _POWER_ON_FAILED_CODE = 932
 # The version statuses a sandbox can be restored from, in the order they are requested.
 _RESTORABLE_STATUSES = (VersionStatus.SUCCESS, VersionStatus.PARTIAL)
 _STARTING = frozenset({RestoreActivityStatus.PREPARING, RestoreActivityStatus.RESTORING})
-_SANDBOX_WORKLOAD_TYPES: dict[MachineWorkloadType, str] = {
-    t: _MACHINE_TYPE_TO_CATEGORY_SERVICE[t] for t in (MachineWorkloadType.PS, MachineWorkloadType.VM)
-}
+_SANDBOX_WORKLOAD_TYPES = frozenset({MachineWorkloadType.PS, MachineWorkloadType.VM})
 
 # Raw values of the sandbox settings. Every sandbox runs at average CPU priority (cpuWeight)
 # with the matching disk I/O priority (devWeight).
 _CPU_WEIGHT = "256"
 _DEV_WEIGHT = "3"
-_VDISK_MODE: dict[SandboxDiskController, int] = {
-    SandboxDiskController.SCSI: 1,
-    SandboxDiskController.IDE:  2,
-    SandboxDiskController.SATA: 16,
-}
-_VDISK_MODE_TO_CONTROLLER: dict[int, SandboxDiskController] = {v: k for k, v in _VDISK_MODE.items()}
-_VNIC_TYPE: dict[SandboxAdapterModel, int] = {
-    SandboxAdapterModel.VIRTIO:  1,
-    SandboxAdapterModel.E1000:   2,
-    SandboxAdapterModel.RTL8139: 4,
-}
-_VIDEO_CARDS: dict[str, SandboxVideoCard] = {c.value: c for c in SandboxVideoCard}
+_VDISK_MODE_CODEC = EnumCodec({
+    1:  SandboxDiskController.SCSI,
+    2:  SandboxDiskController.IDE,
+    16: SandboxDiskController.SATA,
+})
+_VNIC_TYPE_CODEC = EnumCodec({
+    1: SandboxAdapterModel.VIRTIO,
+    2: SandboxAdapterModel.E1000,
+    4: SandboxAdapterModel.RTL8139,
+})
+_VIDEO_CARD_CODEC = EnumCodec({
+    "cirrus": SandboxVideoCard.CIRRUS,
+    "vga":    SandboxVideoCard.VGA,
+    "vmvga":  SandboxVideoCard.VMVGA,
+})
+_MACHINE_TYPE_CODEC = FallbackEnumCodec({
+    "pc":  SandboxMachineType.PC,
+    "q35": SandboxMachineType.Q35,
+}, fallback=SandboxMachineType.Q35)
 
 
 # ── Parsed vmm responses ─────────────────────────────────────────────────────
@@ -148,13 +156,13 @@ def _parse_spec(raw_spec: dict[str, Any]) -> _VmSpec:
     return _VmSpec(
         cpu_count=int(raw.get("vcpuNum") or 1),
         memory_mb=int(raw.get("vramSize") or 0),
-        video_card=_VIDEO_CARDS.get(str(raw.get("videoCard") or "")),
-        machine_type=SandboxMachineType.PC if raw.get("machineType") == "pc" else SandboxMachineType.Q35,
+        video_card=_VIDEO_CARD_CODEC.decode(str(raw.get("videoCard") or "")),
+        machine_type=_MACHINE_TYPE_CODEC.decode(raw.get("machineType")),
         use_ovmf=bool(raw.get("useOvmf", False)),
         disks=tuple(
             _SpecDisk(
                 capacity_bytes=int(d.get("capacity") or 0),
-                controller=_VDISK_MODE_TO_CONTROLLER.get(int(d.get("vdiskMode") or 0)),
+                controller=_VDISK_MODE_CODEC.decode(int(d.get("vdiskMode") or 0)),
                 volume_path=str(d.get("volumePath") or ""),
             )
             for d in raw.get("vdiskStruct") or []
@@ -272,7 +280,7 @@ def _open_in_vm_body(
         "vnics": [
             {
                 "preferSriov": adapter.sriov,
-                "vnicType": _VNIC_TYPE[adapter.model],
+                "vnicType": _VNIC_TYPE_CODEC.encode(adapter.model),
                 "type": "add",
                 "mac": mac,
                 "networkId": adapter.network_id,
@@ -284,7 +292,7 @@ def _open_in_vm_body(
         "vdisks": [
             {
                 "type": "add",
-                "vdiskMode": _VDISK_MODE[disk.controller],
+                "vdiskMode": _VDISK_MODE_CODEC.encode(disk.controller),
                 "name": f"Virtual disk {i + 1}",
                 "unmap": disk.space_reclamation,
                 "iopsEnable": False,
@@ -300,9 +308,9 @@ def _open_in_vm_body(
         "name": settings.name,
         "vcpuNum": str(settings.cpu_count),
         "vramSize": str(settings.memory_mb),
-        "videoCard": settings.video_card.value,
+        "videoCard": _VIDEO_CARD_CODEC.encode(settings.video_card),
         "cpuWeight": _CPU_WEIGHT,
-        "machineType": settings.machine_type.value,
+        "machineType": _MACHINE_TYPE_CODEC.encode(settings.machine_type),
         "cpuPassthru": not settings.cpu_compatibility_mode,
         "hypervEnlighten": settings.hyperv_enlightenments,
         "cpuPinNum": "0",
@@ -315,7 +323,7 @@ def _open_in_vm_body(
         "size": repo.size,
         "versionId": plan.version_location.location_id,
         "versionTimestamp": str(int(version.created_at.timestamp())),
-        "workloadType": _SANDBOX_WORKLOAD_TYPES[workload.workload_type],
+        "workloadType": _CATEGORY_SERVICE_CODEC.encode(workload.workload_type),
         "workload": _wl_ref(workload),
         "tunnelNamespace": plan.version_location.namespace,
     }
@@ -524,8 +532,8 @@ class MachineSandboxCollection:
             ) from exc
 
     async def _list_resource(self, workload: MachineWorkload, location: VersionLocation) -> SandboxLocation:
-        raw: dict[str, Any] = await self._session.get(
-            _VMM + "list_resource", params=_wl_params(workload), headers=_tunnel_headers(location.namespace),
+        raw: dict[str, Any] = await _tunnel_get(
+            self._session, location.namespace, _VMM + "list_resource", params=_wl_params(workload),
         )
         return _parse_location(location, raw)
 
@@ -535,16 +543,16 @@ class MachineSandboxCollection:
         Raises:
             InvalidOperationError: No storage at the location can hold the sandbox.
         """
-        headers = _tunnel_headers(location.namespace)
         raw_spec, raw_repos, sandbox_location, basic = await asyncio.gather(
-            self._session.post(
+            _tunnel_post(
+                self._session,
+                location.namespace,
                 _VMM + "list_spec",
                 json={"versionIds": [location.location_id], "workloads": [_wl_ref(workload)]},
-                headers=headers,
             ),
-            self._session.post(_VMM + "list_repo", json={"isEdit": False}, headers=headers),
+            _tunnel_post(self._session, location.namespace, _VMM + "list_repo", json={"isEdit": False}),
             self._list_resource(workload, location),
-            self._session.get(_VMM + "list_basic", params=_wl_params(workload), headers=headers),
+            _tunnel_get(self._session, location.namespace, _VMM + "list_basic", params=_wl_params(workload)),
         )
         spec = _parse_spec(raw_spec)
         repos = _parse_repos(raw_repos)
@@ -580,9 +588,7 @@ class MachineSandboxCollection:
         """
         _require_ps_vm(workload)
         _require_restorable(version)
-        locations = await asyncio.gather(
-            *(self._list_resource(workload, loc) for loc in _eligible_locations(version))
-        )
+        locations = await _map_concurrently(partial(self._list_resource, workload), _eligible_locations(version))
         return SandboxResources(locations=tuple(locations))
 
     async def get_default_settings(
@@ -670,12 +676,14 @@ class MachineSandboxCollection:
             APIError: The sandbox could not be prepared or started.
         """
         plan = await self._prepare(workload, version, settings)
-        headers = _tunnel_headers(plan.version_location.namespace)
-        raw_macs = await asyncio.gather(*(
-            self._session.get(_VMM + "gen_mac", params=_wl_params(workload), headers=headers)
-            for _ in settings.network_adapters
-        ))
-        macs = [str(m.get("mac") or "") for m in raw_macs]
+
+        async def generate_mac(_adapter: SandboxNetworkAdapter) -> str:
+            raw = await _tunnel_get(
+                self._session, plan.version_location.namespace, _VMM + "gen_mac", params=_wl_params(workload),
+            )
+            return str(raw.get("mac") or "")
+
+        macs = await _map_concurrently(generate_mac, settings.network_adapters)
         if not all(macs) or len({m.lower() for m in macs}) != len(macs):
             raise APIError(
                 "The sandbox could not be prepared: the appliance returned no usable MAC address "
@@ -683,7 +691,7 @@ class MachineSandboxCollection:
             )
         body = _open_in_vm_body(plan, workload, version, settings, macs)
         try:
-            await self._session.post(_VMM + "open_in_vm", json=body, headers=headers)
+            await self._session.post(_VMM + "open_in_vm", json=body)
         except APIError as exc:
             if exc.error_code == _NOT_ENOUGH_MEMORY_CODE:
                 raise InvalidOperationError(
@@ -735,7 +743,7 @@ class MachineSandboxCollection:
     async def _connect_to_vm(self, activity: RestoreActivity) -> str:
         # The server is looked up first: connect_to_vm powers the VM on, logs an activity entry
         # and mints a single-use link, none of which should happen if the lookup then fails.
-        origin = await self._backup_servers._origin_for_namespace(activity.namespace)
+        origin = await self._backup_servers._origin_for_namespace(activity.namespace)  # noqa: SLF001 -- internal to the SDK, on a public class
         if origin is None:
             raise ResourceNotFoundError(
                 f"The backup server that runs the sandbox ('{activity.namespace}') was not found.",
@@ -746,13 +754,14 @@ class MachineSandboxCollection:
                 "RestoreActivity", activity.activity_id,
                 message=f"The sandbox VM of restore activity '{activity.activity_id}' no longer exists.",
             ):
-                resp = await self._session.post(
+                resp = await _tunnel_post(
+                    self._session,
+                    activity.namespace,
                     _VMM + "connect_to_vm",
                     json={
                         "guestId": activity.sandbox_vm_id,
-                        "workload": {"uid": activity.workload_id, "namespace": activity.workload_namespace},
+                        "workload": _uid_ref(activity.workload_id, activity.workload_namespace),
                     },
-                    headers=_tunnel_headers(activity.namespace),
                 )
         except APIError as exc:
             if exc.error_code == _POWER_ON_FAILED_CODE:

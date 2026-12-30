@@ -1,0 +1,463 @@
+=== table
+$ synology-apm-cli activity restore list
+exit code: 0
+--- stdout
+ Workload             ┃ Restore Type              ┃ Status               ┃ Started             ┃ Duration   ┃ Operator     ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ vm-web-01            │ VM Full Restore           │ ✓ Success            │ 2026-04-22 03:15:30 │ 1:05:05    │ admin        │ 123e4567-e89b-12d3-a456-426614174082 
+ vm-web-01            │ -                         │ ⠸ Restoring (40%)    │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ Instant Restore (VMware)  │ ⠸ Migrating          │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174085 
+ prod-server-01       │ Instant Restore (Sandbox) │ ● Ready              │ 2026-04-25 06:30:00 │ -          │ -            │ rst-uid-001                          
+Showing 4 of 4
+
+=== json
+$ synology-apm-cli activity restore list -o json
+exit code: 0
+--- stdout
+[
+  {
+    "activity_id": "123e4567-e89b-12d3-a456-426614174082",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "category": "machine",
+    "workload_type": "machine_vm",
+    "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+    "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "workload_name": "vm-web-01",
+    "plan_name": "Daily Backup",
+    "started_at": "2026-04-22T03:15:30+05:30",
+    "finished_at": "2026-04-22T04:20:35+05:30",
+    "duration_seconds": 3905,
+    "data_transferred_bytes": 2147483648,
+    "progress": 100,
+    "log_entries": [
+      {
+        "timestamp": "2026-04-22T03:15:00+05:30",
+        "level": "info",
+        "message": "Message at level info [step 0]."
+      },
+      {
+        "timestamp": "2026-04-22T03:15:01+05:30",
+        "level": "warning",
+        "message": "Message at level warning [step 1]."
+      },
+      {
+        "timestamp": "2026-04-22T03:15:02+05:30",
+        "level": "error",
+        "message": "Message at level error [step 2]."
+      }
+    ],
+    "processed_success_count": 120,
+    "processed_warning_count": 2,
+    "processed_error_count": 1,
+    "status": "success",
+    "restore_type": "vm_full",
+    "restore_destination": "vm-web-01-restored",
+    "operator": "admin",
+    "version_timestamp": "2026-04-20T07:30:00+05:30",
+    "restore_from_info": {
+      "is_remote_storage": true,
+      "identifier": "123e4567-e89b-12d3-a456-426614174002",
+      "name": "DSM-Storage",
+      "endpoint": "192.0.2.20:8444",
+      "vault": "MyVault"
+    },
+    "destination_path": "/restore/vm-web-01",
+    "destination_inventory": {
+      "hostname": "esxi1.example.com",
+      "address": "192.0.2.40",
+      "host_type": "vsphere_esxi"
+    },
+    "items_processed": 123,
+    "activity_type": "restore"
+  },
+  {
+    "activity_id": "123e4567-e89b-12d3-a456-426614174084",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "category": "machine",
+    "workload_type": "machine_vm",
+    "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+    "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "workload_name": "vm-web-01",
+    "plan_name": "",
+    "started_at": "2026-04-21T08:30:00+05:30",
+    "finished_at": null,
+    "duration_seconds": null,
+    "data_transferred_bytes": null,
+    "progress": 40,
+    "status": "restoring",
+    "items_processed": null,
+    "activity_type": "restore"
+  },
+  {
+    "activity_id": "123e4567-e89b-12d3-a456-426614174085",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "category": "machine",
+    "workload_type": "machine_vm",
+    "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+    "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "workload_name": "vm-web-01",
+    "plan_name": "",
+    "started_at": "2026-04-21T08:30:00+05:30",
+    "finished_at": null,
+    "duration_seconds": null,
+    "data_transferred_bytes": null,
+    "progress": 40,
+    "status": "migrating",
+    "restore_type": "instant_vmware",
+    "destination_inventory": {
+      "hostname": "aws-account-01",
+      "address": "",
+      "host_type": "aws"
+    },
+    "items_processed": null,
+    "activity_type": "restore"
+  },
+  {
+    "activity_id": "rst-uid-001",
+    "namespace": "123e4567-e89b-12d3-a456-426614174021",
+    "category": "machine",
+    "workload_type": "machine_ps",
+    "workload_id": "123e4567-e89b-12d3-a456-426614174001",
+    "workload_namespace": "123e4567-e89b-12d3-a456-426614174002",
+    "workload_name": "prod-server-01",
+    "plan_name": "",
+    "started_at": "2026-04-25T06:30:00+05:30",
+    "finished_at": null,
+    "duration_seconds": null,
+    "data_transferred_bytes": null,
+    "progress": 0,
+    "status": "sandbox_ready",
+    "restore_type": "instant_sandbox",
+    "restore_destination": "drill-01",
+    "items_processed": null,
+    "activity_type": "restore"
+  }
+]
+
+=== yaml
+$ synology-apm-cli activity restore list -o yaml
+exit code: 0
+--- stdout
+- activity_id: 123e4567-e89b-12d3-a456-426614174082
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  category: machine
+  workload_type: machine_vm
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_name: vm-web-01
+  plan_name: Daily Backup
+  started_at: '2026-04-22T03:15:30+05:30'
+  finished_at: '2026-04-22T04:20:35+05:30'
+  duration_seconds: 3905
+  data_transferred_bytes: 2147483648
+  progress: 100
+  log_entries:
+  - timestamp: '2026-04-22T03:15:00+05:30'
+    level: info
+    message: Message at level info [step 0].
+  - timestamp: '2026-04-22T03:15:01+05:30'
+    level: warning
+    message: Message at level warning [step 1].
+  - timestamp: '2026-04-22T03:15:02+05:30'
+    level: error
+    message: Message at level error [step 2].
+  processed_success_count: 120
+  processed_warning_count: 2
+  processed_error_count: 1
+  status: success
+  restore_type: vm_full
+  restore_destination: vm-web-01-restored
+  operator: admin
+  version_timestamp: '2026-04-20T07:30:00+05:30'
+  restore_from_info:
+    is_remote_storage: true
+    identifier: 123e4567-e89b-12d3-a456-426614174002
+    name: DSM-Storage
+    endpoint: 192.0.2.20:8444
+    vault: MyVault
+  destination_path: /restore/vm-web-01
+  destination_inventory:
+    hostname: esxi1.example.com
+    address: 192.0.2.40
+    host_type: vsphere_esxi
+  items_processed: 123
+  activity_type: restore
+- activity_id: 123e4567-e89b-12d3-a456-426614174084
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  category: machine
+  workload_type: machine_vm
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_name: vm-web-01
+  plan_name: ''
+  started_at: '2026-04-21T08:30:00+05:30'
+  finished_at: null
+  duration_seconds: null
+  data_transferred_bytes: null
+  progress: 40
+  status: restoring
+  items_processed: null
+  activity_type: restore
+- activity_id: 123e4567-e89b-12d3-a456-426614174085
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  category: machine
+  workload_type: machine_vm
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_name: vm-web-01
+  plan_name: ''
+  started_at: '2026-04-21T08:30:00+05:30'
+  finished_at: null
+  duration_seconds: null
+  data_transferred_bytes: null
+  progress: 40
+  status: migrating
+  restore_type: instant_vmware
+  destination_inventory:
+    hostname: aws-account-01
+    address: ''
+    host_type: aws
+  items_processed: null
+  activity_type: restore
+- activity_id: rst-uid-001
+  namespace: 123e4567-e89b-12d3-a456-426614174021
+  category: machine
+  workload_type: machine_ps
+  workload_id: 123e4567-e89b-12d3-a456-426614174001
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174002
+  workload_name: prod-server-01
+  plan_name: ''
+  started_at: '2026-04-25T06:30:00+05:30'
+  finished_at: null
+  duration_seconds: null
+  data_transferred_bytes: null
+  progress: 0
+  status: sandbox_ready
+  restore_type: instant_sandbox
+  restore_destination: drill-01
+  items_processed: null
+  activity_type: restore
+
+
+=== csv
+$ synology-apm-cli activity restore list -o csv
+exit code: 0
+--- stdout
+workload_name,restore_type,status,started_at,duration_seconds,operator,activity_id,data_transferred_bytes,workload_id,workload_namespace
+vm-web-01,vm_full,success,2026-04-22T03:15:30+05:30,3905,admin,123e4567-e89b-12d3-a456-426614174082,2147483648,123e4567-e89b-12d3-a456-426614174050,123e4567-e89b-12d3-a456-426614174003
+vm-web-01,,restoring,2026-04-21T08:30:00+05:30,,,123e4567-e89b-12d3-a456-426614174084,,123e4567-e89b-12d3-a456-426614174050,123e4567-e89b-12d3-a456-426614174003
+vm-web-01,instant_vmware,migrating,2026-04-21T08:30:00+05:30,,,123e4567-e89b-12d3-a456-426614174085,,123e4567-e89b-12d3-a456-426614174050,123e4567-e89b-12d3-a456-426614174003
+prod-server-01,instant_sandbox,sandbox_ready,2026-04-25T06:30:00+05:30,,,rst-uid-001,,123e4567-e89b-12d3-a456-426614174001,123e4567-e89b-12d3-a456-426614174002
+
+=== verbose
+$ synology-apm-cli activity restore list --verbose
+exit code: 0
+--- stdout
+ Workload             ┃ Restore Type              ┃ Status               ┃ Started             ┃ Duration   ┃ Operator     ┃ Activity ID                          ┃ Transferred  ┃ Workload ID                          ┃ Workload Namespace                   
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ vm-web-01            │ VM Full Restore           │ ✓ Success            │ 2026-04-22 03:15:30 │ 1:05:05    │ admin        │ 123e4567-e89b-12d3-a456-426614174082 │ 2.0 GB       │ 123e4567-e89b-12d3-a456-426614174050 │ 123e4567-e89b-12d3-a456-426614174003 
+ vm-web-01            │ -                         │ ⠸ Restoring (40%)    │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 │ -            │ 123e4567-e89b-12d3-a456-426614174050 │ 123e4567-e89b-12d3-a456-426614174003 
+ vm-web-01            │ Instant Restore (VMware)  │ ⠸ Migrating          │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174085 │ -            │ 123e4567-e89b-12d3-a456-426614174050 │ 123e4567-e89b-12d3-a456-426614174003 
+ prod-server-01       │ Instant Restore (Sandbox) │ ● Ready              │ 2026-04-25 06:30:00 │ -          │ -            │ rst-uid-001                          │ -            │ 123e4567-e89b-12d3-a456-426614174001 │ 123e4567-e89b-12d3-a456-426614174002 
+Showing 4 of 4
+
+=== page-all table
+$ synology-apm-cli activity restore list --limit 1 --page-all -o table
+exit code: 0
+--- stdout
+ Workload             ┃ Restore Type              ┃ Status               ┃ Started             ┃ Duration   ┃ Operator     ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ vm-web-01            │ VM Full Restore           │ ✓ Success            │ 2026-04-22 03:15:30 │ 1:05:05    │ admin        │ 123e4567-e89b-12d3-a456-426614174082 
+ vm-web-01            │ -                         │ ⠸ Restoring (40%)    │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ Instant Restore (VMware)  │ ⠸ Migrating          │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174085 
+ prod-server-01       │ Instant Restore (Sandbox) │ ● Ready              │ 2026-04-25 06:30:00 │ -          │ -            │ rst-uid-001                          
+Showing 4 of 4
+
+=== page-all json
+$ synology-apm-cli activity restore list --limit 1 --page-all -o json
+exit code: 0
+--- stdout
+{"activity_id":"123e4567-e89b-12d3-a456-426614174082","namespace":"123e4567-e89b-12d3-a456-426614174003","category":"machine","workload_type":"machine_vm","workload_id":"123e4567-e89b-12d3-a456-426614174050","workload_namespace":"123e4567-e89b-12d3-a456-426614174003","workload_name":"vm-web-01","plan_name":"Daily Backup","started_at":"2026-04-22T03:15:30+05:30","finished_at":"2026-04-22T04:20:35+05:30","duration_seconds":3905,"data_transferred_bytes":2147483648,"progress":100,"log_entries":[{"timestamp":"2026-04-22T03:15:00+05:30","level":"info","message":"Message at level info [step 0]."},{"timestamp":"2026-04-22T03:15:01+05:30","level":"warning","message":"Message at level warning [step 1]."},{"timestamp":"2026-04-22T03:15:02+05:30","level":"error","message":"Message at level error [step 2]."}],"processed_success_count":120,"processed_warning_count":2,"processed_error_count":1,"status":"success","restore_type":"vm_full","restore_destination":"vm-web-01-restored","operator":"admin","version_timestamp":"2026-04-20T07:30:00+05:30","restore_from_info":{"is_remote_storage":true,"identifier":"123e4567-e89b-12d3-a456-426614174002","name":"DSM-Storage","endpoint":"192.0.2.20:8444","vault":"MyVault"},"destination_path":"/restore/vm-web-01","destination_inventory":{"hostname":"esxi1.example.com","address":"192.0.2.40","host_type":"vsphere_esxi"},"items_processed":123,"activity_type":"restore"}
+{"activity_id":"123e4567-e89b-12d3-a456-426614174084","namespace":"123e4567-e89b-12d3-a456-426614174003","category":"machine","workload_type":"machine_vm","workload_id":"123e4567-e89b-12d3-a456-426614174050","workload_namespace":"123e4567-e89b-12d3-a456-426614174003","workload_name":"vm-web-01","plan_name":"","started_at":"2026-04-21T08:30:00+05:30","finished_at":null,"duration_seconds":null,"data_transferred_bytes":null,"progress":40,"status":"restoring","items_processed":null,"activity_type":"restore"}
+{"activity_id":"123e4567-e89b-12d3-a456-426614174085","namespace":"123e4567-e89b-12d3-a456-426614174003","category":"machine","workload_type":"machine_vm","workload_id":"123e4567-e89b-12d3-a456-426614174050","workload_namespace":"123e4567-e89b-12d3-a456-426614174003","workload_name":"vm-web-01","plan_name":"","started_at":"2026-04-21T08:30:00+05:30","finished_at":null,"duration_seconds":null,"data_transferred_bytes":null,"progress":40,"status":"migrating","restore_type":"instant_vmware","destination_inventory":{"hostname":"aws-account-01","address":"","host_type":"aws"},"items_processed":null,"activity_type":"restore"}
+{"activity_id":"rst-uid-001","namespace":"123e4567-e89b-12d3-a456-426614174021","category":"machine","workload_type":"machine_ps","workload_id":"123e4567-e89b-12d3-a456-426614174001","workload_namespace":"123e4567-e89b-12d3-a456-426614174002","workload_name":"prod-server-01","plan_name":"","started_at":"2026-04-25T06:30:00+05:30","finished_at":null,"duration_seconds":null,"data_transferred_bytes":null,"progress":0,"status":"sandbox_ready","restore_type":"instant_sandbox","restore_destination":"drill-01","items_processed":null,"activity_type":"restore"}
+
+=== page-all yaml
+$ synology-apm-cli activity restore list --limit 1 --page-all -o yaml
+exit code: 0
+--- stdout
+---
+- activity_id: 123e4567-e89b-12d3-a456-426614174082
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  category: machine
+  workload_type: machine_vm
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_name: vm-web-01
+  plan_name: Daily Backup
+  started_at: '2026-04-22T03:15:30+05:30'
+  finished_at: '2026-04-22T04:20:35+05:30'
+  duration_seconds: 3905
+  data_transferred_bytes: 2147483648
+  progress: 100
+  log_entries:
+  - timestamp: '2026-04-22T03:15:00+05:30'
+    level: info
+    message: Message at level info [step 0].
+  - timestamp: '2026-04-22T03:15:01+05:30'
+    level: warning
+    message: Message at level warning [step 1].
+  - timestamp: '2026-04-22T03:15:02+05:30'
+    level: error
+    message: Message at level error [step 2].
+  processed_success_count: 120
+  processed_warning_count: 2
+  processed_error_count: 1
+  status: success
+  restore_type: vm_full
+  restore_destination: vm-web-01-restored
+  operator: admin
+  version_timestamp: '2026-04-20T07:30:00+05:30'
+  restore_from_info:
+    is_remote_storage: true
+    identifier: 123e4567-e89b-12d3-a456-426614174002
+    name: DSM-Storage
+    endpoint: 192.0.2.20:8444
+    vault: MyVault
+  destination_path: /restore/vm-web-01
+  destination_inventory:
+    hostname: esxi1.example.com
+    address: 192.0.2.40
+    host_type: vsphere_esxi
+  items_processed: 123
+  activity_type: restore
+
+---
+- activity_id: 123e4567-e89b-12d3-a456-426614174084
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  category: machine
+  workload_type: machine_vm
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_name: vm-web-01
+  plan_name: ''
+  started_at: '2026-04-21T08:30:00+05:30'
+  finished_at: null
+  duration_seconds: null
+  data_transferred_bytes: null
+  progress: 40
+  status: restoring
+  items_processed: null
+  activity_type: restore
+
+---
+- activity_id: 123e4567-e89b-12d3-a456-426614174085
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  category: machine
+  workload_type: machine_vm
+  workload_id: 123e4567-e89b-12d3-a456-426614174050
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_name: vm-web-01
+  plan_name: ''
+  started_at: '2026-04-21T08:30:00+05:30'
+  finished_at: null
+  duration_seconds: null
+  data_transferred_bytes: null
+  progress: 40
+  status: migrating
+  restore_type: instant_vmware
+  destination_inventory:
+    hostname: aws-account-01
+    address: ''
+    host_type: aws
+  items_processed: null
+  activity_type: restore
+
+---
+- activity_id: rst-uid-001
+  namespace: 123e4567-e89b-12d3-a456-426614174021
+  category: machine
+  workload_type: machine_ps
+  workload_id: 123e4567-e89b-12d3-a456-426614174001
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174002
+  workload_name: prod-server-01
+  plan_name: ''
+  started_at: '2026-04-25T06:30:00+05:30'
+  finished_at: null
+  duration_seconds: null
+  data_transferred_bytes: null
+  progress: 0
+  status: sandbox_ready
+  restore_type: instant_sandbox
+  restore_destination: drill-01
+  items_processed: null
+  activity_type: restore
+
+
+=== page-all csv
+$ synology-apm-cli activity restore list --limit 1 --page-all -o csv
+exit code: 0
+--- stdout
+workload_name,restore_type,status,started_at,duration_seconds,operator,activity_id,data_transferred_bytes,workload_id,workload_namespace
+vm-web-01,vm_full,success,2026-04-22T03:15:30+05:30,3905,admin,123e4567-e89b-12d3-a456-426614174082,2147483648,123e4567-e89b-12d3-a456-426614174050,123e4567-e89b-12d3-a456-426614174003
+vm-web-01,,restoring,2026-04-21T08:30:00+05:30,,,123e4567-e89b-12d3-a456-426614174084,,123e4567-e89b-12d3-a456-426614174050,123e4567-e89b-12d3-a456-426614174003
+vm-web-01,instant_vmware,migrating,2026-04-21T08:30:00+05:30,,,123e4567-e89b-12d3-a456-426614174085,,123e4567-e89b-12d3-a456-426614174050,123e4567-e89b-12d3-a456-426614174003
+prod-server-01,instant_sandbox,sandbox_ready,2026-04-25T06:30:00+05:30,,,rst-uid-001,,123e4567-e89b-12d3-a456-426614174001,123e4567-e89b-12d3-a456-426614174002
+
+=== second page
+$ synology-apm-cli activity restore list --limit 1 --offset 1
+exit code: 0
+--- stdout
+ Workload             ┃ Restore Type       ┃ Status               ┃ Started             ┃ Duration   ┃ Operator     ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ vm-web-01            │ -                  │ ⠸ Restoring (40%)    │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+Showing 2–2 of 4
+
+=== no items
+$ synology-apm-cli activity restore list
+exit code: 0
+--- stdout
+No ongoing restore tasks.
+Use --history to view completed activities.
+
+=== no items in history
+$ synology-apm-cli activity restore list --history
+exit code: 0
+--- stdout
+ Workload             ┃ Restore Type       ┃ Status               ┃ Started             ┃ Duration   ┃ Operator     ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Showing 0 of 0
+
+=== every label
+$ synology-apm-cli activity restore list --limit 100
+exit code: 0
+--- stdout
+ Workload             ┃ Restore Type              ┃ Status                      ┃ Started             ┃ Duration   ┃ Operator     ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ vm-web-01            │ -                         │ ⠸ Preparing                 │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ -                         │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ -                         │ ⊗ Canceling                 │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ -                         │ ● Ready                     │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ -                         │ ⠸ Ready to migrate          │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ -                         │ ⚠ Manual migration required │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ -                         │ ⠸ Migrating                 │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ -                         │ ✓ Success                   │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ -                         │ ✗ Failed                    │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ -                         │ ⚠ Partial                   │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ -                         │ ⊘ Canceled                  │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ File Level Restore        │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ Full Restore              │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ System Volume Restore     │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ Volume Restore            │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ VM Full Restore           │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ Instant Restore (Sandbox) │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ Instant Restore (VMware)  │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ Instant Restore (Hyper-V) │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ Oracle DB Restore         │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ MSSQL DB Restore          │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ Instant Restore (Nutanix) │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ Instant Restore (Proxmox) │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ -                         │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ -                         │ ⠸ Restoring (5 items)       │ 2026-04-21 08:30:00 │ -          │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+ vm-web-01            │ -                         │ ⠸ Restoring (40%)           │ 2026-04-21 08:30:00 │ 1:05       │ -            │ 123e4567-e89b-12d3-a456-426614174084 
+Showing 26 of 26

@@ -15,7 +15,7 @@ from ..enums import (
     WorkloadCategory,
     WorkloadStatus,
 )
-from ._shared import auto_to_dict
+from ._base import _Model
 from .location import LocationInfo
 from .protection_plan import ProtectionPlan
 from .retirement_plan import RetirementPlan
@@ -27,7 +27,7 @@ def _plan_ref_to_dict(plan: ProtectionPlan | RetirementPlan) -> dict[str, Any]:
 
 
 @dataclass(frozen=True)
-class Workload:
+class Workload(_Model):
     """Base class for all Workloads.
 
     Attributes:
@@ -35,7 +35,7 @@ class Workload:
         name:                    Display name.
         category:                Business domain (MACHINE / M365 / GWS).
         namespace:               Namespace of the owning backup server.
-        last_backup_at:          Time of the last successful backup; None if never backed up.
+        last_backup_at:          Time of the last backup, whatever its result; None if never backed up.
         is_retired:              Whether the workload is retired.
         protected_data_bytes:     Protected data size in bytes.
         status:                   Current backup status. RETIRED for workloads under a Retirement Plan.
@@ -66,14 +66,15 @@ class Workload:
     backup_copy_destination: LocationInfo | None = field(default=None, kw_only=True)
     backup_copy_data_bytes: int = field(default=0, kw_only=True)
 
+    _dict_exclude = frozenset({"plan"})
+
     @property
     def is_backing_up(self) -> bool:
         """Whether a backup job is currently running."""
         return self.backup_progress is not None or self.items_backed_up is not None
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation of the fields common to all Workload subclasses."""
-        return auto_to_dict(self, exclude=frozenset({"plan"}), extra={"plan": _plan_ref_to_dict(self.plan)})
+    def _dict_extra(self) -> dict[str, Any]:
+        return {"plan": _plan_ref_to_dict(self.plan)}
 
 
 @dataclass(frozen=True)
@@ -106,7 +107,7 @@ class MachineWorkload(Workload):
 
 
 @dataclass(frozen=True)
-class M365UserInfo:
+class M365UserInfo(_Model):
     """User information for a Mailbox / OneDrive / TeamsChat Workload."""
     user_principal_name: str
 
@@ -115,13 +116,12 @@ class M365UserInfo:
         """Standard identifier for the M365 user (User Principal Name)."""
         return self.user_principal_name
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self, extra={"kind": "user"})
+    def _dict_extra(self) -> dict[str, Any]:
+        return {"kind": "user"}
 
 
 @dataclass(frozen=True)
-class M365SiteInfo:
+class M365SiteInfo(_Model):
     """Site information for a SharePoint Site Workload."""
     site_url: str
     site_name: str
@@ -131,13 +131,12 @@ class M365SiteInfo:
         """Standard identifier for the SharePoint site (Site URL)."""
         return self.site_url
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self, extra={"kind": "site"})
+    def _dict_extra(self) -> dict[str, Any]:
+        return {"kind": "site"}
 
 
 @dataclass(frozen=True)
-class M365TeamInfo:
+class M365TeamInfo(_Model):
     """Team information for a Teams Workload."""
     team_id: str
     team_name: str
@@ -148,13 +147,12 @@ class M365TeamInfo:
         """Standard identifier for the Teams workload (Team Web URL)."""
         return self.web_url
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self, extra={"kind": "team"})
+    def _dict_extra(self) -> dict[str, Any]:
+        return {"kind": "team"}
 
 
 @dataclass(frozen=True)
-class M365GroupInfo:
+class M365GroupInfo(_Model):
     """Group information for a Group Exchange (M365 Group / shared mailbox) Workload."""
     group_id: str
     display_name: str
@@ -165,9 +163,8 @@ class M365GroupInfo:
         """Standard identifier for the M365 Group (group mail address)."""
         return self.mail
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self, extra={"kind": "group"})
+    def _dict_extra(self) -> dict[str, Any]:
+        return {"kind": "group"}
 
 
 M365Info = M365UserInfo | M365SiteInfo | M365TeamInfo | M365GroupInfo
@@ -191,7 +188,7 @@ class M365Workload(Workload):
 
 
 @dataclass(frozen=True)
-class GWSUserInfo:
+class GWSUserInfo(_Model):
     """User information for a Mail / Drive / Contact / Calendar Workload."""
     email: str
 
@@ -200,13 +197,12 @@ class GWSUserInfo:
         """Standard identifier for the GWS user (email address)."""
         return self.email
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self, extra={"kind": "user"})
+    def _dict_extra(self) -> dict[str, Any]:
+        return {"kind": "user"}
 
 
 @dataclass(frozen=True)
-class GWSSharedDriveInfo:
+class GWSSharedDriveInfo(_Model):
     """Shared Drive information for a Shared Drive Workload."""
     drive_id: str
     drive_name: str
@@ -216,9 +212,8 @@ class GWSSharedDriveInfo:
         """Standard identifier for the Shared Drive (drive name)."""
         return self.drive_name
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self, extra={"kind": "shared_drive"})
+    def _dict_extra(self) -> dict[str, Any]:
+        return {"kind": "shared_drive"}
 
 
 GWSInfo = GWSUserInfo | GWSSharedDriveInfo
@@ -247,7 +242,7 @@ class GWSWorkload(Workload):
 
 
 @dataclass(frozen=True)
-class FileServerPathSelector:
+class FileServerPathSelector(_Model):
     """One path scope entry for a File Server backup.
 
     Attributes:
@@ -257,13 +252,9 @@ class FileServerPathSelector:
     path: str
     excluded_paths: tuple[str, ...] = ()
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class FileServerConfig:
+class FileServerConfig(_Model):
     """File server connection settings and backup scope.
 
     Passwords are not included in this model.
@@ -284,10 +275,6 @@ class FileServerConfig:
     enable_vss: bool
     connection_timeout_seconds: int
     selectors: tuple[FileServerPathSelector, ...]
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
 
 
 @dataclass(frozen=True)

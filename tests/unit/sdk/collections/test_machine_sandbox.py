@@ -158,8 +158,11 @@ async def test_start_request_sequence_paths_headers_and_workload(env: Env) -> No
     assert sorted(ops[:4]) == ["list_basic", "list_repo", "list_resource", "list_spec"]
     assert ops[4:] == ["gen_mac", "open_in_vm"]
     assert "check_availability" not in env.vmm.ops()
+    # open_in_vm is routed by the tunnelNamespace of its body; APM rejects it with the header.
+    assert env.vmm.one("open_in_vm").headers == {}
     for call in env.vmm.calls:
-        assert call.headers == {"x-syno-tunnel-route": NS_A}, call.op
+        if call.op != "open_in_vm":
+            assert call.headers == {"x-syno-tunnel-route": NS_A}, call.op
     assert env.vmm.one("list_spec").body == {
         "versionIds": [LOC_A], "workloads": [{"uid": WL_ID, "namespace": WL_NS}],
     }
@@ -173,7 +176,7 @@ async def test_start_at_non_default_location_uses_its_namespace_and_id(env: Env)
     await env.sandboxes.start(make_workload(), make_version(), make_sandbox_settings(location_id=LOC_B))
 
     for call in env.vmm.calls:
-        assert call.headers == {"x-syno-tunnel-route": NS_B}, call.op
+        assert call.headers == ({} if call.op == "open_in_vm" else {"x-syno-tunnel-route": NS_B}), call.op
     assert env.vmm.one("list_spec").body["versionIds"] == [LOC_B]
     body = _open_in_vm_body(env)
     assert body["versionId"] == LOC_B
@@ -236,7 +239,7 @@ async def test_start_without_adapters_sends_no_vnics_and_generates_no_mac(env: E
     assert _open_in_vm_body(env)["vnics"] == []
 
 
-@pytest.mark.parametrize("controller,vdisk_mode", [
+@pytest.mark.parametrize(("controller", "vdisk_mode"), [
     (SandboxDiskController.SCSI, 1),
     (SandboxDiskController.SATA, 16),
 ])
@@ -257,7 +260,7 @@ async def test_start_ide_controller_sent_with_machine_type_pc(env: Env) -> None:
     assert [d["vdiskMode"] for d in body["vdisks"]] == [2, 2]
 
 
-@pytest.mark.parametrize("model,vnic_type", [
+@pytest.mark.parametrize(("model", "vnic_type"), [
     (SandboxAdapterModel.VIRTIO, 1),
     (SandboxAdapterModel.E1000, 2),
     (SandboxAdapterModel.RTL8139, 4),
@@ -274,7 +277,7 @@ async def test_start_video_card(env: Env, video_card: SandboxVideoCard) -> None:
     assert _open_in_vm_body(env)["videoCard"] == video_card.value
 
 
-@pytest.mark.parametrize("compat,hyperv,cpu_passthru", [
+@pytest.mark.parametrize(("compat", "hyperv", "cpu_passthru"), [
     (False, True, True),
     (False, False, True),
     (True, False, False),
@@ -313,7 +316,7 @@ async def test_start_accepts_boundary_values(env: Env, overrides: dict[str, Any]
     assert "open_in_vm" in env.vmm.ops()
 
 
-@pytest.mark.parametrize("overrides,field,match", [
+@pytest.mark.parametrize(("overrides", "field", "match"), [
     ({"cpu_count": 0}, "cpu_count", "between 1 and 8"),
     ({"cpu_count": 9}, "cpu_count", "between 1 and 8"),
     ({"memory_mb": 127}, "memory_mb", "between 128 and 16384"),
@@ -373,7 +376,7 @@ async def test_start_rejects_location_not_on_backup_server(env: Env, location_id
 # ── start(): errors ──────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("workload,version,resource_type,resource_id", [
+@pytest.mark.parametrize(("workload", "version", "resource_type", "resource_id"), [
     (make_workload(MachineWorkloadType.PC), make_version(), "Workload", WL_ID),
     (make_workload(is_retired=True), make_version(), "Workload", WL_ID),
     (make_workload(), make_version(status=VersionStatus.FAILED), "WorkloadVersion", LOC_A),
@@ -439,7 +442,7 @@ async def test_get_resources_lists_backup_server_locations_default_first(env: En
     assert env.vmm.max_in_flight == {"load": 2}  # both locations load concurrently
 
 
-@pytest.mark.parametrize("workload,version,resource_type,resource_id", [
+@pytest.mark.parametrize(("workload", "version", "resource_type", "resource_id"), [
     (make_workload(MachineWorkloadType.PC), make_version(), "Workload", WL_ID),
     (make_workload(), make_version(status=VersionStatus.CANCELED), "WorkloadVersion", LOC_A),
     (make_workload(), make_version(locations=[LOCATION_R]), "WorkloadVersion", LOC_A),
@@ -543,14 +546,14 @@ async def test_default_name_from_long_workload_name_fits_with_suffix(env: Env, t
     assert len(first) == len(settings.name) == 80
 
 
-@pytest.mark.parametrize("spec_cpu,expected", [("2", 2), ("8", 8), ("12", 8)])
+@pytest.mark.parametrize(("spec_cpu", "expected"), [("2", 2), ("8", 8), ("12", 8)])
 async def test_default_cpu_count_capped_at_max(env: Env, spec_cpu: str, expected: int) -> None:
     env.vmm.responses["list_spec"] = {"specs": [{**PS_SPEC, "vcpuNum": spec_cpu}]}
     settings = await env.sandboxes.get_default_settings(make_workload(), make_version())
     assert settings.cpu_count == expected
 
 
-@pytest.mark.parametrize("spec_mb,max_kb,expected", [
+@pytest.mark.parametrize(("spec_mb", "max_kb", "expected"), [
     (100, 16384 * 1024, 128),
     (128, 16384 * 1024, 128),
     (129, 16384 * 1024, 256),
@@ -572,7 +575,7 @@ async def test_default_memory_rounding(env: Env, spec_mb: int, max_kb: int, expe
     assert settings.memory_mb == expected
 
 
-@pytest.mark.parametrize("spec_card,expected", [
+@pytest.mark.parametrize(("spec_card", "expected"), [
     ("cirrus", SandboxVideoCard.CIRRUS),
     ("vga", SandboxVideoCard.VGA),
     ("vmvga", SandboxVideoCard.VMVGA),
@@ -585,7 +588,7 @@ async def test_default_video_card(env: Env, spec_card: str, expected: SandboxVid
     assert settings.video_card == expected
 
 
-@pytest.mark.parametrize("spec_machine,spec_modes,expected_machine,expected_controllers", [
+@pytest.mark.parametrize(("spec_machine", "spec_modes", "expected_machine", "expected_controllers"), [
     ("q35", [2, 1], SandboxMachineType.Q35, [SandboxDiskController.SATA, SandboxDiskController.SATA]),
     ("", [2, 1], SandboxMachineType.Q35, [SandboxDiskController.SATA, SandboxDiskController.SATA]),
     ("pc", [2, 1], SandboxMachineType.PC, [SandboxDiskController.IDE, SandboxDiskController.SCSI]),

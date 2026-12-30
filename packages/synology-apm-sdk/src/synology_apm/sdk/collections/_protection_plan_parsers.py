@@ -1,19 +1,19 @@
-"""Response parsers and API string maps for Protection Plan collections.
+"""Response parsers and enum codecs for Protection Plan collections.
 
 Private module backing collections/protection_plans.py; converts raw plan API
-response objects into SDK models. The API↔enum string maps defined here are also
-the source of truth for the request-body builders in _protection_plan_builders.py.
+response objects into SDK models. The request-body builders in
+_protection_plan_builders.py encode with the same codecs.
 """
 from __future__ import annotations
 
 from datetime import time, timedelta
 from typing import Any
 
+from .._codec import EnumCodec, FallbackEnumCodec
 from ..enums import (
     DbActionOnError,
     MachineOsType,
     MachineTaskScope,
-    MachineWorkloadType,
     MssqlLogSetting,
     OracleLogSetting,
     RetentionType,
@@ -40,43 +40,56 @@ from ..models.protection_plan import (
     ProtectionRetentionPolicy,
     ProtectionSchedule,
 )
-from ._shared import (
-    _MACHINE_WORKLOAD_TYPE_MAP,
-    _parse_bytes_field,
-    _parse_copy_status_core,
-    _parse_count_field,
-)
+from ._copy_status import _parse_copy_status_core
+from ._fields import _parse_bytes_field, _parse_count_field
+from ._workload_common import _MACHINE_WORKLOAD_TYPE_CODEC
 
-# ── API string maps ───────────────────────────────────────────────────────
+# ── Enum codecs ───────────────────────────────────────────────────────────
 
+_SERVICE_TYPE_CODEC = FallbackEnumCodec({
+    "DEVICE": WorkloadCategory.MACHINE,
+    "M365":   WorkloadCategory.M365,
+    "GW":     WorkloadCategory.GWS,
+}, fallback=WorkloadCategory.MACHINE)
 
-_OS_TYPE_MAP: dict[str, MachineOsType] = {
+_OS_TYPE_CODEC = FallbackEnumCodec({
     "WINDOWS": MachineOsType.WINDOWS,
     "MAC":     MachineOsType.MAC,
     "LINUX":   MachineOsType.LINUX,
     "NONE":    MachineOsType.NONE,
-}
+}, fallback=MachineOsType.NONE)
 
-_SOURCE_TYPE_MAP: dict[str, MachineTaskScope] = {
+_SOURCE_TYPE_CODEC = FallbackEnumCodec({
     "BACKUP_SOURCE_BAREMETAL": MachineTaskScope.ENTIRE_MACHINE,
     "BACKUP_SOURCE_SYSVOL":    MachineTaskScope.SYSTEM_VOLUME,
     "BACKUP_SOURCE_CUSVOL":    MachineTaskScope.CUSTOM_VOLUME,
-}
+}, fallback=MachineTaskScope.ENTIRE_MACHINE)
 
-_DB_ACTION_MAP: dict[str, DbActionOnError] = {
+_DB_ACTION_CODEC = FallbackEnumCodec({
     "IGNORE_FAILURES": DbActionOnError.CONTINUE,
     "REQUIRE_SUCCESS": DbActionOnError.STOP,
-}
+}, fallback=DbActionOnError.CONTINUE)
 
-_MSSQL_LOG_MAP: dict[str, MssqlLogSetting] = {
+_MSSQL_LOG_CODEC = FallbackEnumCodec({
     "DELETE_LOGS_BY_DB_RULE": MssqlLogSetting.DO_NOT_TRUNCATE,
     "TRUNCATE_LOGS":          MssqlLogSetting.TRUNCATE,
-}
+}, fallback=MssqlLogSetting.DO_NOT_TRUNCATE)
 
-_ORACLE_LOG_MAP: dict[str, OracleLogSetting] = {
+_ORACLE_LOG_CODEC = FallbackEnumCodec({
     "NOT_DELETE_LOGS": OracleLogSetting.DO_NOT_DELETE,
     "DELETE_LOGS":     OracleLogSetting.DELETE,
-}
+}, fallback=OracleLogSetting.DO_NOT_DELETE)
+
+# runWeekday of a schedule.
+_WEEKDAY_CODEC = EnumCodec({
+    0: WeekDay.SUNDAY,
+    1: WeekDay.MONDAY,
+    2: WeekDay.TUESDAY,
+    3: WeekDay.WEDNESDAY,
+    4: WeekDay.THURSDAY,
+    5: WeekDay.FRIDAY,
+    6: WeekDay.SATURDAY,
+})
 
 _PERIOD_BASE_SECS: dict[str, int] = {"MIN": 60, "HOUR": 3600, "DAY": 86400}
 
@@ -87,7 +100,7 @@ _PERIOD_BASE_SECS: dict[str, int] = {"MIN": 60, "HOUR": 3600, "DAY": 86400}
 def _parse_retention(raw: dict[str, Any]) -> ProtectionRetentionPolicy:
     """Convert an API retention object to a ProtectionRetentionPolicy.
 
-    Type mapping (mirrors JS parseRetentionConfig):
+    Type mapping:
       keepAll=True                             → KEEP_ALL
       (keepDays>0 AND keepVersions>0) or GFS   → KEEP_ADVANCED
       keepVersions>0 only                      → KEEP_VERSIONS
@@ -140,8 +153,8 @@ def _parse_schedule(raw: dict[str, Any]) -> ProtectionSchedule:
     if repeat_type == "WEEKLY":
         frequency = ScheduleFrequency.WEEKLY
         weekdays = tuple(
-            WeekDay(d) for d in (raw.get("runWeekday") or [])
-            if d in [w.value for w in WeekDay]
+            day for d in raw.get("runWeekday") or []
+            if (day := _WEEKDAY_CODEC.decode(d)) is not None
         )
         start_time: time | None = time(run_hour, run_min)
     elif repeat_type == "DAILY" and repeat_hour == 1:
@@ -209,9 +222,9 @@ def _parse_db_config(raw: dict[str, Any]) -> MachineDbConfig | None:
     mssql = raw.get("mssqlServer") or {}
     oracle = raw.get("oracleServer") or {}
     return MachineDbConfig(
-        action_on_error=_DB_ACTION_MAP.get(raw.get("logsProcessing") or "", DbActionOnError.CONTINUE),
-        mssql_log_setting=_MSSQL_LOG_MAP.get(mssql.get("logSettings") or "", MssqlLogSetting.DO_NOT_TRUNCATE),
-        oracle_log_setting=_ORACLE_LOG_MAP.get(oracle.get("logSettings") or "", OracleLogSetting.DO_NOT_DELETE),
+        action_on_error=_DB_ACTION_CODEC.decode(raw.get("logsProcessing")),
+        mssql_log_setting=_MSSQL_LOG_CODEC.decode(mssql.get("logSettings")),
+        oracle_log_setting=_ORACLE_LOG_CODEC.decode(oracle.get("logSettings")),
     )
 
 
@@ -259,8 +272,8 @@ def _parse_task_schedule(raw: dict[str, Any]) -> MachineTaskSchedule:
 
 
 def _parse_task_config(raw: dict[str, Any]) -> MachineTaskConfig:
-    wl_type = _MACHINE_WORKLOAD_TYPE_MAP.get(raw.get("workloadType") or "", MachineWorkloadType.PC)
-    os_type = _OS_TYPE_MAP.get(raw.get("osType") or "", MachineOsType.NONE)
+    wl_type = _MACHINE_WORKLOAD_TYPE_CODEC.decode(raw.get("workloadType"))
+    os_type = _OS_TYPE_CODEC.decode(raw.get("osType"))
     use_main = bool(raw.get("useMainSchedule", True))
 
     agent_scope_raw = raw.get("agentScope")
@@ -270,8 +283,7 @@ def _parse_task_config(raw: dict[str, Any]) -> MachineTaskConfig:
     include_boot_partition = True
 
     if agent_scope_raw is not None:
-        source_type = agent_scope_raw.get("sourceType")
-        scope = _SOURCE_TYPE_MAP.get(source_type, MachineTaskScope.ENTIRE_MACHINE)
+        scope = _SOURCE_TYPE_CODEC.decode(agent_scope_raw.get("sourceType"))
         custom_volumes = tuple(agent_scope_raw.get("customVolume") or [])
         include_external_drives = bool(agent_scope_raw.get("enableBackupExternal") or False)
         include_boot_partition = bool(agent_scope_raw.get("includeBootPartition", True))
@@ -292,20 +304,13 @@ def _parse_task_config(raw: dict[str, Any]) -> MachineTaskConfig:
     )
 
 
-_SERVICE_TYPE_TO_CATEGORY: dict[str, WorkloadCategory] = {
-    "M365": WorkloadCategory.M365,
-    "GW":   WorkloadCategory.GWS,
-}
-
-
 def _parse_plan(
     raw: dict[str, Any],
     location_cache: dict[str, LocationInfo] | None = None,
 ) -> ProtectionPlan:
     """API response → SDK ProtectionPlan. Category is inferred from spec.serviceType."""
     spec: dict[str, Any] = raw.get("spec") or {}
-    service_type: str = spec.get("serviceType") or ""
-    category = _SERVICE_TYPE_TO_CATEGORY.get(service_type, WorkloadCategory.MACHINE)
+    category = _SERVICE_TYPE_CODEC.decode(spec.get("serviceType"))
 
     retention = _parse_retention(spec.get("retention") or {})
 
@@ -350,7 +355,7 @@ def _parse_plan(
     unprotected = raw.get("unprotectedWorkloadCount") or 0
     backup_copy_status = _parse_backup_copy_status(raw.get("backupCopyStatus"))
 
-    # Config fields — only present in get() responses (configDevice will be absent or empty in list())
+    # Config fields — machine plans only
     vm_config: MachineVmConfig | None = None
     pc_config: MachinePcConfig | None = None
     ps_config: MachinePsConfig | None = None

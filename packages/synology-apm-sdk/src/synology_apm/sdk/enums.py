@@ -274,8 +274,7 @@ class FileServerType(Enum):
 class VerifyStatus(Enum):
     """Backup verification status of a Workload or backup version (PS/VM only).
 
-    VERIFY_NONE and missing verification results are both represented as None in the SDK;
-    this enum only contains states that are meaningful to display.
+    A workload or version without a verification result has None instead of a member.
     """
     VERIFYING     = "verifying"
     SUCCESS       = "success"
@@ -285,20 +284,6 @@ class VerifyStatus(Enum):
     NOT_ENABLED   = "not_enabled"
     PARTIAL       = "partial"
     WAITING       = "waiting"
-
-
-# API verifyStatus raw string → VerifyStatus mapping.
-# Shared by MachineWorkloadCollection and BackupActivityCollection parsers.
-_VERIFY_STATUS_MAP: dict[str, "VerifyStatus"] = {
-    "VERIFY_VERIFYING":     VerifyStatus.VERIFYING,
-    "VERIFY_COMPLETED":     VerifyStatus.SUCCESS,
-    "VERIFY_FAILED":        VerifyStatus.FAILED,
-    "VERIFY_CANCEL":        VerifyStatus.CANCELED,
-    "VERIFY_NOT_SUPPORTED": VerifyStatus.NOT_SUPPORTED,
-    "VERIFY_NOT_ENABLED":   VerifyStatus.NOT_ENABLED,
-    "VERIFY_PARTIAL":       VerifyStatus.PARTIAL,
-    "VERIFY_WAITING":       VerifyStatus.WAITING,
-}
 
 
 class VersionCopyStatus(Enum):
@@ -326,8 +311,9 @@ class VersionCopyStatus(Enum):
 class CopyReason(Enum):
     """Detail reason for a backup copy or tiering operation in a non-nominal state.
 
-    Used in WorkloadVersion.copy_reason and PlanBackupCopyStatus.reason to describe
-    why a copy is SKIPPED, RETRY, or FAILED.
+    Used in WorkloadVersion.copy_reason, PlanBackupCopyStatus.reason and TieringStatus.reason to
+    describe why a copy is SKIPPED, RETRY, or FAILED. NO_VERSIONS_TO_COPY instead accompanies a
+    COMPLETED plan or tiering status: no versions were eligible.
     """
     DESTINATION_DISCONNECTED = "destination_disconnected"
     VERSION_INCOMPATIBLE     = "version_incompatible"
@@ -347,18 +333,6 @@ class CopyReason(Enum):
     SKIPPED_NAS_ENCRYPTED    = "skipped_nas_encrypted"
     SKIPPED_NAS_TO_EXTERNAL  = "skipped_nas_to_external"
     SKIPPED_SOURCE_EQ_DEST   = "skipped_source_eq_dest"
-
-
-_VERSION_COPY_STATUS_MAP: dict[str, "VersionCopyStatus"] = {
-    "COPY_STATUS_NONE":        VersionCopyStatus.COMPLETED,
-    "COPY_STATUS_NOT_ENABLED": VersionCopyStatus.NOT_ENABLED,
-    "COPY_STATUS_IN_PROGRESS": VersionCopyStatus.IN_PROGRESS,
-    "COPY_STATUS_WAITING":     VersionCopyStatus.WAITING,
-    "COPY_STATUS_SCHEDULED":   VersionCopyStatus.SCHEDULED,
-    "COPY_STATUS_SKIPPED":     VersionCopyStatus.SKIPPED,
-    "COPY_STATUS_FAILED":      VersionCopyStatus.FAILED,
-    "COPY_STATUS_RETRY":       VersionCopyStatus.RETRY,
-}
 
 
 class DbActionOnError(Enum):

@@ -2,14 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 from ..enums import HypervisorType
-from ._shared import auto_to_dict
+from ._base import _Model
 
 
 @dataclass(frozen=True)
-class Hypervisor:
+class Hypervisor(_Model):
     """A hypervisor inventory server registered in APM.
 
     Attributes:
@@ -30,7 +29,3 @@ class Hypervisor:
     description:   str
     port:          int
     version:       str
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)

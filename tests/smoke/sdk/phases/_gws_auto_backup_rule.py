@@ -139,7 +139,7 @@ async def run(ctx: SmokeContext) -> None:
                     await apm.gws.plans.delete(_p)
                     deleted = True
                     break
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 -- cleanup: retried, then reported
                     last_exc = exc
                     removed_workloads += await _delete_plan_workloads(apm, domain, _p)
                     if attempt < _GWS_PLAN_DELETE_RETRIES:
@@ -163,13 +163,13 @@ async def _delete_plan_workloads(apm: APMClient, domain: str, plan: ProtectionPl
     for workload_type in GWSWorkloadType:
         try:
             workloads, _total = await apm.gws.workloads.list(domain, workload_type, plan=[plan])
-        except Exception:
+        except Exception:  # noqa: BLE001 -- best-effort cleanup
             continue
         for workload in workloads:
             try:
                 await apm.gws.workloads.delete(workload)
                 removed += 1
-            except Exception:
+            except Exception:  # noqa: BLE001 -- best-effort cleanup
                 pass
     return removed
 
@@ -318,11 +318,9 @@ async def _run_user_rule_roundtrip(
             ctx.na(DOMAIN, "gws_rule.user_rule.list[after_change_plan]", "plan_b creation failed")
             ctx.na(DOMAIN, "gws_rule.user_rule.check[change_plan]", "plan_b creation failed")
 
-        # ── Duplicate create (expect APIError; see README's "needs live confirmation" note) ──
-        # M365's equivalent asserts error_code == 400 and "should not have multiple" in the
-        # message, discovered empirically (neither collection's create() docstring documents
-        # this). Written here with the same expected shape by structural symmetry — confirm
-        # against a live APM on first run and adjust if GWS's actual behavior differs.
+        # ── Duplicate create (expect APIError) ──
+        # The error code and message are those of the M365 rules; create()'s docstring
+        # documents neither.
         _cp = current_plan_id
         exc = await ctx.call_expect_error(
             DOMAIN, "gws_rule.user_rule.create[duplicate]",

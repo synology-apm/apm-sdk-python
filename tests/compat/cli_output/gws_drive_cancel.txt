@@ -1,0 +1,127 @@
+=== answered yes
+$ synology-apm-cli gws drive cancel alice@gwsdemo.example.com
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm? [y/N]: y
+✓ Backup cancelled: Alice
+--- stderr
+(Using domain: gwsdemo.example.com)
+⚠ Confirm cancel backup?
+
+  Workload:  Alice
+
+
+=== answered no
+$ synology-apm-cli gws drive cancel alice@gwsdemo.example.com
+input: "n\n"
+exit code: 4
+--- stdout
+  Confirm? [y/N]: n
+--- stderr
+(Using domain: gwsdemo.example.com)
+⚠ Confirm cancel backup?
+
+  Workload:  Alice
+
+
+Cancelled.
+
+=== no input
+$ synology-apm-cli --no-input gws drive cancel alice@gwsdemo.example.com
+exit code: 1
+--- stderr
+(Using domain: gwsdemo.example.com)
+⚠ Confirm cancel backup?
+
+  Workload:  Alice
+
+✗ Confirmation is required: pass --yes when using --no-input.
+
+=== yes
+$ synology-apm-cli gws drive cancel alice@gwsdemo.example.com --yes
+exit code: 0
+--- stdout
+✓ Backup cancelled: Alice
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== quiet, answered yes
+$ synology-apm-cli gws drive cancel alice@gwsdemo.example.com --quiet
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm? [y/N]: y
+--- stderr
+(Using domain: gwsdemo.example.com)
+⚠ Confirm cancel backup?
+
+  Workload:  Alice
+
+
+=== yes quiet
+$ synology-apm-cli gws drive cancel alice@gwsdemo.example.com --yes --quiet
+exit code: 0
+--- stderr
+(Using domain: gwsdemo.example.com)
+
+=== direct
+$ synology-apm-cli gws drive cancel --id 'never backed up' --namespace 123e4567-e89b-12d3-a456-426614174003
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm? [y/N]: y
+✓ Backup cancelled: Alice
+--- stderr
+(Using domain: gwsdemo.example.com)
+⚠ Confirm cancel backup?
+
+  Workload:  Alice
+
+
+=== given tenant
+$ synology-apm-cli gws drive cancel alice@gwsdemo.example.com --domain example
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm? [y/N]: y
+✓ Backup cancelled: Alice
+--- stderr
+⚠ Confirm cancel backup?
+
+  Workload:  Alice
+
+
+=== no tenant
+$ synology-apm-cli gws drive cancel alice@gwsdemo.example.com
+exit code: 1
+--- stderr
+✗ No GWS domain found. Add a domain in the APM UI or specify --domain.
+
+=== no arguments
+$ synology-apm-cli gws drive cancel
+exit code: 2
+--- stderr
+Usage: synology-apm-cli gws drive cancel [OPTIONS] [name]
+Try 'synology-apm-cli gws drive cancel -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --id.                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli gws drive cancel vm-web-01 --id vm --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ <name> cannot be used with --id / --namespace
+
+=== id without namespace
+$ synology-apm-cli gws drive cancel --id vm
+exit code: 2
+--- stderr
+✗ --id requires --namespace
+
+=== namespace without id
+$ synology-apm-cli gws drive cancel --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ --namespace requires --id

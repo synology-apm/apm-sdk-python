@@ -10,7 +10,6 @@ from synology_apm.sdk.enums import (
     ActivityWorkloadType,
     APMActivityLogType,
     BackupActivityStatus,
-    BackupServerRole,
     BackupServerType,
     CopyReason,
     DbActionOnError,
@@ -24,8 +23,6 @@ from synology_apm.sdk.enums import (
     MachineWorkloadType,
     MssqlLogSetting,
     OracleLogSetting,
-    RemoteStorageStatus,
-    RemoteStorageType,
     RestoreActivityStatus,
     RetentionType,
     ScheduleFrequency,
@@ -44,7 +41,6 @@ from synology_apm.sdk.models.activity import (
     RestoreActivity,
 )
 from synology_apm.sdk.models.backup_server import BackupServer
-from synology_apm.sdk.models.hypervisor import Hypervisor
 from synology_apm.sdk.models.location import LocationInfo
 from synology_apm.sdk.models.log import APMActivityLog, ConnectionLog, DriveLog, SystemLog
 from synology_apm.sdk.models.m365_auto_backup_rule import (
@@ -57,10 +53,12 @@ from synology_apm.sdk.models.protection_plan import (
     BackupCopyPolicy,
     EventTriggerConfig,
     GFSRetention,
+    GWSPlanCreateRequest,
     M365PlanCreateRequest,
     MachineBackupWindow,
     MachineDbConfig,
     MachinePcConfig,
+    MachinePlanCreateRequest,
     MachinePsConfig,
     MachineTaskConfig,
     MachineTaskSchedule,
@@ -71,9 +69,8 @@ from synology_apm.sdk.models.protection_plan import (
     ProtectionRetentionPolicy,
     ProtectionSchedule,
 )
-from synology_apm.sdk.models.remote_storage import RemoteStorage, RemoteStorageAddResult
-from synology_apm.sdk.models.retirement_plan import RetirementPlan, RetirementRetentionPolicy
-from synology_apm.sdk.models.saas import GWSDomainInfo, M365TenantInfo
+from synology_apm.sdk.models.remote_storage import RemoteStorageAddResult
+from synology_apm.sdk.models.retirement_plan import RetirementPlan
 from synology_apm.sdk.models.system import SiteInfo, SiteStorageStats, WorkloadTypeStat, WorkloadUsageSummary
 from synology_apm.sdk.models.tiering_plan import TieringPlan, TieringStatus
 from synology_apm.sdk.models.version import VersionLocation, WorkloadVersion
@@ -88,6 +85,14 @@ from synology_apm.sdk.models.workload import (
     M365UserInfo,
     M365Workload,
     MachineWorkload,
+)
+from tests.unit.factories import (
+    make_backup_server,
+    make_gws_domain_info,
+    make_hypervisor,
+    make_m365_tenant_info,
+    make_remote_storage,
+    make_retirement_plan,
 )
 
 
@@ -138,7 +143,7 @@ def make_location(*, is_remote: bool = False) -> VersionLocation:
 
 # ── Workload.is_backing_up ─────────────────────────────────────────────────
 
-@pytest.mark.parametrize("backup_progress,expected", [
+@pytest.mark.parametrize(("backup_progress", "expected"), [
     (None, False),
     (42, True),
     (0, True),
@@ -266,66 +271,6 @@ def test_workload_plan_field() -> None:
 # README's Design Conventions). These tests build a representative instance
 # per model and assert on its to_dict() output; the exhaustiveness test at the
 # bottom of this file guards against a new model being added without one.
-
-
-def make_backup_server(**kwargs: Any) -> BackupServer:
-    defaults: dict[str, Any] = dict(
-        backup_server_id="srv-001",
-        namespace="default",
-        server_type=BackupServerType.DP,
-        name="apm-server-01",
-        hostname="192.0.2.1",
-        model="DP320",
-        system_version="APM 1.2-71845",
-        status=ServerStatus.HEALTHY,
-        is_updating=False,
-        serial="SN001",
-        storage_total_bytes=10_000_000_000,
-        storage_used_bytes=3_000_000_000,
-        logical_backup_data_bytes=8_000_000_000,
-        physical_backup_data_bytes=3_000_000_000,
-        role=BackupServerRole.PRIMARY,
-    )
-    defaults.update(kwargs)
-    return BackupServer(**defaults)
-
-
-def make_hypervisor(**kwargs: Any) -> Hypervisor:
-    defaults: dict[str, Any] = dict(
-        hypervisor_id="hyp-001", hostname="esxi1.example.com", address="192.0.2.40",
-        host_type=HypervisorType.VSPHERE_ESXI, account="root", description="", port=443, version="7.0.0",
-    )
-    defaults.update(kwargs)
-    return Hypervisor(**defaults)
-
-
-def make_remote_storage(**kwargs: Any) -> RemoteStorage:
-    defaults: dict[str, Any] = dict(
-        storage_id="stor-001", name="DSM-Storage", storage_type=RemoteStorageType.S3_COMPATIBLE,
-        device_model="DS720+", endpoint="192.0.2.20:8444", status=RemoteStorageStatus.CONNECTED,
-        used_bytes=1_000_000_000, remaining_bytes=9_000_000_000, vault_name="MyVault",
-    )
-    defaults.update(kwargs)
-    return RemoteStorage(**defaults)
-
-
-def make_m365_tenant_info(**kwargs: Any) -> M365TenantInfo:
-    defaults: dict[str, Any] = dict(
-        tenant_id="tenant-001", name="Contoso", domain="contoso.onmicrosoft.com",
-        category=WorkloadCategory.M365, protected_data_bytes=5_000_000_000,
-    )
-    defaults.update(kwargs)
-    return M365TenantInfo(**defaults)
-
-
-def make_gws_domain_info(**kwargs: Any) -> GWSDomainInfo:
-    defaults: dict[str, Any] = dict(
-        domain="gwsdemo.example.com", name="gwsdemo.example.com",
-        domain_admin="evelyn.test@gwsdemo.example.com",
-        category=WorkloadCategory.GWS, protected_data_bytes=5_000_000_000,
-    )
-    defaults.update(kwargs)
-    return GWSDomainInfo(**defaults)
 
 
 class TestLocationInfoToDict:
@@ -712,15 +657,6 @@ class TestM365AutoBackupRuleToDict:
         assert d["collab_settings"]["mysite"]["enabled"] is False
 
 
-def make_retirement_plan(**kwargs: Any) -> RetirementPlan:
-    defaults: dict[str, Any] = dict(
-        plan_id="ret-001", name="Compliance Retention",
-        retention=RetirementRetentionPolicy(days=365, keep_latest_version=True), workload_count=2,
-    )
-    defaults.update(kwargs)
-    return RetirementPlan(**defaults)
-
-
 # ── Construction-time validation (raises before any API call) ──────────────
 
 _COPY_DEST = BackupServer(
@@ -762,16 +698,54 @@ def test_m365_plan_weekly_backup_copy_no_weekdays_raises() -> None:
         )
 
 
-def test_m365_plan_after_backup_copy_is_accepted() -> None:
-    """AFTER_BACKUP remains valid for an M365 Backup Copy schedule (non-regression)."""
-    request = _m365_request(
-        BackupCopyConfig(
+_PlanRequest = type[MachinePlanCreateRequest] | type[M365PlanCreateRequest] | type[GWSPlanCreateRequest]
+
+
+def _request_with_copy_frequency(
+    request_cls: _PlanRequest, frequency: ScheduleFrequency,
+) -> MachinePlanCreateRequest | M365PlanCreateRequest | GWSPlanCreateRequest:
+    return request_cls(
+        name="Daily Backup",
+        retention=ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=30),
+        schedule=ProtectionSchedule(frequency=ScheduleFrequency.DAILY, start_time=time(9, 0)),
+        backup_copy=BackupCopyConfig(
             destination=_COPY_DEST,
             retention=ProtectionRetentionPolicy(retention_type=RetentionType.KEEP_DAYS, days=7),
-            schedule=ProtectionSchedule(frequency=ScheduleFrequency.AFTER_BACKUP, start_time=None),
-        )
+            schedule=ProtectionSchedule(
+                frequency=frequency,
+                start_time=time(2, 0),
+                weekdays=(WeekDay.SUNDAY,) if frequency == ScheduleFrequency.WEEKLY else (),
+            ),
+        ),
     )
+
+
+_COPY_FREQUENCIES = frozenset({
+    ScheduleFrequency.AFTER_BACKUP, ScheduleFrequency.DAILY, ScheduleFrequency.WEEKLY,
+})
+_all_plan_requests = pytest.mark.parametrize(
+    "request_cls", [MachinePlanCreateRequest, M365PlanCreateRequest, GWSPlanCreateRequest],
+)
+
+
+@_all_plan_requests
+@pytest.mark.parametrize("frequency", [f for f in ScheduleFrequency if f not in _COPY_FREQUENCIES])
+def test_plan_request_rejects_unsupported_backup_copy_frequency(
+    request_cls: _PlanRequest, frequency: ScheduleFrequency,
+) -> None:
+    with pytest.raises(ValueError, match="Backup Copy schedule must be") as exc_info:
+        _request_with_copy_frequency(request_cls, frequency)
+    assert str(exc_info.value) == "Backup Copy schedule must be AFTER_BACKUP, DAILY or WEEKLY."
+
+
+@_all_plan_requests
+@pytest.mark.parametrize("frequency", [f for f in ScheduleFrequency if f in _COPY_FREQUENCIES])
+def test_plan_request_accepts_backup_copy_frequency(
+    request_cls: _PlanRequest, frequency: ScheduleFrequency,
+) -> None:
+    request = _request_with_copy_frequency(request_cls, frequency)
     assert request.backup_copy is not None
+    assert request.backup_copy.schedule.frequency == frequency
 
 
 def test_backup_window_out_of_range_hour_raises_when_enabled() -> None:

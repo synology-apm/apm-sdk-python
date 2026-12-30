@@ -236,4 +236,5 @@ async def test_every_key_sends_its_own_keysyms() -> None:
 
     assert all(sent.values())
     assert len(set(sent.values())) == len(SandboxKey)
-    assert sent[SandboxKey.F1] == (0xFFBE,) and sent[SandboxKey.F12] == (0xFFC9,)
+    assert sent[SandboxKey.F1] == (0xFFBE,)
+    assert sent[SandboxKey.F12] == (0xFFC9,)

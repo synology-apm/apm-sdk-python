@@ -57,7 +57,7 @@ def make_client(**kwargs: Any) -> APMClient:
 # ── Collection properties ──────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("attr,expected_type", [
+@pytest.mark.parametrize(("attr", "expected_type"), [
     ("machine", MachineCollection),
     ("m365", M365Collection),
     ("activities", ActivityCollection),
@@ -145,7 +145,7 @@ async def test_context_manager_disconnects_on_exception() -> None:
         m.get(LOGIN_URL, payload=LOGIN_OK)
         m.get(ME_URL, payload=ME_OK)
         m.get(logout_url, payload=LOGOUT_OK)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="test error"):
             async with APMClient(HOST, "user", "pass", verify_ssl=False):
                 raise ValueError("test error")
         assert ("GET", URL(logout_url)) in m.requests
@@ -226,7 +226,6 @@ async def test_connect_raises_not_management_server_when_not_apm() -> None:
 
 
 async def test_connect_raises_not_management_server_when_replica_role() -> None:
-    """connect() raises NotManagementServerError when the server's role is REPLICA."""
     replica_me = {**ME_OK, "role": "REPLICA"}
     async with aiointercept(mock_external_urls=True) as m:
         m.get(LOGIN_URL, payload=LOGIN_OK)

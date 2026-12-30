@@ -19,7 +19,7 @@ from synology_apm.sdk.enums import (
 from synology_apm.sdk.models.activity import ActivityLogEntry, RestoreActivity
 from synology_apm.sdk.models.hypervisor import Hypervisor
 from synology_apm.sdk.models.location import LocationInfo
-from tests.unit.cli.conftest import invoke_cli
+from tests.unit.cli.conftest import assert_usage_error, invoke_cli
 
 SAMPLE_RESTORE_ACT = RestoreActivity(
     activity_id="rst-uid-001",
@@ -151,7 +151,6 @@ def test_restore_list_verbose_shows_workload_namespace(mock_apm: AsyncMock) -> N
 
 
 def test_restore_list_csv_output(mock_apm: AsyncMock) -> None:
-    """activity restore list --output csv should output CSV with an activity_id field."""
     mock_apm.activities.restore.list.return_value = ([SAMPLE_RESTORE_ACT], 5)
     result = invoke_cli(mock_apm, ["activity", "restore", "list", "--output", "csv"])
     assert result.exit_code == 0, result.output
@@ -160,13 +159,13 @@ def test_restore_list_csv_output(mock_apm: AsyncMock) -> None:
     assert "rst-uid-001" in result.output
 
 
-@pytest.mark.parametrize("status_flags,expected_status", [
+@pytest.mark.parametrize(("status_flags", "expected_status"), [
     (["--status", "restoring"], [RestoreActivityStatus.RESTORING]),
     (["--status", "success", "--status", "failed"], [RestoreActivityStatus.SUCCESS, RestoreActivityStatus.FAILED]),
 ])
 def test_restore_list_status_filter(mock_apm: AsyncMock, status_flags: list[str], expected_status: list[RestoreActivityStatus]) -> None:
     mock_apm.activities.restore.list.return_value = ([RUNNING_RESTORE_ACT], 5)
-    result = invoke_cli(mock_apm, ["activity", "restore", "list"] + status_flags)
+    result = invoke_cli(mock_apm, ["activity", "restore", "list", *status_flags])
     assert result.exit_code == 0, result.output
     call_kwargs = mock_apm.activities.restore.list.call_args.kwargs
     assert call_kwargs["status"] == expected_status
@@ -182,9 +181,8 @@ def test_activity_restore_list_search_filter(mock_apm: AsyncMock) -> None:
 
 
 def test_restore_list_invalid_status(mock_apm: AsyncMock) -> None:
-    """activity restore list --status invalid should exit with code 1."""
     result = invoke_cli(mock_apm, ["activity", "restore", "list", "--status", "backing_up"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
 
 
 def test_restore_get_with_id(mock_apm: AsyncMock) -> None:
@@ -197,22 +195,19 @@ def test_restore_get_with_id(mock_apm: AsyncMock) -> None:
     assert "File Level Restore" in result.output
 
 
-def test_restore_get_with_name_and_id_exits_1(mock_apm: AsyncMock) -> None:
+def test_restore_get_with_name_and_id_exits_2(mock_apm: AsyncMock) -> None:
     result = invoke_cli(mock_apm, ["activity", "restore", "get", "prod-server-01", "--id", "rst-uid-001"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "NAME and --id are mutually exclusive" in result.output
     mock_apm.activities.restore.get.assert_not_called()
 
 
-def test_restore_get_without_id_shows_help(mock_apm: AsyncMock) -> None:
-    """activity restore get without --id should show help and exit with code 0."""
+def test_restore_get_without_id_is_usage_error(mock_apm: AsyncMock) -> None:
     result = invoke_cli(mock_apm, ["activity", "restore", "get"])
-    assert result.exit_code == 0
-    assert "--id" in result.output
+    assert_usage_error(result, "Missing NAME or --id.")
 
 
 def test_restore_get_shows_operator_and_destination(mock_apm: AsyncMock) -> None:
-    """restore get should display Operator and Destination."""
     mock_apm.activities.restore.get.return_value = SAMPLE_RESTORE_ACT
     result = invoke_cli(mock_apm, ["activity", "restore", "get", "--id", "rst-uid-001"])
     assert result.exit_code == 0, result.output
@@ -233,6 +228,24 @@ def test_restore_get_shows_version_and_destination_details(mock_apm: AsyncMock) 
     assert "Destination hypervisor" in result.output
     assert "esxi1.example.com" in result.output
     assert "192.0.2.40" in result.output
+
+
+def test_restore_get_prints_empty_names_as_they_are(mock_apm: AsyncMock) -> None:
+    """A location or hypervisor without a name is not the same as none, which has no line."""
+    source, hypervisor = SAMPLE_RESTORE_ACT.restore_from_info, SAMPLE_RESTORE_ACT.destination_inventory
+    assert source is not None
+    assert hypervisor is not None
+    mock_apm.activities.restore.get.return_value = dataclasses.replace(
+        SAMPLE_RESTORE_ACT,
+        restore_from_info=dataclasses.replace(source, name="", vault=None),
+        destination_inventory=dataclasses.replace(hypervisor, hostname="", address=""),
+    )
+
+    result = invoke_cli(mock_apm, ["activity", "restore", "get", "--id", "x"])
+
+    assert result.exit_code == 0, result.output
+    assert _line(result.output, "Restore from:").removeprefix("Restore from:").strip() == ""
+    assert _line(result.output, "Destination hypervisor:").removeprefix("Destination hypervisor:").strip() == ""
 
 
 def test_restore_get_hides_optional_fields_when_absent(mock_apm: AsyncMock) -> None:
@@ -258,7 +271,6 @@ def test_restore_cancel_with_yes_flag(mock_apm: AsyncMock) -> None:
 
 
 def test_restore_cancel_not_found_exits_error(mock_apm: AsyncMock) -> None:
-    """activity restore cancel should exit with code 1 when the activity is not found."""
     mock_apm.activities.restore.list.return_value = ([], 5)
     result = invoke_cli(mock_apm, [
         "activity", "restore", "cancel", "--id", "nonexistent", "--yes",
@@ -298,7 +310,6 @@ def test_activity_restore_get_search_mode_not_found_exits_error(mock_apm: AsyncM
 
 
 def test_restore_list_json_output(mock_apm: AsyncMock) -> None:
-    """activity restore list --output json should produce a JSON array."""
     mock_apm.activities.restore.list.return_value = ([SAMPLE_RESTORE_ACT], 1)
     result = invoke_cli(mock_apm, ["activity", "restore", "list", "--output", "json"])
     assert result.exit_code == 0, result.output
@@ -308,7 +319,6 @@ def test_restore_list_json_output(mock_apm: AsyncMock) -> None:
 
 
 def test_restore_list_yaml_output(mock_apm: AsyncMock) -> None:
-    """activity restore list --output yaml should produce YAML."""
     mock_apm.activities.restore.list.return_value = ([SAMPLE_RESTORE_ACT], 1)
     result = invoke_cli(mock_apm, ["activity", "restore", "list", "--output", "yaml"])
     assert result.exit_code == 0, result.output
@@ -316,7 +326,6 @@ def test_restore_list_yaml_output(mock_apm: AsyncMock) -> None:
 
 
 def test_restore_list_apm_error_exits_with_code_1(mock_apm: AsyncMock) -> None:
-    """activity restore list should exit with code 1 when the SDK raises an APMError."""
     from synology_apm.sdk.exceptions import ResourceNotFoundError
 
     mock_apm.activities.restore.list.side_effect = ResourceNotFoundError(
@@ -372,11 +381,16 @@ def test_restore_get_with_log_entries_displays_log_table(mock_apm: AsyncMock) ->
     assert "Disk error on block 4" in result.output
 
 
-def test_restore_cancel_without_id_shows_help(mock_apm: AsyncMock) -> None:
-    """activity restore cancel without --id should show help and exit with code 0."""
+def test_restore_cancel_without_id_is_usage_error(mock_apm: AsyncMock) -> None:
     result = invoke_cli(mock_apm, ["activity", "restore", "cancel"])
-    assert result.exit_code == 0
-    assert "--id" in result.output
+    assert_usage_error(result, "Missing --id.")
+
+
+def test_restore_get_shows_processed_items(mock_apm: AsyncMock) -> None:
+    mock_apm.activities.restore.get.return_value = dataclasses.replace(SAMPLE_RESTORE_ACT, processed_warning_count=1)
+    result = invoke_cli(mock_apm, ["activity", "restore", "get", "--id", "rst-uid-001"])
+    assert result.exit_code == 0, result.output
+    assert "Processed items:        2 succeeded, 1 warning, 0 errors" in result.output.splitlines()
 
 
 def test_restore_cancel_confirmation_shows_items_processed(mock_apm: AsyncMock) -> None:
@@ -390,7 +404,6 @@ def test_restore_cancel_confirmation_shows_items_processed(mock_apm: AsyncMock) 
 
 
 def test_activity_restore_list_history_flag_passes_history_true(mock_apm: AsyncMock) -> None:
-    """activity restore list --history should pass history=True to the SDK."""
     mock_apm.activities.restore.list.return_value = ([SAMPLE_RESTORE_ACT], 1)
     result = invoke_cli(mock_apm, ["activity", "restore", "list", "--history"])
     assert result.exit_code == 0, result.output
@@ -419,7 +432,6 @@ def test_restore_cancel_uses_recent_mode_without_status_filter(mock_apm: AsyncMo
 
 
 def test_activity_restore_list_history_empty_does_not_show_ongoing_message(mock_apm: AsyncMock) -> None:
-    """activity restore list --history with empty result should NOT show the 'No ongoing' message."""
     mock_apm.activities.restore.list.return_value = ([], 0)
     result = invoke_cli(mock_apm, ["activity", "restore", "list", "--history"])
     assert result.exit_code == 0, result.output
@@ -503,3 +515,28 @@ def test_restore_list_status_combination_error_exits_1(mock_apm: AsyncMock) -> N
     ])
     assert result.exit_code == 1
     assert "sandbox_ready can only be combined with ready_for_migrate" in result.output
+
+
+def test_restore_cancel_finds_activity_on_the_second_page(mock_apm: AsyncMock) -> None:
+    others = [dataclasses.replace(RUNNING_RESTORE_ACT, activity_id=f"other-{i}") for i in range(500)]
+    mock_apm.activities.restore.list.side_effect = [(others, 501), ([RUNNING_RESTORE_ACT], 501)]
+
+    result = invoke_cli(mock_apm, ["activity", "restore", "cancel", "--id", RUNNING_RESTORE_ACT.activity_id, "--yes"])
+
+    assert result.exit_code == 0, result.output
+    assert [c.kwargs for c in mock_apm.activities.restore.list.await_args_list] == [
+        {"limit": 500, "offset": 0}, {"limit": 500, "offset": 500},
+    ]
+    mock_apm.activities.restore.cancel.assert_awaited_once_with(RUNNING_RESTORE_ACT)
+
+
+def test_restore_cancel_reports_not_found_after_the_last_page(mock_apm: AsyncMock) -> None:
+    others = [dataclasses.replace(RUNNING_RESTORE_ACT, activity_id=f"other-{i}") for i in range(501)]
+    mock_apm.activities.restore.list.side_effect = [(others[:500], 501), (others[500:], 501)]
+
+    result = invoke_cli(mock_apm, ["activity", "restore", "cancel", "--id", RUNNING_RESTORE_ACT.activity_id, "--yes"])
+
+    assert result.exit_code == 1
+    assert "Running activity not found, or it has already completed." in result.stderr
+    assert mock_apm.activities.restore.list.await_count == 2
+    mock_apm.activities.restore.cancel.assert_not_awaited()

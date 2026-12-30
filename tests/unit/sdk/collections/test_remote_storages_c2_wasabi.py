@@ -7,7 +7,11 @@ import pytest
 
 from synology_apm.sdk.collections.remote_storages import RemoteStorageCollection
 from synology_apm.sdk.exceptions import RemoteStorageUnmanagedCatalogError
-from synology_apm.sdk.models.remote_storage import C2ObjectStorageAddRequest, WasabiCloudStorageAddRequest
+from synology_apm.sdk.models.remote_storage import (
+    AccessKeyStorageUpdateRequest,
+    C2ObjectStorageAddRequest,
+    WasabiCloudStorageAddRequest,
+)
 from synology_apm.sdk.models.retirement_plan import RetirementPlan
 from tests.unit.sdk.conftest import make_session, patched_session
 
@@ -84,6 +88,46 @@ async def test_add_c2_posts_correct_body() -> None:
     assert add_body["endpoint"] == ""
     assert add_body["displayName"] == "apm-test-new-1"
     assert result.storage.storage_id == STORAGE_ID
+
+
+async def test_add_accepts_a_subclass_of_a_request_class() -> None:
+    class TaggedC2Request(C2ObjectStorageAddRequest):
+        pass
+
+    session = make_session()
+    add_bodies: list[dict[str, Any]] = []
+
+    async def fake_post(path: str, json: Any = None, **kw: Any) -> dict[str, Any]:
+        if path == "/api/v1/external_storage":
+            add_bodies.append(json)
+            return {"id": STORAGE_ID, "encryptionKey": ""}
+        return EMPTY_CONNECTIONS_RAW
+
+    async def fake_get(path: str, **kw: Any) -> dict[str, Any]:
+        return SAMPLE_STORAGE_RAW
+
+    with patched_session(session, post=fake_post, get=fake_get):
+        await RemoteStorageCollection(session).add(
+            TaggedC2Request(access_key="ak", secret_key="sk", vault_name="apm-test-new-1")
+        )
+
+    assert add_bodies == [{
+        "storageType": "C2_S3",
+        "displayName": "apm-test-new-1",
+        "storageEncryptionType": "NoEncryption",
+        "storageEncryptionKey": "",
+        "accessKey": "ak",
+        "secretKey": "sk",
+        "vaultName": "apm-test-new-1",
+        "endpoint": "",
+    }]
+
+
+async def test_add_rejects_an_object_that_is_not_an_add_request() -> None:
+    with pytest.raises(TypeError, match="AccessKeyStorageUpdateRequest"):
+        await RemoteStorageCollection(make_session()).add(
+            AccessKeyStorageUpdateRequest(access_key="ak", secret_key="sk")  # type: ignore[arg-type]
+        )
 
 
 async def test_add_c2_catalog_check_uses_endpoint_empty() -> None:

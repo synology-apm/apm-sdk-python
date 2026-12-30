@@ -1,0 +1,25 @@
+=== $ apm_import_export.py import config.yaml --dry-run --type m365-auto-backup-rule
+exit code 0
+=== stdout
+=== stderr
+Using auto-detected FS credentials: config.fs-credentials.csv
+Using auto-detected storage credentials: config.storage-credentials.csv
+Fetching index...
+Checking for existing plans...
+Checking existing M365 auto-backup rules...
+
+Name                                           Type                  Action
+---------------------------------------------  --------------------  ------
+123e4567-e89b-12d3-a456-426614174060:server-1  m365_user_rule        skip  
+123e4567-e89b-12d3-a456-426614174060           m365_collab_services  skip  
+
+0 to create, 0 to overwrite, 2 to skip, 0 errors.
+=== reads
+backup_servers.list(limit=500, offset=0)
+gws.plans.list(limit=500, offset=0)
+m365.auto_backup_rules.list(tenant_id='123e4567-e89b-12d3-a456-426614174060')
+m365.plans.list(limit=500, offset=0)
+machine.plans.list(limit=500, offset=0)
+machine.workloads.list(workload_types=[MachineWorkloadType.FS], limit=500, offset=0)
+remote_storages.list()
+=== writes

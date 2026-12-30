@@ -1,0 +1,931 @@
+=== table
+$ synology-apm-cli plan tiering get '30-Day Tiering'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ⠸ Waiting for retry
+                  5 versions pending, 3.0 GB remaining
+                  Destination is disconnected.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json
+$ synology-apm-cli plan tiering get '30-Day Tiering' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "retry",
+    "reason": "destination_disconnected",
+    "pending_version_count": 5,
+    "remaining_bytes": 3221225472
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== yaml
+$ synology-apm-cli plan tiering get '30-Day Tiering' -o yaml
+exit code: 0
+--- stdout
+plan_id: 123e4567-e89b-12d3-a456-426614174020
+name: 30-Day Tiering
+description: Move old versions to the vault
+tiering_after_days: 30
+destination:
+  is_remote_storage: true
+  identifier: 123e4567-e89b-12d3-a456-426614174002
+  name: DSM-Storage
+  endpoint: 192.0.2.20:8444
+  vault: MyVault
+server_count: 2
+tiering_status:
+  status: retry
+  reason: destination_disconnected
+  pending_version_count: 5
+  remaining_bytes: 3221225472
+run_schedule_by_controller_time: true
+daily_check_time: 01:30
+
+
+=== table: no destination or status
+$ synology-apm-cli plan tiering get --id 'no destination or status'
+exit code: 0
+--- stdout
+Tiering Plan: Unused Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174021
+Description:      -
+Tier After:       90 days
+Destination:      -
+Daily Check Time: 20:00
+Included Servers: 0
+
+=== json: no destination or status
+$ synology-apm-cli plan tiering get --id 'no destination or status' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174021",
+  "name": "Unused Tiering",
+  "description": "",
+  "tiering_after_days": 90,
+  "destination": null,
+  "server_count": 0,
+  "tiering_status": null,
+  "run_schedule_by_controller_time": false,
+  "daily_check_time": "20:00"
+}
+
+=== table: nothing to copy
+$ synology-apm-cli plan tiering get --id 'nothing to copy'
+exit code: 0
+--- stdout
+Tiering Plan: Quiet Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174022
+Description:      -
+
+Tiering Status:   No versions to copy
+
+Tier After:       7 days
+Destination:      apm-server-01
+Daily Check Time: 00:00
+Included Servers: 1
+
+=== json: nothing to copy
+$ synology-apm-cli plan tiering get --id 'nothing to copy' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174022",
+  "name": "Quiet Tiering",
+  "description": "",
+  "tiering_after_days": 7,
+  "destination": {
+    "is_remote_storage": false,
+    "identifier": "123e4567-e89b-12d3-a456-426614174001",
+    "name": "apm-server-01",
+    "endpoint": "192.0.2.1",
+    "vault": null
+  },
+  "server_count": 1,
+  "tiering_status": {
+    "status": "completed",
+    "reason": "no_versions_to_copy",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": false,
+  "daily_check_time": "00:00"
+}
+
+=== table: reason destination_disconnected
+$ synology-apm-cli plan tiering get --id 'reason destination_disconnected'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  Destination is disconnected.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason destination_disconnected
+$ synology-apm-cli plan tiering get --id 'reason destination_disconnected' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "destination_disconnected",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason version_incompatible
+$ synology-apm-cli plan tiering get --id 'reason version_incompatible'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  Backup server version is incompatible.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason version_incompatible
+$ synology-apm-cli plan tiering get --id 'reason version_incompatible' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "version_incompatible",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason destination_updating
+$ synology-apm-cli plan tiering get --id 'reason destination_updating'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  Destination is updating.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason destination_updating
+$ synology-apm-cli plan tiering get --id 'reason destination_updating' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "destination_updating",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason auth_failed
+$ synology-apm-cli plan tiering get --id 'reason auth_failed'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  Authentication error occurred.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason auth_failed
+$ synology-apm-cli plan tiering get --id 'reason auth_failed' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "auth_failed",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason storage_full
+$ synology-apm-cli plan tiering get --id 'reason storage_full'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  Storage is full.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason storage_full
+$ synology-apm-cli plan tiering get --id 'reason storage_full' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "storage_full",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason quota_exceeded
+$ synology-apm-cli plan tiering get --id 'reason quota_exceeded'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  Server count exceeds the limit, or there are connection issues.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason quota_exceeded
+$ synology-apm-cli plan tiering get --id 'reason quota_exceeded' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "quota_exceeded",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason infrastructure_error
+$ synology-apm-cli plan tiering get --id 'reason infrastructure_error'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  Issue detected. The system will retry every 24 hours. This error status may persist for a while, even after the issue is resolved.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason infrastructure_error
+$ synology-apm-cli plan tiering get --id 'reason infrastructure_error' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "infrastructure_error",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason vault_setup_issue
+$ synology-apm-cli plan tiering get --id 'reason vault_setup_issue'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  Improper vault setup. This may be caused by a missing shared folder or incorrect vault settings.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason vault_setup_issue
+$ synology-apm-cli plan tiering get --id 'reason vault_setup_issue' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "vault_setup_issue",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason data_corrupted
+$ synology-apm-cli plan tiering get --id 'reason data_corrupted'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  Data on the destination is corrupted.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason data_corrupted
+$ synology-apm-cli plan tiering get --id 'reason data_corrupted' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "data_corrupted",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason destination_missing
+$ synology-apm-cli plan tiering get --id 'reason destination_missing'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  Destination is missing.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason destination_missing
+$ synology-apm-cli plan tiering get --id 'reason destination_missing' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "destination_missing",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason volume_readonly
+$ synology-apm-cli plan tiering get --id 'reason volume_readonly'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  Destination volume is read-only.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason volume_readonly
+$ synology-apm-cli plan tiering get --id 'reason volume_readonly' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "volume_readonly",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason cert_auth_failed
+$ synology-apm-cli plan tiering get --id 'reason cert_auth_failed'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  Certificate authentication failed.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason cert_auth_failed
+$ synology-apm-cli plan tiering get --id 'reason cert_auth_failed' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "cert_auth_failed",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason no_destination
+$ synology-apm-cli plan tiering get --id 'reason no_destination'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  Destination is not set.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason no_destination
+$ synology-apm-cli plan tiering get --id 'reason no_destination' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "no_destination",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason no_versions_to_copy
+$ synology-apm-cli plan tiering get --id 'reason no_versions_to_copy'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason no_versions_to_copy
+$ synology-apm-cli plan tiering get --id 'reason no_versions_to_copy' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "no_versions_to_copy",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason skipped_db_outdated
+$ synology-apm-cli plan tiering get --id 'reason skipped_db_outdated'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  The backup copy destination is running an outdated APM version. Update the system before performing backup copies.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason skipped_db_outdated
+$ synology-apm-cli plan tiering get --id 'reason skipped_db_outdated' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "skipped_db_outdated",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason skipped_nas_encrypted
+$ synology-apm-cli plan tiering get --id 'reason skipped_nas_encrypted'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  The backup location is encrypted, preventing the execution of backup copies.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason skipped_nas_encrypted
+$ synology-apm-cli plan tiering get --id 'reason skipped_nas_encrypted' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "skipped_nas_encrypted",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason skipped_nas_to_external
+$ synology-apm-cli plan tiering get --id 'reason skipped_nas_to_external'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  Backup data on a Synology NAS cannot be copied to remote storage.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason skipped_nas_to_external
+$ synology-apm-cli plan tiering get --id 'reason skipped_nas_to_external' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "skipped_nas_to_external",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}
+
+=== table: reason skipped_source_eq_dest
+$ synology-apm-cli plan tiering get --id 'reason skipped_source_eq_dest'
+exit code: 0
+--- stdout
+Tiering Plan: 30-Day Tiering
+──────────────────────────────────────
+ID:               123e4567-e89b-12d3-a456-426614174020
+Description:      Move old versions to the vault
+
+Tiering Status:   ✗ Unable to perform
+                  The backup copy destination is the same as the assigned backup server, so no backup copies will be created.
+
+Tier After:       30 days
+Destination:      DSM-Storage (MyVault)
+Daily Check Time: 01:30
+Included Servers: 2
+
+=== json: reason skipped_source_eq_dest
+$ synology-apm-cli plan tiering get --id 'reason skipped_source_eq_dest' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+  "name": "30-Day Tiering",
+  "description": "Move old versions to the vault",
+  "tiering_after_days": 30,
+  "destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "server_count": 2,
+  "tiering_status": {
+    "status": "failed",
+    "reason": "skipped_source_eq_dest",
+    "pending_version_count": 0,
+    "remaining_bytes": null
+  },
+  "run_schedule_by_controller_time": true,
+  "daily_check_time": "01:30"
+}

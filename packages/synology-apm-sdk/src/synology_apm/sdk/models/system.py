@@ -5,12 +5,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..enums import WorkloadStatType
-from ._shared import auto_to_dict
+from ._base import _Model
 from .backup_server import BackupServer
 
 
 @dataclass(frozen=True)
-class SiteStorageStats:
+class SiteStorageStats(_Model):
     """Site-wide backup storage statistics.
 
     Attributes:
@@ -32,13 +32,12 @@ class SiteStorageStats:
             return 0.0
         return self.backup_data_reduction_bytes / self.logical_backup_data_bytes * 100
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self, extra={"backup_data_reduction_ratio": round(self.backup_data_reduction_ratio, 1)})
+    def _dict_extra(self) -> dict[str, Any]:
+        return {"backup_data_reduction_ratio": round(self.backup_data_reduction_ratio, 1)}
 
 
 @dataclass(frozen=True)
-class WorkloadTypeStat:
+class WorkloadTypeStat(_Model):
     """Per-type workload count and data usage.
 
     Attributes:
@@ -50,13 +49,9 @@ class WorkloadTypeStat:
     total_count: int
     protected_data_bytes: int
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class WorkloadUsageSummary:
+class WorkloadUsageSummary(_Model):
     """Aggregated workload count and data usage across all workload types.
 
     Attributes:
@@ -74,13 +69,9 @@ class WorkloadUsageSummary:
         """Total protected data size in bytes across all types."""
         return sum(s.protected_data_bytes for s in self.by_type)
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class SiteInfo:
+class SiteInfo(_Model):
     """Complete APM site information.
 
     Attributes:
@@ -101,7 +92,3 @@ class SiteInfo:
     secondary_management_server: BackupServer | None
     site_storage: SiteStorageStats
     workload_usage: WorkloadUsageSummary
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)

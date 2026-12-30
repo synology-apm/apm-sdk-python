@@ -1,0 +1,191 @@
+=== table
+$ synology-apm-cli m365 exchange export list alice@contoso.com
+exit code: 0
+--- stdout
+ Item                     ┃ Version             ┃ Status               ┃ Started             ┃ Finished            ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ alice_archive.pst        │ 2026-04-21 07:30:00 │ Ready to download    │ 2026-04-22 03:15:30 │ 2026-04-22 03:30:00 │ 123e4567-e89b-12d3-a456-426614174086 
+ alice.pst                │ -                   │ Preparing            │ -                   │ -                   │ 123e4567-e89b-12d3-a456-426614174088 
+Showing 2 of 2
+--- stderr
+(Using tenant: tenant-001)
+
+=== json
+$ synology-apm-cli m365 exchange export list alice@contoso.com -o json
+exit code: 0
+--- stdout
+[
+  {
+    "activity_id": "123e4567-e89b-12d3-a456-426614174086",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "workload_id": "123e4567-e89b-12d3-a456-426614174062",
+    "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "is_archive_mail": true,
+    "status": "ready_to_download",
+    "started_at": "2026-04-22T03:15:30+05:30",
+    "finished_at": "2026-04-22T03:30:00+05:30",
+    "version_timestamp": "2026-04-21T07:30:00+05:30",
+    "item": "alice_archive.pst"
+  },
+  {
+    "activity_id": "123e4567-e89b-12d3-a456-426614174088",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "workload_id": "123e4567-e89b-12d3-a456-426614174062",
+    "workload_namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "is_archive_mail": false,
+    "status": "preparing",
+    "started_at": null,
+    "finished_at": null,
+    "version_timestamp": null,
+    "item": "alice.pst"
+  }
+]
+--- stderr
+(Using tenant: tenant-001)
+
+=== yaml
+$ synology-apm-cli m365 exchange export list alice@contoso.com -o yaml
+exit code: 0
+--- stdout
+- activity_id: 123e4567-e89b-12d3-a456-426614174086
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_id: 123e4567-e89b-12d3-a456-426614174062
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  is_archive_mail: true
+  status: ready_to_download
+  started_at: '2026-04-22T03:15:30+05:30'
+  finished_at: '2026-04-22T03:30:00+05:30'
+  version_timestamp: '2026-04-21T07:30:00+05:30'
+  item: alice_archive.pst
+- activity_id: 123e4567-e89b-12d3-a456-426614174088
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_id: 123e4567-e89b-12d3-a456-426614174062
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  is_archive_mail: false
+  status: preparing
+  started_at: null
+  finished_at: null
+  version_timestamp: null
+  item: alice.pst
+
+--- stderr
+(Using tenant: tenant-001)
+
+=== csv
+$ synology-apm-cli m365 exchange export list alice@contoso.com -o csv
+exit code: 0
+--- stdout
+item,version_timestamp,status,started_at,finished_at,activity_id
+alice_archive.pst,2026-04-21T07:30:00+05:30,ready_to_download,2026-04-22T03:15:30+05:30,2026-04-22T03:30:00+05:30,123e4567-e89b-12d3-a456-426614174086
+alice.pst,,preparing,,,123e4567-e89b-12d3-a456-426614174088
+--- stderr
+(Using tenant: tenant-001)
+
+=== retired
+$ synology-apm-cli m365 exchange export list alice@contoso.com --retired
+exit code: 0
+--- stdout
+ Item                     ┃ Version             ┃ Status               ┃ Started             ┃ Finished            ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ alice_archive.pst        │ 2026-04-21 07:30:00 │ Ready to download    │ 2026-04-22 03:15:30 │ 2026-04-22 03:30:00 │ 123e4567-e89b-12d3-a456-426614174086 
+ alice.pst                │ -                   │ Preparing            │ -                   │ -                   │ 123e4567-e89b-12d3-a456-426614174088 
+Showing 2 of 2
+--- stderr
+(Using tenant: tenant-001)
+
+=== page-all table
+$ synology-apm-cli m365 exchange export list alice@contoso.com --limit 1 --page-all -o table
+exit code: 0
+--- stdout
+ Item                     ┃ Version             ┃ Status               ┃ Started             ┃ Finished            ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ alice_archive.pst        │ 2026-04-21 07:30:00 │ Ready to download    │ 2026-04-22 03:15:30 │ 2026-04-22 03:30:00 │ 123e4567-e89b-12d3-a456-426614174086 
+ alice.pst                │ -                   │ Preparing            │ -                   │ -                   │ 123e4567-e89b-12d3-a456-426614174088 
+Showing 2 of 2
+--- stderr
+(Using tenant: tenant-001)
+
+=== page-all json
+$ synology-apm-cli m365 exchange export list alice@contoso.com --limit 1 --page-all -o json
+exit code: 0
+--- stdout
+{"activity_id":"123e4567-e89b-12d3-a456-426614174086","namespace":"123e4567-e89b-12d3-a456-426614174003","workload_id":"123e4567-e89b-12d3-a456-426614174062","workload_namespace":"123e4567-e89b-12d3-a456-426614174003","is_archive_mail":true,"status":"ready_to_download","started_at":"2026-04-22T03:15:30+05:30","finished_at":"2026-04-22T03:30:00+05:30","version_timestamp":"2026-04-21T07:30:00+05:30","item":"alice_archive.pst"}
+{"activity_id":"123e4567-e89b-12d3-a456-426614174088","namespace":"123e4567-e89b-12d3-a456-426614174003","workload_id":"123e4567-e89b-12d3-a456-426614174062","workload_namespace":"123e4567-e89b-12d3-a456-426614174003","is_archive_mail":false,"status":"preparing","started_at":null,"finished_at":null,"version_timestamp":null,"item":"alice.pst"}
+--- stderr
+(Using tenant: tenant-001)
+
+=== page-all yaml
+$ synology-apm-cli m365 exchange export list alice@contoso.com --limit 1 --page-all -o yaml
+exit code: 0
+--- stdout
+---
+- activity_id: 123e4567-e89b-12d3-a456-426614174086
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_id: 123e4567-e89b-12d3-a456-426614174062
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  is_archive_mail: true
+  status: ready_to_download
+  started_at: '2026-04-22T03:15:30+05:30'
+  finished_at: '2026-04-22T03:30:00+05:30'
+  version_timestamp: '2026-04-21T07:30:00+05:30'
+  item: alice_archive.pst
+
+---
+- activity_id: 123e4567-e89b-12d3-a456-426614174088
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  workload_id: 123e4567-e89b-12d3-a456-426614174062
+  workload_namespace: 123e4567-e89b-12d3-a456-426614174003
+  is_archive_mail: false
+  status: preparing
+  started_at: null
+  finished_at: null
+  version_timestamp: null
+  item: alice.pst
+
+--- stderr
+(Using tenant: tenant-001)
+
+=== page-all csv
+$ synology-apm-cli m365 exchange export list alice@contoso.com --limit 1 --page-all -o csv
+exit code: 0
+--- stdout
+item,version_timestamp,status,started_at,finished_at,activity_id
+alice_archive.pst,2026-04-21T07:30:00+05:30,ready_to_download,2026-04-22T03:15:30+05:30,2026-04-22T03:30:00+05:30,123e4567-e89b-12d3-a456-426614174086
+alice.pst,,preparing,,,123e4567-e89b-12d3-a456-426614174088
+--- stderr
+(Using tenant: tenant-001)
+
+=== second page
+$ synology-apm-cli m365 exchange export list alice@contoso.com --limit 1 --offset 1
+exit code: 0
+--- stdout
+ Item                     ┃ Version             ┃ Status               ┃ Started             ┃ Finished            ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ alice.pst                │ -                   │ Preparing            │ -                   │ -                   │ 123e4567-e89b-12d3-a456-426614174088 
+Showing 2–2 of 2
+--- stderr
+(Using tenant: tenant-001)
+
+=== no items
+$ synology-apm-cli m365 exchange export list alice@contoso.com --tenant-id example
+exit code: 0
+--- stdout
+No export tasks found.
+
+=== every label
+$ synology-apm-cli m365 exchange export list alice@contoso.com --limit 100
+exit code: 0
+--- stdout
+ Item                     ┃ Version             ┃ Status               ┃ Started             ┃ Finished            ┃ Activity ID                          
+━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ alice_archive.pst        │ 2026-04-21 07:30:00 │ Ready to download    │ 2026-04-22 03:15:30 │ 2026-04-22 03:30:00 │ 123e4567-e89b-12d3-a456-426614174086 
+ alice_archive.pst        │ 2026-04-21 07:30:00 │ Downloaded           │ 2026-04-22 03:15:30 │ 2026-04-22 03:30:00 │ 123e4567-e89b-12d3-a456-426614174086 
+ alice_archive.pst        │ 2026-04-21 07:30:00 │ Canceled             │ 2026-04-22 03:15:30 │ 2026-04-22 03:30:00 │ 123e4567-e89b-12d3-a456-426614174086 
+ alice_archive.pst        │ 2026-04-21 07:30:00 │ Preparing            │ 2026-04-22 03:15:30 │ 2026-04-22 03:30:00 │ 123e4567-e89b-12d3-a456-426614174086 
+ alice_archive.pst        │ 2026-04-21 07:30:00 │ Expired              │ 2026-04-22 03:15:30 │ 2026-04-22 03:30:00 │ 123e4567-e89b-12d3-a456-426614174086 
+ alice_archive.pst        │ 2026-04-21 07:30:00 │ Failed               │ 2026-04-22 03:15:30 │ 2026-04-22 03:30:00 │ 123e4567-e89b-12d3-a456-426614174086 
+ alice_archive.pst        │ 2026-04-21 07:30:00 │ Warning              │ 2026-04-22 03:15:30 │ 2026-04-22 03:30:00 │ 123e4567-e89b-12d3-a456-426614174086 
+ alice_archive.pst        │ 2026-04-21 07:30:00 │ Unknown              │ 2026-04-22 03:15:30 │ 2026-04-22 03:30:00 │ 123e4567-e89b-12d3-a456-426614174086 
+Showing 8 of 8
+--- stderr
+(Using tenant: tenant-001)

@@ -130,7 +130,7 @@ async def test_list_workloads_quick_count_then_paginates(
         "offset": 0,
     }
     assert page2.kwargs["offset"] == 2
-    assert "Found 3 Exchange user(s)." in capsys.readouterr().out
+    assert "Found 3 Exchange user(s)." in capsys.readouterr().err
 
 async def test_list_workloads_reports_fetch_progress_beyond_one_page(
     capsys: pytest.CaptureFixture[str],
@@ -148,7 +148,7 @@ async def test_list_workloads_reports_fetch_progress_beyond_one_page(
 
     assert len(items) == 501
     assert total == 501
-    assert "Fetching... 500/501" in capsys.readouterr().out
+    assert "Fetching... 500/501" in capsys.readouterr().err
 
 
 # ── _start_workload ───────────────────────────────────────────────────────────
@@ -241,9 +241,10 @@ async def test_start_workload_version_lookup_error_fans_out_to_all_units(
         "version lookup failed: temporarily unavailable",
         "version lookup failed: temporarily unavailable",
     ]
-    out = capsys.readouterr().out
+    out, err = capsys.readouterr()
+    assert out == ""
     assert (
-        "  [!!] alice@contoso.com: failed to get latest version: temporarily unavailable" in out
+        "  [!!] alice@contoso.com: failed to get latest version: temporarily unavailable" in err
     )
 
 async def test_start_workload_unit_not_found_keeps_other_units(tmp_path: Path) -> None:
@@ -282,8 +283,9 @@ async def test_start_workload_unit_apm_error_records_failure(
     assert [(f.unit_label, f.error) for f in failures] == [
         ("mailbox", "start failed: permission denied"),
     ]
-    out = capsys.readouterr().out
-    assert "  [!!] alice@contoso.com (mailbox): failed to start export: permission denied" in out
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "  [!!] alice@contoso.com (mailbox): failed to start export: permission denied" in err
 
 async def test_start_workload_group_domain_starts_single_unit(tmp_path: Path) -> None:
     wl = make_m365_workload(
@@ -356,7 +358,7 @@ async def test_run_no_workloads_returns_zero(
     rc = await em.run(domain, **_run_kwargs())  # type: ignore[arg-type]
 
     assert rc == 0
-    assert "No Exchange workloads found." in capsys.readouterr().out
+    assert "No Exchange workloads found." in capsys.readouterr().err
 
 async def test_run_dry_run_starts_nothing(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -372,7 +374,7 @@ async def test_run_dry_run_starts_nothing(
     rc = await em.run(domain, **_run_kwargs(dry_run=True))  # type: ignore[arg-type]
 
     assert rc == 0
-    assert "[dry-run] No exports started." in capsys.readouterr().out
+    assert "[dry-run] No exports started." in capsys.readouterr().err
     run_export_mock.assert_not_awaited()
 
 async def test_run_cancel_mode_dispatches_to_cancel_all(
@@ -494,7 +496,7 @@ async def test_run_resume_all_downloaded_returns_zero(
     rc = await em.run(domain, **_run_kwargs(resume_csv=str(resume_csv)))  # type: ignore[arg-type]
 
     assert rc == 0
-    assert "All users already downloaded — nothing to do." in capsys.readouterr().out
+    assert "All users already downloaded — nothing to do." in capsys.readouterr().err
     run_export_mock.assert_not_awaited()
 
 
@@ -584,7 +586,7 @@ def test_main_exchange_passes_arguments_to_run(monkeypatch: pytest.MonkeyPatch) 
     }
 
 @pytest.mark.parametrize(
-    "scope_flag,expected_note",
+    ("scope_flag", "expected_note"),
     [
         ("--primary-only", " — primary only"),
         ("--archive-only", " — archive only"),

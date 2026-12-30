@@ -101,7 +101,8 @@ async def test_sandbox_lifecycle(apm: APMClient, live: bool) -> None:
         assert act.sandbox_vm_id is not None
 
         url = await apm.machine.sandboxes.get_console_link(act)
-        assert url.startswith("https://") and "/sharing/" in url
+        assert url.startswith("https://")
+        assert "/sharing/" in url
 
         if live:
             png = await apm.machine.sandboxes.get_screenshot(act, keys=(SandboxKey.SHIFT,), delay_seconds=1)

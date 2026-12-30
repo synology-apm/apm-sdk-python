@@ -1,0 +1,191 @@
+=== answered yes
+$ synology-apm-cli m365 group retire alice@contoso.com --plan 'Compliance Retention'
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm retire? [y/N]: y
+✓ Workload retired: Marketing
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+⚠ Warning: this action is irreversible!
+
+  Workload:     Marketing
+  Retirement Plan: Compliance Retention (123e4567-e89b-12d3-a456-426614174015)
+  Retention:    365 days + latest
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+
+=== answered no
+$ synology-apm-cli m365 group retire alice@contoso.com --plan 'Compliance Retention'
+input: "n\n"
+exit code: 4
+--- stdout
+  Confirm retire? [y/N]: n
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+⚠ Warning: this action is irreversible!
+
+  Workload:     Marketing
+  Retirement Plan: Compliance Retention (123e4567-e89b-12d3-a456-426614174015)
+  Retention:    365 days + latest
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+
+Cancelled.
+
+=== no input
+$ synology-apm-cli --no-input m365 group retire alice@contoso.com --plan 'Compliance Retention'
+exit code: 1
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+⚠ Warning: this action is irreversible!
+
+  Workload:     Marketing
+  Retirement Plan: Compliance Retention (123e4567-e89b-12d3-a456-426614174015)
+  Retention:    365 days + latest
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+✗ Confirmation is required: pass --yes when using --no-input.
+
+=== yes
+$ synology-apm-cli m365 group retire alice@contoso.com --plan 'Compliance Retention' --yes
+exit code: 0
+--- stdout
+✓ Workload retired: Marketing
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+⚠ Warning: this action is irreversible!
+
+  Workload:     Marketing
+  Retirement Plan: Compliance Retention (123e4567-e89b-12d3-a456-426614174015)
+  Retention:    365 days + latest
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+
+=== quiet, answered yes
+$ synology-apm-cli m365 group retire alice@contoso.com --plan 'Compliance Retention' --quiet
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm retire? [y/N]: y
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+⚠ Warning: this action is irreversible!
+
+  Workload:     Marketing
+  Retirement Plan: Compliance Retention (123e4567-e89b-12d3-a456-426614174015)
+  Retention:    365 days + latest
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+
+=== yes quiet
+$ synology-apm-cli m365 group retire alice@contoso.com --plan 'Compliance Retention' --yes --quiet
+exit code: 0
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+⚠ Warning: this action is irreversible!
+
+  Workload:     Marketing
+  Retirement Plan: Compliance Retention (123e4567-e89b-12d3-a456-426614174015)
+  Retention:    365 days + latest
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+
+=== direct
+$ synology-apm-cli m365 group retire --id 'never backed up' --namespace 123e4567-e89b-12d3-a456-426614174003 --plan 123e4567-e89b-12d3-a456-426614174016
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm retire? [y/N]: y
+✓ Workload retired: Marketing
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+⚠ Warning: this action is irreversible!
+
+  Workload:     Marketing
+  Retirement Plan: Keep Forever (123e4567-e89b-12d3-a456-426614174016)
+  Retention:    Keep all
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+
+=== given tenant
+$ synology-apm-cli m365 group retire alice@contoso.com --plan 'Compliance Retention' --tenant-id example
+input: "y\n"
+exit code: 0
+--- stdout
+  Confirm retire? [y/N]: y
+✓ Workload retired: Marketing
+--- stderr
+⚠ Warning: this action is irreversible!
+
+  Workload:     Marketing
+  Retirement Plan: Compliance Retention (123e4567-e89b-12d3-a456-426614174015)
+  Retention:    365 days + latest
+  The workload will be retired and no longer backed up.
+  Existing backup versions will not be deleted immediately.
+
+
+=== no tenant
+$ synology-apm-cli m365 group retire alice@contoso.com --plan 'Compliance Retention'
+exit code: 1
+--- stderr
+✗ No M365 tenant found. Add a tenant in the APM UI or specify --tenant-id.
+
+=== no arguments
+$ synology-apm-cli m365 group retire
+exit code: 2
+--- stderr
+Usage: synology-apm-cli m365 group retire [OPTIONS] [name]
+Try 'synology-apm-cli m365 group retire -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --id.                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli m365 group retire vm-web-01 --id vm --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ <name> cannot be used with --id / --namespace
+
+=== id without namespace
+$ synology-apm-cli m365 group retire --id vm
+exit code: 2
+--- stderr
+✗ --id requires --namespace
+
+=== namespace without id
+$ synology-apm-cli m365 group retire --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ --namespace requires --id
+
+=== no plan
+$ synology-apm-cli m365 group retire alice@contoso.com
+exit code: 2
+--- stderr
+Usage: synology-apm-cli m365 group retire [OPTIONS] [name]
+Try 'synology-apm-cli m365 group retire -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing --plan.                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== already retired
+$ synology-apm-cli m365 group retire alice@contoso.com --plan 'Compliance Retention'
+exit code: 1
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+✗ Workload 'Marketing' is already retired.
+
+=== unknown workload
+$ synology-apm-cli m365 group retire alice@contoso.com --plan 'Compliance Retention'
+exit code: 1
+--- stderr
+(Using tenant: 123e4567-e89b-12d3-a456-426614174092)
+✗ Workload not found: alice@contoso.com

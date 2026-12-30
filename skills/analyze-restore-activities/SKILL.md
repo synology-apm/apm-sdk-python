@@ -20,7 +20,8 @@ relies on (list vs. get field completeness, pagination, permission modes).
 3. Set aside activities whose `restore_type` is `instant_sandbox`: they are recovery drills
    (see [sandbox-recovery-drill](../sandbox-recovery-drill/SKILL.md)), not restores. Report
    them separately; a drill normally ends `canceled` when its sandbox is cleaned up, so that is
-   not a failure.
+   not a failure. Its log can still hold errors: call `get_restore_activity` for the drills, or, when
+   there are many, for those that did not end `canceled`, and look for `log_entries` of level `error`.
 
 4. Group the remaining results by `status` into three buckets (covering all 10 statuses a
    restore other than a drill can have, so none is silently dropped):
@@ -34,15 +35,18 @@ relies on (list vs. get field completeness, pagination, permission modes).
 
 6. Identify patterns:
    - **Frequent restores of the same workload**: may indicate data quality issues
-   - **Long restore durations**: `finished_at - started_at` > expected
+   - **Long restore durations**: `duration_seconds` > expected
    - **Failed restores**: collect error messages and look for common causes
 
 7. Present:
    - Summary: total restores, success rate, average duration
-   - Failed restores: workload name, error message, timestamp
+   - Failed restores: workload name, `operator` (who started it), error message, timestamp
    - Most-restored workloads in the period (sorted by restore count)
-   - Recovery drills (if any): count and outcome
+   - Recovery drills (if any): count, `operator`, outcome, and errors in their logs
    - Any anomalies or recommendations
+
+   With no restores besides drills, say so with the window, leave out the rates and averages, and
+   present the drills alone.
 
 8. If the user asks about a specific restore or workload, call `get_restore_activity` by
    `activity_id` for full detail.

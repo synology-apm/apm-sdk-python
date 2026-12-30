@@ -1,0 +1,149 @@
+=== answered yes
+$ synology-apm-cli m365 exchange export cancel alice@contoso.com --id 123e4567-e89b-12d3-a456-426614174086
+input: "y\n"
+exit code: 0
+--- stdout
+
+  Confirm? [y/N]: y
+✓ Export task 123e4567-e89b-12d3-a456-426614174086 canceled.
+--- stderr
+(Using tenant: tenant-001)
+⚠ Confirm cancel export task?
+  Activity: 123e4567-e89b-12d3-a456-426614174086
+  Source:   alice_archive.pst
+  Started:  2026-04-22 03:15:30
+
+=== answered no
+$ synology-apm-cli m365 exchange export cancel alice@contoso.com --id 123e4567-e89b-12d3-a456-426614174086
+input: "n\n"
+exit code: 4
+--- stdout
+
+  Confirm? [y/N]: n
+--- stderr
+(Using tenant: tenant-001)
+⚠ Confirm cancel export task?
+  Activity: 123e4567-e89b-12d3-a456-426614174086
+  Source:   alice_archive.pst
+  Started:  2026-04-22 03:15:30
+
+Cancelled.
+
+=== no input
+$ synology-apm-cli --no-input m365 exchange export cancel alice@contoso.com --id 123e4567-e89b-12d3-a456-426614174086
+exit code: 1
+--- stderr
+(Using tenant: tenant-001)
+⚠ Confirm cancel export task?
+  Activity: 123e4567-e89b-12d3-a456-426614174086
+  Source:   alice_archive.pst
+  Started:  2026-04-22 03:15:30
+✗ Confirmation is required: pass --yes when using --no-input.
+
+=== yes
+$ synology-apm-cli m365 exchange export cancel alice@contoso.com --id 123e4567-e89b-12d3-a456-426614174086 --yes
+exit code: 0
+--- stdout
+✓ Export task 123e4567-e89b-12d3-a456-426614174086 canceled.
+--- stderr
+(Using tenant: tenant-001)
+
+=== quiet, answered yes
+$ synology-apm-cli m365 exchange export cancel alice@contoso.com --id 123e4567-e89b-12d3-a456-426614174086 --quiet
+input: "y\n"
+exit code: 0
+--- stdout
+
+  Confirm? [y/N]: y
+--- stderr
+(Using tenant: tenant-001)
+⚠ Confirm cancel export task?
+  Activity: 123e4567-e89b-12d3-a456-426614174086
+  Source:   alice_archive.pst
+  Started:  2026-04-22 03:15:30
+
+=== yes quiet
+$ synology-apm-cli m365 exchange export cancel alice@contoso.com --id 123e4567-e89b-12d3-a456-426614174086 --yes --quiet
+exit code: 0
+--- stderr
+(Using tenant: tenant-001)
+
+=== direct
+$ synology-apm-cli m365 exchange export cancel --workload-id 'never backed up' --namespace 123e4567-e89b-12d3-a456-426614174003 --id 123e4567-e89b-12d3-a456-426614174088
+input: "y\n"
+exit code: 0
+--- stdout
+
+  Confirm? [y/N]: y
+✓ Export task 123e4567-e89b-12d3-a456-426614174088 canceled.
+--- stderr
+(Using tenant: tenant-001)
+⚠ Confirm cancel export task?
+  Activity: 123e4567-e89b-12d3-a456-426614174088
+  Source:   alice.pst
+  Started:  -
+
+=== given tenant
+$ synology-apm-cli m365 exchange export cancel alice@contoso.com --id 123e4567-e89b-12d3-a456-426614174086 --tenant-id example
+input: "y\n"
+exit code: 0
+--- stdout
+
+  Confirm? [y/N]: y
+✓ Export task 123e4567-e89b-12d3-a456-426614174086 canceled.
+--- stderr
+⚠ Confirm cancel export task?
+  Activity: 123e4567-e89b-12d3-a456-426614174086
+  Source:   alice_archive.pst
+  Started:  2026-04-22 03:15:30
+
+=== no tenant
+$ synology-apm-cli m365 exchange export cancel alice@contoso.com --id 123e4567-e89b-12d3-a456-426614174086
+exit code: 1
+--- stderr
+✗ No M365 tenant found. Add a tenant in the APM UI or specify --tenant-id.
+
+=== no arguments
+$ synology-apm-cli m365 exchange export cancel
+exit code: 2
+--- stderr
+Usage: synology-apm-cli m365 exchange export cancel [OPTIONS] [name]
+Try 'synology-apm-cli m365 exchange export cancel -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --workload-id.                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli m365 exchange export cancel vm-web-01 --workload-id vm --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ <name> cannot be used with --workload-id / --namespace
+
+=== id without namespace
+$ synology-apm-cli m365 exchange export cancel --workload-id vm
+exit code: 2
+--- stderr
+✗ --workload-id requires --namespace
+
+=== namespace without id
+$ synology-apm-cli m365 exchange export cancel --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 2
+--- stderr
+✗ --namespace requires --workload-id
+
+=== no activity
+$ synology-apm-cli m365 exchange export cancel alice@contoso.com
+exit code: 2
+--- stderr
+Usage: synology-apm-cli m365 exchange export cancel [OPTIONS] [name]
+Try 'synology-apm-cli m365 exchange export cancel -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing --id.                                                                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== unknown activity
+$ synology-apm-cli m365 exchange export cancel alice@contoso.com --id 123e4567-e89b-12d3-a456-426614174097
+exit code: 1
+--- stderr
+(Using tenant: tenant-001)
+✗ Activity '123e4567-e89b-12d3-a456-426614174097' not found.

@@ -1,4 +1,6 @@
 SPHINXBUILD   ?= sphinx-build
+# A warning fails the build, after all of them are reported.
+SPHINXOPTS    ?= -W --keep-going
 SOURCEDIR     = .
 BUILDDIR      = _build
 APIDOCDIR     = api
@@ -24,9 +26,9 @@ sync:
 	uv sync --group docs
 
 apidoc: sync
-	uv run sphinx-apidoc --implicit-namespaces -o $(APIDOCDIR) $(PACKAGE_SRC) $(PACKAGE)/_http.py --separate --module-first --no-toc -f -q
+	uv run sphinx-apidoc --implicit-namespaces -o $(APIDOCDIR) $(PACKAGE_SRC) $(PACKAGE)/_transport --separate --module-first --no-toc -f -q
 
 html: clean apidoc
-	uv run $(SPHINXBUILD) -b html $(SOURCEDIR) $(BUILDDIR)/html $(O)
+	uv run $(SPHINXBUILD) -b html $(SPHINXOPTS) $(SOURCEDIR) $(BUILDDIR)/html $(O)
 	@echo ""
 	@echo "Build finished. Open $(BUILDDIR)/html/index.html to view."

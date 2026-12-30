@@ -7,26 +7,28 @@ test_m365_mail_export_group.py.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from synology_apm.sdk.collections.m365_mail_export import (
     ExchangeExportCollection,
     GroupExportCollection,
-    M365ExportStartResult,
     _parse_export_activity,
 )
 from synology_apm.sdk.enums import M365ExportStatus, M365WorkloadType, WorkloadCategory, WorkloadStatus
 from synology_apm.sdk.exceptions import ResourceNotReadyError
 from synology_apm.sdk.models.activity import M365ExportActivity
 from synology_apm.sdk.models.location import LocationInfo
+from synology_apm.sdk.models.m365_export import M365ExportStartResult
 from synology_apm.sdk.models.protection_plan import ProtectionPlan
 from synology_apm.sdk.models.version import VersionLocation
 from synology_apm.sdk.models.version import WorkloadVersion as _WV
 from synology_apm.sdk.models.workload import M365GroupInfo, M365UserInfo, M365Workload
-from tests.unit.sdk.conftest import BASE_URL, assert_resource_error, make_session, null_out
+from tests.unit.sdk.conftest import BASE_URL, assert_resource_error, make_session, null_out, patched_session
 
 TENANT_ID = "tenant-aaa-001"
 EXCHANGE_WORKLOAD_UID = "wl-m365-uid-001"
@@ -263,7 +265,6 @@ def _make_group_export_activity(
 
 @pytest.mark.asyncio
 async def test_exchange_export_list_returns_activities() -> None:
-    """ExchangeExportCollection.list() returns a list of M365ExportActivity."""
     from unittest.mock import AsyncMock, patch
 
     from synology_apm.sdk.collections.m365_mail_export import ExchangeExportCollection
@@ -410,16 +411,15 @@ async def test_exchange_export_list_sends_correct_params() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("collection_class,workload,expected_namespace", [
-    (ExchangeExportCollection, SAMPLE_M365_EXCHANGE_WL_OBJ, EXCHANGE_NAMESPACE),
-    (GroupExportCollection, SAMPLE_M365_GROUP_WL_OBJ, GROUP_NAMESPACE),
+@pytest.mark.parametrize(("collection_class", "workload"), [
+    (ExchangeExportCollection, SAMPLE_M365_EXCHANGE_WL_OBJ),
+    (GroupExportCollection, SAMPLE_M365_GROUP_WL_OBJ),
 ])
-async def test_export_list_sends_tunnel_header(
+async def test_export_list_sends_no_tunnel_header(
     collection_class: type[ExchangeExportCollection] | type[GroupExportCollection],
     workload: M365Workload,
-    expected_namespace: str,
 ) -> None:
-    """list() includes the x-syno-tunnel-route header for both exchange and group collections."""
+    """list() sends no x-syno-tunnel-route header: APM rejects the listing with it."""
     from unittest.mock import AsyncMock, patch
 
     session = make_session()
@@ -430,12 +430,36 @@ async def test_export_list_sends_tunnel_header(
         await col.list(workload)
 
     mock_get.assert_called_once()
-    headers = mock_get.call_args[1]["headers"]
-    assert headers["x-syno-tunnel-route"] == expected_namespace
+    assert not mock_get.call_args.kwargs.get("headers")
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("collection_class,workload", [
+@pytest.mark.parametrize(("collection_class", "workload"), [
+    (ExchangeExportCollection, SAMPLE_M365_EXCHANGE_WL_OBJ),
+    (GroupExportCollection, SAMPLE_M365_GROUP_WL_OBJ),
+])
+async def test_export_list_ends_the_time_range_a_day_ahead(
+    collection_class: type[ExchangeExportCollection] | type[GroupExportCollection],
+    workload: M365Workload,
+) -> None:
+    """list() sends a range end one day past the current time; APM returns no exports without one."""
+    session = make_session()
+
+    with patch.object(session, "get", new_callable=AsyncMock) as mock_get:
+        mock_get.return_value = {"activities": [], "total": 0}
+        before = int(datetime.now(UTC).timestamp())
+        await collection_class(session).list(workload, limit=25, offset=50)
+        after = int(datetime.now(UTC).timestamp())
+
+    params = dict(mock_get.call_args.kwargs["params"])
+    assert before + 86400 <= int(params.pop("rangeEndTime")) <= after + 86400
+    assert params == {
+        "offset": 50, "limit": 25, "workload.uid": workload.workload_id, "workload.namespace": workload.namespace,
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("collection_class", "workload"), [
     (ExchangeExportCollection, SAMPLE_M365_EXCHANGE_WL_OBJ),
     (GroupExportCollection, SAMPLE_M365_GROUP_WL_OBJ),
 ])
@@ -459,7 +483,7 @@ async def test_export_list_survives_null_activities_key(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("collection_class,activity", [
+@pytest.mark.parametrize(("collection_class", "activity"), [
     (ExchangeExportCollection, _make_exchange_export_activity()),
     (GroupExportCollection, _make_group_export_activity()),
 ])
@@ -482,7 +506,7 @@ async def test_export_get_download_url_by_activity_survives_null_url(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("collection_class,start_result", [
+@pytest.mark.parametrize(("collection_class", "start_result"), [
     (ExchangeExportCollection, _make_exchange_start_result()),
     (GroupExportCollection, _make_group_start_result()),
 ])
@@ -544,6 +568,27 @@ async def test_exchange_export_start_sends_start_export_request() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("collection_cls", [ExchangeExportCollection, GroupExportCollection])
+async def test_export_start_escapes_ids_in_request_paths(
+    collection_cls: type[ExchangeExportCollection] | type[GroupExportCollection],
+) -> None:
+    """Reserved characters in an ID stay inside their own path segment in both requests."""
+    session = make_session()
+    workload = replace(SAMPLE_M365_EXCHANGE_WL_OBJ, namespace="ns/1", workload_id="wl?1")
+    version = replace(_make_exchange_export_version(), portal_version_id="4/..")
+
+    with patch.object(session, "get", new_callable=AsyncMock) as mock_get, \
+         patch.object(session, "post", new_callable=AsyncMock) as mock_post:
+        mock_get.return_value = {"folderList": [{"id": "folder-1"}]}
+        mock_post.return_value = {"provideLink": True, "taskExecutionId": "188"}
+        await collection_cls(session).start(workload, version)
+
+    versions_path = "/portal/api/v1/portal/microsoft365/workloads/ns%2F1/wl%3F1/exchange/mail/versions/4%2F.."
+    assert mock_get.call_args[0][0] == f"{versions_path}/folders"
+    assert mock_post.call_args[0][0] == f"{versions_path}/start_export"
+
+
+@pytest.mark.asyncio
 async def test_exchange_export_start_raises_when_no_portal_version_id() -> None:
     """ExchangeExportCollection.start() raises ResourceNotFoundError when version.portal_version_id is empty."""
     from datetime import datetime
@@ -591,7 +636,7 @@ async def test_exchange_export_cancel_sends_correct_body() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("collection_class,activity,expected_namespace,expected_wl_id,expected_exec_id", [
+@pytest.mark.parametrize(("collection_class", "activity", "expected_namespace", "expected_wl_id", "expected_exec_id"), [
     (
         ExchangeExportCollection,
         _make_exchange_export_activity(),
@@ -637,7 +682,7 @@ async def test_export_get_download_url_by_activity_returns_url(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("collection_class,start_result,expected_namespace", [
+@pytest.mark.parametrize(("collection_class", "start_result", "expected_namespace"), [
     (ExchangeExportCollection, _make_exchange_start_result(), EXCHANGE_NAMESPACE),
     (GroupExportCollection, _make_group_start_result(), GROUP_NAMESPACE),
 ])
@@ -672,7 +717,6 @@ async def test_export_get_download_url_by_ready_result_sends_full_body(
 
 @pytest.mark.asyncio
 async def test_exchange_export_get_download_url_by_ready_result_raises_when_not_ready() -> None:
-    """get_download_url_by_ready_result() raises ResourceNotReadyError when ready_to_download=False."""
     from synology_apm.sdk.collections.m365_mail_export import ExchangeExportCollection
 
     session = make_session()
@@ -797,7 +841,7 @@ async def test_exchange_export_start_raises_not_found_for_unknown_location_id() 
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("collection_class,start_result,matching_activity,raw_activities", [
+@pytest.mark.parametrize(("collection_class", "start_result", "matching_activity", "raw_activities"), [
     (
         ExchangeExportCollection,
         _make_exchange_start_result(),
@@ -833,7 +877,67 @@ async def test_export_get_activity_by_result_returns_matching_activity(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("collection_class,start_result", [
+@pytest.mark.parametrize(("collection_class", "start_result", "raw_activity"), [
+    (ExchangeExportCollection, _make_exchange_start_result(), SAMPLE_EXCHANGE_EXPORT_ACTIVITY),
+    (GroupExportCollection, _make_group_start_result(), SAMPLE_GROUP_EXPORT_ACTIVITY),
+])
+@pytest.mark.parametrize("listed", [True, False], ids=["on_second_page", "not_listed"])
+async def test_export_get_activity_by_result_reads_every_page(
+    collection_class: type[ExchangeExportCollection] | type[GroupExportCollection],
+    start_result: M365ExportStartResult,
+    raw_activity: dict[str, Any],
+    listed: bool,
+) -> None:
+    """get_activity_by_result() finds an export behind 500 others, and returns None only after the last page."""
+    other = {**raw_activity, "uid": "other", "spec": {**raw_activity["spec"], "executionId": "other"}}
+    rows = [other] * 500 + [raw_activity if listed else other]
+    requested: list[tuple[int, int]] = []
+
+    async def get(path: str, params: Any = None, headers: Any = None) -> dict[str, Any]:
+        query = dict(params)
+        offset, limit = query["offset"], query["limit"]
+        requested.append((offset, limit))
+        return {"activities": rows[offset:offset + limit], "total": len(rows)}
+
+    session = make_session()
+    with patched_session(session, get=get):
+        activity = await collection_class(session).get_activity_by_result(start_result)
+
+    assert (activity.activity_id if activity else None) == (raw_activity["uid"] if listed else None)
+    assert requested == [(0, 500), (500, 500)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("collection_class", "start_result", "raw_activity"), [
+    (ExchangeExportCollection, _make_exchange_start_result(), SAMPLE_EXCHANGE_EXPORT_ACTIVITY),
+    (GroupExportCollection, _make_group_start_result(), SAMPLE_GROUP_EXPORT_ACTIVITY),
+])
+async def test_export_get_activity_by_result_stops_at_an_empty_page(
+    collection_class: type[ExchangeExportCollection] | type[GroupExportCollection],
+    start_result: M365ExportStartResult,
+    raw_activity: dict[str, Any],
+) -> None:
+    """get_activity_by_result() returns None at the first empty page, although the total promises more."""
+    other = {**raw_activity, "uid": "other", "spec": {**raw_activity["spec"], "executionId": "other"}}
+    rows = [other] * 30
+    requested: list[tuple[int, int]] = []
+
+    async def get(path: str, params: Any = None, headers: Any = None) -> dict[str, Any]:
+        query = dict(params)
+        offset, limit = query["offset"], query["limit"]
+        requested.append((offset, limit))
+        return {"activities": rows[offset:offset + limit], "total": 100_000}
+
+    session = make_session()
+    with patched_session(session, get=get):
+        activity = await collection_class(session).get_activity_by_result(start_result)
+
+    assert activity is None
+    assert requested == [(0, 500), (500, 500)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("collection_class", "start_result"), [
     (ExchangeExportCollection, _make_exchange_start_result()),
     (GroupExportCollection, _make_group_start_result()),
 ])
@@ -841,7 +945,6 @@ async def test_export_get_activity_by_result_returns_none_when_not_found(
     collection_class: type[ExchangeExportCollection] | type[GroupExportCollection],
     start_result: M365ExportStartResult,
 ) -> None:
-    """get_activity_by_result() returns None when no activity matches."""
     from unittest.mock import AsyncMock, patch
 
     session = make_session()
@@ -896,7 +999,6 @@ async def test_exchange_export_list_parses_version_timestamp() -> None:
 
 @pytest.mark.asyncio
 async def test_exchange_export_list_preparing_sets_finished_at_none() -> None:
-    """ExchangeExportCollection.list() sets finished_at=None when status is PREPARING."""
     from unittest.mock import AsyncMock, patch
 
     from synology_apm.sdk.collections.m365_mail_export import ExchangeExportCollection
@@ -924,7 +1026,6 @@ async def test_exchange_export_list_preparing_sets_finished_at_none() -> None:
 
 @pytest.mark.asyncio
 async def test_exchange_export_get_download_url_by_activity_raises_when_preparing() -> None:
-    """get_download_url_by_activity() raises ResourceNotReadyError when activity status is PREPARING."""
     from synology_apm.sdk.collections.m365_mail_export import ExchangeExportCollection
 
     session = make_session()
@@ -940,7 +1041,6 @@ async def test_exchange_export_get_download_url_by_activity_raises_when_preparin
 
 @pytest.mark.asyncio
 async def test_exchange_export_start_sends_is_group_false() -> None:
-    """ExchangeExportCollection.start() sends isGroup=False."""
     from unittest.mock import AsyncMock, patch
 
     from synology_apm.sdk.collections.m365_mail_export import ExchangeExportCollection
@@ -971,7 +1071,6 @@ async def test_exchange_export_start_sends_is_group_false() -> None:
 
 @pytest.mark.asyncio
 async def test_exchange_export_start_raises_not_found_when_folder_list_empty() -> None:
-    """ExchangeExportCollection.start() raises ResourceNotFoundError when the folder list is empty."""
     from unittest.mock import AsyncMock, patch
 
     from synology_apm.sdk.collections.m365_mail_export import ExchangeExportCollection

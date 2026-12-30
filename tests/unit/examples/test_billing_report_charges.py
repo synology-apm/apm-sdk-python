@@ -41,7 +41,7 @@ _111_MIB = 111 * 2**20
 
 
 @pytest.mark.parametrize(
-    "amount,expected",
+    ("amount", "expected"),
     [
         (0.0, "$0.00"),
         (0.1, "$0.10"),

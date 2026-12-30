@@ -5,23 +5,25 @@ from typing import Any
 
 from fastmcp import Context
 
-from synology_apm.mcp._helpers import LIST_RESULT_SUFFIX, ToolResult, get_tool, list_tool
+from synology_apm.mcp._helpers import LIST_RESULT_SUFFIX, LimitParam, OffsetParam, ToolResult, get_result, list_result
+from synology_apm.mcp._models import RetirementPlanChanges, RetirementPlanInput
 from synology_apm.mcp._registrar import ToolRegistrar
-from synology_apm.mcp._security import DESTRUCTIVE_PREVIEW_SUFFIX, run_audited_tool
-from synology_apm.mcp.tools.plans.common import register_delete_plan_tool
-from synology_apm.sdk import APMClient, RetirementPlanCreateRequest
+from synology_apm.mcp._requests import retirement_plan_request, updated_input
+from synology_apm.mcp._security import DESTRUCTIVE_PREVIEW_SUFFIX, audit_params, run_audited_tool
+from synology_apm.mcp.tools.plans.common import plan_and_changes, register_delete_plan_tool
+from synology_apm.sdk import APMClient
 
 
-def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
-    @registrar.tool(description=f"List retirement plans. Filter by name. {LIST_RESULT_SUFFIX}")
+def register(registrar: ToolRegistrar) -> None:
+    @registrar.tool(description=f"List retirement plans. keyword matches the name. {LIST_RESULT_SUFFIX}")
     async def list_retirement_plans(
         ctx: Context,
         keyword: str | None = None,
-        limit: int = 100,
-        offset: int = 0,
+        limit: LimitParam = 100,
+        offset: OffsetParam = 0,
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
-        return await list_tool(
+        return await list_result(
             apm.retirement_plans.list(keyword=keyword, limit=limit, offset=offset),
             lambda x: x.to_dict(),
             offset=offset,
@@ -33,64 +35,31 @@ def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
         plan_id: str,
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
-        return await get_tool(apm.retirement_plans.get(plan_id), lambda x: x.to_dict())
+        return await get_result(apm.retirement_plans.get(plan_id), lambda x: x.to_dict())
 
-    @registrar.tool("admin", description="Create a retirement plan. retention_days=None keeps versions indefinitely.")
-    async def create_retirement_plan(
-        ctx: Context,
-        name: str,
-        retention_days: int | None = None,
-        keep_latest_version: bool = True,
-        description: str = "",
-        run_schedule_by_controller_time: bool = False,
-    ) -> ToolResult:
+    @registrar.tool("admin", description=(
+        "Create a retirement plan. plan has the shape get_retirement_plan returns; only name is required."
+    ))
+    async def create_retirement_plan(ctx: Context, plan: RetirementPlanInput) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
 
         async def _create() -> dict[str, Any]:
-            plan = await apm.retirement_plans.create(
-                RetirementPlanCreateRequest(
-                    name=name,
-                    retention_days=retention_days,
-                    keep_latest_version=keep_latest_version,
-                    description=description,
-                    run_schedule_by_controller_time=run_schedule_by_controller_time,
-                )
-            )
-            return plan.to_dict()
+            return (await apm.retirement_plans.create(retirement_plan_request(plan))).to_dict()
 
-        return await run_audited_tool(_create(), action="create_retirement_plan", params={"name": name})
+        return await run_audited_tool(_create(), "create_retirement_plan", audit_params(plan=plan))
 
-    @registrar.tool("admin", description=(
-        "Update an existing retirement plan by ID. All fields except run_schedule_by_controller_time "
-        "(defaults to false, resetting it if omitted) must be supplied explicitly — call "
-        "get_retirement_plan first and resupply its current values for anything you don't intend to "
-        "change."
+    @registrar.tool("admin", idempotent=True, description=(
+        "Update a retirement plan by ID. plan holds only what changes: an omitted field keeps its current value."
     ))
-    async def update_retirement_plan(
-        ctx: Context,
-        plan_id: str,
-        name: str,
-        retention_days: int | None,
-        keep_latest_version: bool,
-        description: str,
-        run_schedule_by_controller_time: bool = False,
-    ) -> ToolResult:
+    async def update_retirement_plan(ctx: Context, plan_id: str, plan: RetirementPlanChanges) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
 
         async def _update() -> dict[str, Any]:
-            updated = await apm.retirement_plans.update(
-                plan_id,
-                RetirementPlanCreateRequest(
-                    name=name,
-                    retention_days=retention_days,
-                    keep_latest_version=keep_latest_version,
-                    description=description,
-                    run_schedule_by_controller_time=run_schedule_by_controller_time,
-                ),
-            )
-            return updated.to_dict()
+            current, given = await plan_and_changes(apm.retirement_plans.get, plan_id, plan)
+            request = retirement_plan_request(updated_input("plan", current.to_dict(), given, RetirementPlanInput))
+            return (await apm.retirement_plans.update(plan_id, request)).to_dict()
 
-        return await run_audited_tool(_update(), action="update_retirement_plan", params={"plan_id": plan_id})
+        return await run_audited_tool(_update(), "update_retirement_plan", audit_params(plan_id=plan_id, plan=plan))
 
     register_delete_plan_tool(
         registrar,

@@ -19,7 +19,7 @@ from ..enums import (
     WeekDay,
     WorkloadCategory,
 )
-from ._shared import auto_to_dict
+from ._base import _Model
 from .backup_server import BackupServer
 from .location import LocationInfo
 from .remote_storage import RemoteStorage
@@ -28,7 +28,7 @@ from .remote_storage import RemoteStorage
 
 
 @dataclass(frozen=True)
-class ProtectionSchedule:
+class ProtectionSchedule(_Model):
     """Backup schedule configuration.
 
     Attributes:
@@ -43,22 +43,18 @@ class ProtectionSchedule:
     start_time: time | None
     weekdays: tuple[WeekDay, ...] = ()
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(
-            self,
-            exclude=frozenset({"weekdays", "start_time"}),
-            extra={
-                "weekdays": [d.name.lower() for d in sorted(self.weekdays, key=lambda w: w.value)],
-                "start_time": (
-                    f"{self.start_time.hour:02d}:{self.start_time.minute:02d}" if self.start_time else None
-                ),
-            },
-        )
+    _dict_exclude = frozenset({"weekdays", "start_time"})
+
+    def _dict_extra(self) -> dict[str, Any]:
+        # start_time is excluded and added back so that it keeps its place after weekdays.
+        return {
+            "weekdays": [d.name.lower() for d in sorted(self.weekdays, key=lambda w: w.value)],
+            "start_time": self.start_time,
+        }
 
 
 @dataclass(frozen=True)
-class GFSRetention:
+class GFSRetention(_Model):
     """GFS (Grandfather-Father-Son) rotation retention policy details.
 
     Attributes:
@@ -72,13 +68,9 @@ class GFSRetention:
     monthly_versions: int
     yearly_versions: int
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class ProtectionRetentionPolicy:
+class ProtectionRetentionPolicy(_Model):
     """Version retention policy for a Protection Plan.
 
     Attributes:
@@ -96,32 +88,24 @@ class ProtectionRetentionPolicy:
     versions: int | None = None
     gfs: GFSRetention | None = None
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class ProtectionPlanPolicy:
+class ProtectionPlanPolicy(_Model):
     """Combined schedule and retention policy for a backup or Backup Copy.
 
     Attributes:
         retention: Version retention policy.
-        schedule:  Schedule settings; None for list() results.
+        schedule:  Schedule settings, with frequency MANUAL for an on-demand plan; None if APM reports none.
     """
     retention: ProtectionRetentionPolicy
     schedule: ProtectionSchedule | None
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
 
 
 # ── Backup Copy status (read-only) ───────────────────────────────────────
 
 
 @dataclass(frozen=True)
-class PlanBackupCopyStatus:
+class PlanBackupCopyStatus(_Model):
     """Backup copy status summary for a Protection Plan.
 
     Attributes:
@@ -140,16 +124,12 @@ class PlanBackupCopyStatus:
     remaining_bytes: int | None = None
     skipped_workload_count: int = 0
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 # ── Backup Copy config (read / write) ───────────────────────────────────
 
 
 @dataclass(frozen=True)
-class BackupCopyPolicy:
+class BackupCopyPolicy(_Model):
     """Backup Copy configuration as read from a Protection Plan (read-only).
 
     To modify Backup Copy settings, use BackupCopyConfig in create()/update() requests.
@@ -164,10 +144,6 @@ class BackupCopyPolicy:
     destination: LocationInfo
     retention: ProtectionRetentionPolicy
     schedule: ProtectionSchedule
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
 
 
 @dataclass(frozen=True)
@@ -190,7 +166,7 @@ class BackupCopyConfig:
 
 
 @dataclass(frozen=True)
-class MachineVmConfig:
+class MachineVmConfig(_Model):
     """VM workload advanced settings.
 
     Attributes:
@@ -206,13 +182,9 @@ class MachineVmConfig:
     enable_datastore_usage_detection: bool = False
     datastore_min_free_space_percent: int = 10
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class MachinePcConfig:
+class MachinePcConfig(_Model):
     """PC workload advanced settings (Windows and macOS).
 
     Attributes:
@@ -224,13 +196,9 @@ class MachinePcConfig:
     wake_for_backup: bool = False
     prevent_sleep_during_backup: bool = False
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class MachinePsConfig:
+class MachinePsConfig(_Model):
     """Physical server workload advanced settings.
 
     Attributes:
@@ -248,13 +216,9 @@ class MachinePsConfig:
     wake_for_backup: bool = False
     prevent_sleep_during_backup: bool = False
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class MachineDbConfig:
+class MachineDbConfig(_Model):
     """Database processing configuration (applies when DB backup is enabled).
 
     Attributes:
@@ -266,13 +230,15 @@ class MachineDbConfig:
     mssql_log_setting: MssqlLogSetting = MssqlLogSetting.DO_NOT_TRUNCATE
     oracle_log_setting: OracleLogSetting = OracleLogSetting.DO_NOT_DELETE
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
+
+def _validate_backup_window_hour(day: WeekDay, hour: int) -> None:
+    """Called on construction, and again for each request: allowed_hours is a mutable dict."""
+    if not 0 <= hour <= 23:
+        raise ValueError(f"Backup window hour {hour} for {day.name} is out of range 0-23.")
 
 
 @dataclass(frozen=True)
-class MachineBackupWindow:
+class MachineBackupWindow(_Model):
     """Allowed time slots for backup execution.
 
     Attributes:
@@ -289,35 +255,29 @@ class MachineBackupWindow:
     enabled: bool
     allowed_hours: dict[WeekDay, frozenset[int]] = field(default_factory=dict)
 
+    _dict_exclude = frozenset({"allowed_hours"})
+
     def __post_init__(self) -> None:
         if not self.enabled:
             return
         for day, hours in self.allowed_hours.items():
             for h in hours:
-                if not 0 <= h <= 23:
-                    raise ValueError(
-                        f"Backup window hour {h} for {day.name} is out of range 0-23."
-                    )
+                _validate_backup_window_hour(day, h)
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(
-            self,
-            exclude=frozenset({"allowed_hours"}),
-            extra={
-                "allowed_hours": {
-                    day.name.lower(): sorted(hours)
-                    for day, hours in sorted(self.allowed_hours.items(), key=lambda x: x[0].value)
-                },
+    def _dict_extra(self) -> dict[str, Any]:
+        return {
+            "allowed_hours": {
+                day.name.lower(): sorted(hours)
+                for day, hours in sorted(self.allowed_hours.items(), key=lambda x: x[0].value)
             },
-        )
+        }
 
 
 # ── Per-task config ──────────────────────────────────────────────────────
 
 
 @dataclass(frozen=True)
-class EventTriggerConfig:
+class EventTriggerConfig(_Model):
     """Event-triggered backup settings for PC/Mac tasks.
 
     Attributes:
@@ -337,6 +297,8 @@ class EventTriggerConfig:
     on_startup: bool = False
     min_interval: timedelta = field(default_factory=lambda: timedelta(hours=1))
 
+    _dict_exclude = frozenset({"min_interval"})
+
     def __post_init__(self) -> None:
         if not (self.on_sign_out or self.on_lock or self.on_startup):
             raise ValueError(
@@ -345,17 +307,12 @@ class EventTriggerConfig:
         if self.min_interval.total_seconds() <= 0:
             raise ValueError("min_interval must be a positive duration.")
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(
-            self,
-            exclude=frozenset({"min_interval"}),
-            extra={"min_interval_seconds": int(self.min_interval.total_seconds())},
-        )
+    def _dict_extra(self) -> dict[str, Any]:
+        return {"min_interval_seconds": int(self.min_interval.total_seconds())}
 
 
 @dataclass(frozen=True)
-class MachineTaskSchedule:
+class MachineTaskSchedule(_Model):
     """Per-task backup schedule for an individual task entry in a DEVICE plan.
 
     For MachineWorkloadType.PC tasks, time_schedule and event_trigger combine into one of four
@@ -371,10 +328,6 @@ class MachineTaskSchedule:
     time_schedule: ProtectionSchedule | None = None
     event_trigger: EventTriggerConfig | None = None
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 def _validate_plan_schedule_and_retention(
     schedule: ProtectionSchedule, retention: ProtectionRetentionPolicy, is_immutable: bool
@@ -387,14 +340,29 @@ def _validate_plan_schedule_and_retention(
         raise ValueError("Immutable plans require KEEP_DAYS retention.")
 
 
+_BACKUP_COPY_FREQUENCIES: frozenset[ScheduleFrequency] = frozenset({
+    ScheduleFrequency.AFTER_BACKUP,
+    ScheduleFrequency.DAILY,
+    ScheduleFrequency.WEEKLY,
+})
+
+
 def _validate_backup_copy(backup_copy: BackupCopyConfig | None) -> None:
-    """Validate a Backup Copy schedule. Unlike the main schedule, AFTER_BACKUP is allowed here;
-    only the WEEKLY-requires-a-weekday rule applies."""
+    """Validate a Backup Copy schedule. Unlike the main schedule, AFTER_BACKUP is allowed here,
+    while MANUAL and HOURLY are not."""
     if backup_copy is None:
         return
     schedule = backup_copy.schedule
+    if schedule.frequency not in _BACKUP_COPY_FREQUENCIES:
+        raise ValueError("Backup Copy schedule must be AFTER_BACKUP, DAILY or WEEKLY.")
     if schedule.frequency == ScheduleFrequency.WEEKLY and not schedule.weekdays:
         raise ValueError("WEEKLY Backup Copy schedule requires at least one weekday.")
+
+
+def _validate_plan_request(request: MachinePlanCreateRequest | M365PlanCreateRequest | GWSPlanCreateRequest) -> None:
+    """Validate the settings that the requests of all categories have."""
+    _validate_plan_schedule_and_retention(request.schedule, request.retention, request.is_immutable)
+    _validate_backup_copy(request.backup_copy)
 
 
 _MANDATORY_TASK_PAIRS: frozenset[tuple[MachineWorkloadType, MachineOsType]] = frozenset({
@@ -420,7 +388,7 @@ _VALID_OS_FOR_WORKLOAD: dict[MachineWorkloadType, frozenset[MachineOsType]] = {
 
 
 @dataclass(frozen=True)
-class MachineTaskConfig:
+class MachineTaskConfig(_Model):
     """One backup scope/schedule entry in a DEVICE plan's task array.
 
     A plan always contains at least 6 entries — one for each mandatory
@@ -454,16 +422,12 @@ class MachineTaskConfig:
     use_main_schedule: bool = True
     schedule: MachineTaskSchedule | None = None
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 # ── ProtectionPlan (read model) ──────────────────────────────────────────
 
 
 @dataclass(frozen=True)
-class ProtectionPlan:
+class ProtectionPlan(_Model):
     """Core configuration unit for a backup task.
 
     Attributes:
@@ -480,13 +444,13 @@ class ProtectionPlan:
         backup_copy_status:            Current backup copy status; None when Backup Copy is not configured.
         run_schedule_by_controller_time: Whether schedules run on the APM controller's clock rather
                                        than each backup server's local clock.
-        vm_config:                     VM workload settings; None for M365/GWS plans or for list() results.
-        pc_config:                     PC workload settings; None for M365/GWS plans or for list() results.
-        ps_config:                     Physical server settings; None for M365/GWS plans or for list() results.
+        vm_config:                     VM workload settings; None for M365/GWS plans.
+        pc_config:                     PC workload settings; None for M365/GWS plans.
+        ps_config:                     Physical server settings; None for M365/GWS plans.
         db_config:                     Database backup settings; None when DB backup is disabled
-                                       or for list() results.
-        backup_window:                 Allowed backup time window; None for list() results.
-        tasks:                         Per-workload-type task entries; None for M365/GWS plans or for list() results.
+                                       or for M365/GWS plans.
+        backup_window:                 Allowed backup time window; None for M365/GWS plans.
+        tasks:                         Per-workload-type task entries; None for M365/GWS plans.
     """
     plan_id: str
     name: str
@@ -506,10 +470,6 @@ class ProtectionPlan:
     db_config: MachineDbConfig | None = None
     backup_window: MachineBackupWindow | None = None
     tasks: tuple[MachineTaskConfig, ...] | None = None
-
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
 
 
 # ── Request dataclasses ──────────────────────────────────────────────────
@@ -539,6 +499,7 @@ class MachinePlanCreateRequest:
     Raises:
         ValueError: schedule frequency cannot be AFTER_BACKUP.
         ValueError: WEEKLY schedule requires at least one weekday.
+        ValueError: Backup Copy schedule must be AFTER_BACKUP, DAILY or WEEKLY.
         ValueError: WEEKLY Backup Copy schedule requires at least one weekday.
         ValueError: Immutable plans require KEEP_DAYS retention.
         ValueError: tasks is missing a mandatory (workload_type, os_type) pair.
@@ -567,8 +528,7 @@ class MachinePlanCreateRequest:
     run_schedule_by_controller_time: bool = False
 
     def __post_init__(self) -> None:
-        _validate_plan_schedule_and_retention(self.schedule, self.retention, self.is_immutable)
-        _validate_backup_copy(self.backup_copy)
+        _validate_plan_request(self)
         if self.tasks is not None:
             pair_counts: dict[tuple[MachineWorkloadType, MachineOsType], int] = {}
             for task in self.tasks:
@@ -648,6 +608,7 @@ class M365PlanCreateRequest:
     Raises:
         ValueError: schedule frequency cannot be AFTER_BACKUP.
         ValueError: WEEKLY schedule requires at least one weekday.
+        ValueError: Backup Copy schedule must be AFTER_BACKUP, DAILY or WEEKLY.
         ValueError: WEEKLY Backup Copy schedule requires at least one weekday.
         ValueError: Immutable plans require KEEP_DAYS retention.
     """
@@ -660,8 +621,7 @@ class M365PlanCreateRequest:
     run_schedule_by_controller_time: bool = False
 
     def __post_init__(self) -> None:
-        _validate_plan_schedule_and_retention(self.schedule, self.retention, self.is_immutable)
-        _validate_backup_copy(self.backup_copy)
+        _validate_plan_request(self)
 
 
 @dataclass(frozen=True)
@@ -680,6 +640,7 @@ class GWSPlanCreateRequest:
     Raises:
         ValueError: schedule frequency cannot be AFTER_BACKUP.
         ValueError: WEEKLY schedule requires at least one weekday.
+        ValueError: Backup Copy schedule must be AFTER_BACKUP, DAILY or WEEKLY.
         ValueError: WEEKLY Backup Copy schedule requires at least one weekday.
         ValueError: Immutable plans require KEEP_DAYS retention.
     """
@@ -692,5 +653,4 @@ class GWSPlanCreateRequest:
     run_schedule_by_controller_time: bool = False
 
     def __post_init__(self) -> None:
-        _validate_plan_schedule_and_retention(self.schedule, self.retention, self.is_immutable)
-        _validate_backup_copy(self.backup_copy)
+        _validate_plan_request(self)

@@ -10,44 +10,44 @@ and its backup data:
 
 See [apm-mcp-conventions](../apm-mcp-conventions/SKILL.md) for shared conventions this skill
 relies on — especially its **Destructive action preview pattern** section, which the retire and
-delete steps below depend on.
+delete steps below depend on. Every step that changes something requires `admin` mode.
 
-1. Find the workload's id with `list_machine_workloads`/`list_m365_workloads`/
-   `list_gws_workloads` (`keyword`), then confirm you have the right one with
-   `get_machine_workload`/`get_m365_workload`/`get_gws_workload` before doing anything
-   destructive.
+1. Find the workload with `list_machine_workloads`/`list_m365_workloads`/`list_gws_workloads`
+   (`keyword`; add `is_retired=true` to find a retired one). Its `key` is what every tool below takes
+   as `workload`, whatever its category. When several share the name, show for each its
+   `workload_type`, `plan.name`, `backup_server.name`, `last_backup_at` and, where set, `ip_address`,
+   `inventory_name` or `info.label`, and let the user choose. Confirm you have the right one with
+   `get_workload` before doing anything destructive.
 
 ## Reassigning to a different plan
 
-2. Resolve the target plan's id with `list_protection_plans` or `list_retirement_plans`
-   (`keyword`). Confirm the target plan's name with the user, then call
-   `change_machine_workload_plan`/`change_m365_workload_plan`/`change_gws_workload_plan` with the
-   workload id and the resolved `plan_id`. Requires `admin` mode.
+2. Resolve the target plan's id: `list_protection_plans` for an active workload (the plan's
+   `category` must be the workload's), `list_retirement_plans` for a retired one (`keyword`).
+   Confirm the target plan's name with the user, then call `change_workload_plan` with the
+   workload's `key` and the resolved `plan_id`. A plan that does not exist yet is created with
+   [provision-apm-config](../provision-apm-config/SKILL.md).
 
 ## Retiring a workload
 
-3. `retire_machine_workload`/`retire_m365_workload`/`retire_gws_workload` move the workload to a
-   retirement plan and stop new backups, but keep existing backup data under that plan's
-   retention policy. Resolve the target retirement plan's id first (`list_retirement_plans`),
-   then follow the
-   [preview/confirm pattern](../apm-mcp-conventions/SKILL.md#destructive-action-preview-pattern).
-   Requires `admin` mode.
+3. `retire_workload` moves the workload to a retirement plan and stops new backups, but keeps
+   existing backup data under that plan's retention policy. Resolve the target retirement plan's id
+   first (`list_retirement_plans`; if the user names no plan, show the list with each plan's
+   `retention` and ask) and pass it as `retirement_plan_id`, then follow the
+   [preview/confirm pattern](../apm-mcp-conventions/SKILL.md#destructive-action-preview-pattern);
+   the preview names the workload and the retirement plan. A retired workload cannot return to active
+   protection.
 
 ## Deleting a workload
 
-4. `delete_machine_workload`/`delete_m365_workload`/`delete_gws_workload` permanently remove the
-   workload **and its backup data** — this is irreversible, unlike retiring. Follow the same
-   [preview/confirm pattern](../apm-mcp-conventions/SKILL.md#destructive-action-preview-pattern)
-   as retiring, and make sure the preview/warning is read back to the user verbatim before the
-   `confirm=true` call, given the data loss involved. Requires `admin` mode.
-   `delete_m365_workload`/`delete_gws_workload` succeed silently if the workload is already gone
-   — don't treat that as an error.
+4. `delete_workload` permanently removes the workload **and its backup data**. Follow the same
+   preview/confirm pattern as retiring, and read the preview/warning back to the user verbatim before
+   the `confirm=true` call.
+   A `not_found` error means the workload is already gone: report that, there is nothing left to
+   delete. After the confirmed call it is listed with `status` `deleting` until it is gone.
 
-5. Report the outcome. If any call fails with a permission error, tell the user `admin` mode is
-   required rather than retrying.
+5. Report the outcome.
 
 ## See also
 
-- [apm-mcp-conventions](../apm-mcp-conventions/SKILL.md) — list vs. get field completeness, permission modes, and the destructive action preview pattern
 - [manage-apm-resource](../manage-apm-resource/SKILL.md) — the resource-level analog of this workload-level skill: updating or removing a plan/storage/file-server/auto-backup-rule rather than a workload
 - [manage-running-jobs-and-version-locks](../manage-running-jobs-and-version-locks/SKILL.md) — for cancelling a running job or locking/unlocking a version, rather than reassigning or decommissioning the workload itself

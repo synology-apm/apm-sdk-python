@@ -5,9 +5,7 @@
 **Purpose of this document**: companion reference to [`README.md`](README.md) (the SDK design
 contract) — enum ↔ API string mappings, type-system edge cases, non-obvious per-collection
 behavior rules, and the collection access-path map. Read `README.md` first for conventions and
-the "Adding a New SDK Method or Field" recipe, which points here only for the specific sections
-a change actually touches. This is reference material, not a document meant to be read cover to
-cover.
+the "Adding a New SDK Method or Field" recipe, and this document per section as a change touches it.
 
 ---
 
@@ -53,40 +51,55 @@ cover.
 ## Enum Definitions and API String Mapping
 
 > **Convention**: enum values are SDK semantic values (snake_case). Complete raw-API ↔ SDK
-> value tables are **not** restated here — they live as mapping dicts next to the parser code
-> that uses them (see the index below), which is the single source of truth. This section
+> value tables are **not** restated here — they live as enum codecs next to the parser or
+> builder that uses them (see the index below), which are the single source of truth. This section
 > records only mappings whose *semantics* are non-obvious: values computed from multiple
 > fields, one-to-many filters, magic values, and naming decisions. For every other enum, see
 > its docstring (→ Sphinx API docs); the CLI display mapping table is maintained independently
 > by the CLI layer.
 
-### Where the mapping dicts live
+### Enum codecs
 
-| Enum family | Mapping dict(s) |
+An `EnumCodec` (`_codec.py`) is built from one raw → member table and is the only place that knows
+the raw values of its enum: no enum `.name` or `.value` is sent to or compared with the API.
+
+| Operation | Behavior |
 |---|---|
-| `ServerStatus`, `BackupServerRole`, server status/type filters | `collections/backup_servers.py` — `_SERVER_STATUS_MAP`, `_SYNC_DISCONNECTED`, `_ROLE_MAP`, `_STATUS_FILTER_MAP`, `_TYPE_FILTER_MAP` |
-| `RemoteStorageStatus` / `RemoteStorageType` (API `connectionStatus` / `storageType`) | `collections/remote_storages.py` — `_REMOTE_STORAGE_STATUS_MAP`, `_REMOTE_STORAGE_TYPE_MAP` |
-| `BackupActivityStatus` / `RestoreActivityStatus` (parse and filter directions) | `collections/_activity_parsers.py` — `_BACKUP_STATUS_MAP`, `_RESTORE_STATUS_MAP`, `_BACKUP_STATUS_TO_API`, `_RESTORE_STATUS_TO_API`, `_restore_type_filter` |
-| `RestoreType` (parse and `restore_types` filter directions), `ActivityWorkloadType`, cancel type strings | `collections/_activity_parsers.py` — `_RESTORE_TYPE_MAP` / `_RESTORE_TYPE_TO_API`, `_RAW_TO_SUBTYPE`, `_SUBTYPE_TO_CANCEL_TYPE` |
-| `MachineWorkloadType` / `M365WorkloadType` / `GWSWorkloadType` → `BackupActivityCollection.list()`'s `categoryService`/`saasServiceType` filter params | `collections/_activity_parsers.py` — `_MACHINE_TYPE_TO_CATEGORY_SERVICE`, `_M365_TYPE_TO_SAAS_SERVICE`, `_GWS_TYPE_TO_SAAS_SERVICE` |
-| `M365WorkloadType` | `collections/m365.py` — `_TYPE_TO_API_TYPE` / `_API_TYPE_TO_TYPE` |
-| `GWSWorkloadType` | `collections/gws.py` — `_TYPE_TO_API_TYPE` / `_API_TYPE_TO_TYPE` |
-| `MachineWorkloadType`, `VersionStatus` | `collections/_shared.py` — `_MACHINE_WORKLOAD_TYPE_MAP`, `_VERSION_STATUS_MAP`; the `statuses` filter of `list_versions()`/`get_latest_version()` → `_VERSION_STATUS_TO_API`, keyed by the public `LISTED_VERSION_STATUSES` (`enums.py`; versions are only ever listed as COMPLETED/PARTIAL/FAILED/CANCELED, which the SDK requests when `statuses` is omitted) |
-| `VerifyStatus` (parse and filter directions) | `enums.py` — `_VERIFY_STATUS_MAP`; `collections/machine.py` — `_VERIFY_STATUS_TO_API` |
-| `WorkloadStatus` filter direction (`list()` `status` parameter; parse direction is branching logic — see "WorkloadStatus" below) | `collections/machine.py` — `_STATUS_TO_JOB_STATUS`, `_STATUS_TO_LVR`; `collections/m365.py` / `collections/gws.py` — `_STATUS_TO_API_BACKUP_STATUS` |
-| `VersionCopyStatus`, `CopyReason` | `enums.py` — `_VERSION_COPY_STATUS_MAP`; `collections/_shared.py` — `_COPY_REASON_MAP`, `_COPY_REASON_SKIPPED_MAP`, `_COPY_ERROR_STATUS_MAP` |
-| Plan task/db enums (`MachineOsType`, `MachineTaskScope`, `DbActionOnError`, `MssqlLogSetting`, `OracleLogSetting`) | `collections/_protection_plan_parsers.py` — `_OS_TYPE_MAP`, `_SOURCE_TYPE_MAP`, `_DB_ACTION_MAP`, `_MSSQL_LOG_MAP`, `_ORACLE_LOG_MAP` |
-| `RemoteStorageType` → plan/tiering `destinationType` | `collections/_shared.py` — `_STORAGE_TYPE_TO_DEST_TYPE` |
-| `HypervisorType` | `collections/hypervisors.py` — `_HOST_TYPE_MAP` |
-| `SandboxDiskController` (`vdiskMode`), `SandboxAdapterModel` (`vnicType`), `SandboxVideoCard` | `collections/machine_sandbox.py` — `_VDISK_MODE` / `_VDISK_MODE_TO_CONTROLLER`, `_VNIC_TYPE`, `_VIDEO_CARDS` |
-| `SandboxKey` (→ X11 keysyms sent as RFB key events) | `_vnc.py` — `_KEYSYMS` |
-| `M365ExportStatus` | `collections/m365_mail_export.py` — `_EXPORT_STATUS_MAP` |
-| `LogLevel` (activity logs) | `collections/_activity_parsers.py` — `_LOG_LEVEL_MAP` |
-| `LogLevel` (backup-server logs) | `collections/logs.py` — `_LEVEL_API` / `_LEVEL_PARSE` |
-| `APMActivityLogType` | `collections/logs.py` — `_TYPE_API` / `_TYPE_PARSE` |
-| `WorkloadStatType` | `collections/system.py` — `_WORKLOAD_STAT_TYPE_MAP` |
-| `FileServerType` | `collections/machine.py` — `_FS_OS_TYPE_MAP` |
-| `BackupScope` | `collections/_activity_parsers.py` — `_BACKUP_SCOPE_MAP` |
+| `decode(raw)` | The member. A missing or unknown value gives `None`, or the `fallback` member of a `FallbackEnumCodec`. |
+| `encode(member)` | The raw value to send. A member that several raw values decode to cannot be encoded (`ValueError`); it is only decoded and filtered on. |
+| `filter_values(member)` | The raw values that filter a list by the member: every value that decodes to it, unless `filters` declares others. |
+| `member in codec` | Whether the API has a raw value for the member. |
+
+`aliases` holds the members without a raw value of their own, sent as a raw value that decodes to
+another member. `tests/compat/enum_codecs.json` pins every codec's values.
+
+| Enum family | Codec(s) |
+|---|---|
+| `ServerStatus`, `BackupServerRole`, `BackupServerType` | `collections/backup_servers.py` — `_SYNC_STATUS_CODEC` and `_SERVER_STATUS_CODEC` (see [ServerStatus](#serverstatus)), `_ROLE_CODEC`, `_SERVER_TYPE_CODEC` |
+| `RemoteStorageStatus` / `RemoteStorageType` (API `connectionStatus` / `storageType`) | `collections/remote_storages.py` — `_REMOTE_STORAGE_STATUS_CODEC`, `_REMOTE_STORAGE_TYPE_CODEC` |
+| `BackupActivityStatus` / `RestoreActivityStatus` | `collections/_activity_parsers.py` — `_BACKUP_STATUS_CODEC`, `_RESTORE_STATUS_CODEC`; the restore filter goes through `_restore_type_filter` |
+| `RestoreType`, `ActivityWorkloadType` (activity `workloadType`, also sent by a restore cancel) | `collections/_activity_parsers.py` — `_RESTORE_TYPE_CODEC`, `_ACTIVITY_WORKLOAD_TYPE_CODEC` |
+| `MachineWorkloadType` / `M365WorkloadType` / `GWSWorkloadType` → `BackupActivityCollection.list()`'s `categoryService`/`saasServiceType` filter params | `collections/_activity_parsers.py` — `_CATEGORY_SERVICE_CODEC` (also a sandbox's `workloadType`), `_M365_SAAS_SERVICE_CODEC`, `_GWS_SAAS_SERVICE_CODEC` |
+| `MachineWorkloadType` | `collections/_workload_common.py` — `_MACHINE_WORKLOAD_TYPE_CODEC` |
+| `M365WorkloadType` | `collections/m365.py` — `_M365_WORKLOAD_TYPE_CODEC` |
+| `GWSWorkloadType` | `collections/gws.py` — `_GWS_WORKLOAD_TYPE_CODEC` |
+| `WorkloadStatus` (see [WorkloadStatus](#workloadstatus)) | `collections/machine.py` — `_JOB_STATUS_CODEC`, `_LATEST_VERSION_RESULT_CODEC`; `collections/_workload_common.py` — `_SAAS_BACKUP_STATUS_CODEC` (M365/GWS) |
+| `VersionStatus` | `collections/_versions.py` — `_VERSION_STATUS_CODEC`; the `statuses` filter of `list_versions()`/`get_latest_version()` accepts only the public `LISTED_VERSION_STATUSES` (`enums.py`; versions are only ever listed as COMPLETED/PARTIAL/FAILED/CANCELED, which the SDK requests when `statuses` is omitted) |
+| `VerifyStatus` | `collections/_copy_status.py` — `_VERIFY_STATUS_CODEC` |
+| `VersionCopyStatus`, `CopyReason` | `collections/_versions.py` — `_VERSION_COPY_STATUS_CODEC`; `collections/_copy_status.py` — `_COPY_REASON_CODEC`, `_COPY_SKIP_REASON_CODEC`, `_COPY_ERROR_STATUS_CODEC` |
+| `WorkloadCategory` (plan `serviceType`) | `collections/_protection_plan_parsers.py` — `_SERVICE_TYPE_CODEC` |
+| Plan task/db enums (`MachineOsType`, `MachineTaskScope`, `DbActionOnError`, `MssqlLogSetting`, `OracleLogSetting`), `WeekDay` (`runWeekday`) | `collections/_protection_plan_parsers.py` — `_OS_TYPE_CODEC`, `_SOURCE_TYPE_CODEC`, `_DB_ACTION_CODEC`, `_MSSQL_LOG_CODEC`, `_ORACLE_LOG_CODEC`, `_WEEKDAY_CODEC` |
+| `RemoteStorageType` → plan/tiering `destinationType` | `collections/_locations.py` — `_DESTINATION_TYPE_CODEC` |
+| `HypervisorType` | `collections/hypervisors.py` — `_HOST_TYPE_CODEC` |
+| `SandboxDiskController` (`vdiskMode`), `SandboxAdapterModel` (`vnicType`), `SandboxVideoCard`, `SandboxMachineType` | `collections/machine_sandbox.py` — `_VDISK_MODE_CODEC`, `_VNIC_TYPE_CODEC`, `_VIDEO_CARD_CODEC`, `_MACHINE_TYPE_CODEC` |
+| `M365ExportStatus` | `collections/m365_mail_export.py` — `_EXPORT_STATUS_CODEC` |
+| `LogLevel` (backup-server logs and activity logs), `APMActivityLogType` | `collections/logs.py` — `_LOG_LEVEL_CODEC`, `_ACTIVITY_LOG_TYPE_CODEC` |
+| `WorkloadStatType` | `collections/system.py` — `_WORKLOAD_STAT_TYPE_CODEC` |
+| `FileServerType` | `collections/machine.py` — `_FILE_SERVER_TYPE_CODEC` |
+| `BackupScope` | `collections/_activity_parsers.py` — `_BACKUP_SCOPE_CODEC` |
+
+`SandboxKey` has no raw API value: `_vnc.py`'s `_KEYSYMS` maps it to the X11 keysyms sent as RFB key
+events.
 
 ### Naming decision: GWS
 
@@ -98,9 +111,9 @@ abbreviations or legacy tokens (applies to `WorkloadCategory.GWS`, `ActivityWork
 
 The same principle applies to `GWSWorkloadType.SHARED_DRIVE`: the raw API calls this subtype
 `TEAM_DRIVE` (legacy Google terminology), but the product name is "Shared Drive" — so the SDK
-enum member is `SHARED_DRIVE`, and `TEAM_DRIVE` only appears in the raw-string mapping dicts
-(`collections/gws.py`'s `_TYPE_TO_API_TYPE`, `collections/_activity_parsers.py`'s
-`_GWS_TYPE_TO_SAAS_SERVICE`), never in public SDK surface.
+enum member is `SHARED_DRIVE`, and `TEAM_DRIVE` only appears in the enum codecs
+(`collections/gws.py`'s `_GWS_WORKLOAD_TYPE_CODEC`, `collections/_activity_parsers.py`'s
+`_GWS_SAAS_SERVICE_CODEC`), never in public SDK surface.
 
 ### Naming decision: SaaS application hierarchy
 
@@ -123,28 +136,28 @@ categories' vocabulary.
 #### ServerStatus
 
 Computed by the collection parser from **two** API fields, in this precedence order:
-1. `spec.syncStatus == "JOINING"` → `SYNCING`; `spec.syncStatus` in `_SYNC_DISCONNECTED` → `DISCONNECTED`.
-2. Otherwise `status.status` is looked up in `_SERVER_STATUS_MAP` (see the dict index above);
-   an unrecognized value falls back to `DISCONNECTED`.
+1. `spec.syncStatus`, when `_SYNC_STATUS_CODEC` has an entry for it: `SYNCING` or `DISCONNECTED`.
+2. Otherwise `status.status` through `_SERVER_STATUS_CODEC`; an unrecognized value falls back to
+   `DISCONNECTED`.
+
+`BackupServerCollection.list()`'s `status_filter` sends `SYNCING` and `DISCONNECTED` as `syncStatus`
+and the other members as `status`. A server that is `DISCONNECTED` only through its `status.status`
+(`NOTINITIALIZED`, `INCOMPATIBLE`) is therefore not matched by a `DISCONNECTED` filter.
 
 #### WorkloadStatus
 
-Derived from the API `jobStatus` (Machine) / `backupStatus` (M365, GWS) fields:
-- When `BACKING_UP`: PC/PS/VM have a `backup_progress` percentage; FS/M365/GWS have an `items_backed_up` count.
-- M365/GWS's API `backupStatus` value of `"WARNING"` maps to `PARTIAL`.
-- `RETIRED`: workload is under a Retirement Plan; new backups will no longer be created. `DELETING` takes precedence if the workload is concurrently being deleted.
-- `DELETING`: workload deletion is in progress; the workload will disappear from `list()` shortly.
+Derived from the API `jobStatus`, then `latestVersionResult` (Machine), or from `backupStatus`
+(M365, GWS), and from the assigned plan:
+- `DELETING`: workload deletion is in progress; the workload will disappear from `list()` shortly. Takes precedence over `RETIRED`.
+- `RETIRED`: the assigned plan is a Retirement Plan, so no new backups are created. Takes precedence over every status but `DELETING`.
 
 #### VerifyStatus
 
 PS/VM-specific; for PC/FS, `verify_status` is always `None`.
-The API `VERIFY_NONE` and the non-PS/VM `VERIFY_NOT_ENABLED` are mapped by the parser to `None` and do not enter this enum.
-The full API raw → SDK enum mapping table is in `enums._VERIFY_STATUS_MAP`; `NOT_ENABLED` represents "PS/VM is enabled but verification has not yet been configured".
+The API `VERIFY_NONE`, an unrecognized value and the non-PS/VM `VERIFY_NOT_ENABLED` are mapped by the parser to `None` and do not enter this enum.
+`NOT_ENABLED` represents "PS/VM is enabled but verification has not yet been configured".
 
 #### Plan task/db enums — magic-value notes
-
-Value tables live in `collections/_protection_plan_parsers.py` (see the dict index above).
-Non-obvious semantics:
 
 - `DbActionOnError` — `None` (DB backup disabled) corresponds to
   `disableDbBackup: true, logsProcessing: "DISABLED"` in the API. The SDK sends this
@@ -155,11 +168,10 @@ Non-obvious semantics:
 
 #### VersionCopyStatus
 
-Parsed from the version's outer `copyStatus` field (`COPY_STATUS_*` prefix API enum) via
-`enums._VERSION_COPY_STATUS_MAP`. Non-obvious semantics:
+Parsed from the version's outer `copyStatus` field:
 
 - The API value `"COPY_STATUS_NONE"` maps to `COMPLETED` (not to "no status").
-- An unrecognized `copyStatus` string maps to `None` (graceful fallback for future API additions).
+- An unrecognized `copyStatus` string maps to `None`.
 - `ProtectionPlan.backup_copy_status`, `TieringPlan.tiering_status`, and
   `BackupServer.tiering_status` are computed from a different field using a **separate**
   mapping — see [Shared Backup-Copy / Tiering Status Computation](#shared-backup-copy--tiering-status-computation) below.
@@ -167,44 +179,38 @@ Parsed from the version's outer `copyStatus` field (`COPY_STATUS_*` prefix API e
 #### Shared Backup-Copy / Tiering Status Computation
 
 `ProtectionPlan.backup_copy_status`, `TieringPlan.tiering_status`, and `BackupServer.tiering_status`
-are all computed by the same `_parse_copy_status_core()` helper in `collections/_shared.py`, from
+are all computed by the same `_parse_copy_status_core()` helper in `collections/_copy_status.py`, from
 a different input field per caller:
 
 | Caller | Input field | `None` when |
 |---|---|---|
-| `ProtectionPlan.backup_copy_status` | `backupCopyStatus.copyStatus` | `backupCopyStatus` absent |
-| `TieringPlan.tiering_status` / `BackupServer.tiering_status` | `tieringInfo.tieringStatus` | `tieringInfo` absent or its `tieringStatus` is empty |
+| `ProtectionPlan.backup_copy_status` | `backupCopyStatus.copyStatus` | `backupCopyStatus` absent, or its `copyStatus` empty or unrecognized |
+| `TieringPlan.tiering_status` / `BackupServer.tiering_status` | `tieringInfo.tieringStatus` | `tieringInfo` absent, or its `tieringStatus` empty or unrecognized |
 
-Mapping (identical for all three callers, with one tiering-specific addition noted in the table):
+Mapping (identical for all three callers):
 
 | Input value | Computed `.status` | Notes |
 |---|---|---|
 | `"NOT_ENABLED"` | `NOT_ENABLED` | |
-| `"SKIPPED_WORKLOAD"` | `SKIPPED` | `skipped_workload_count` from `skippedWorkloadCount`; `reason` from `_resolve_copy_reason("SKIPPED_WORKLOAD", statusReason)` |
+| `"SKIPPED_WORKLOAD"` | `SKIPPED` | `skipped_workload_count` from `skippedWorkloadCount` (`ProtectionPlan` only); `reason` from `_resolve_copy_reason("SKIPPED_WORKLOAD", statusReason)` |
 | `"DOING"` | `IN_PROGRESS` | `pending_version_count` from `pendingVersionCount`; `remaining_bytes` from `remainingBytes` |
 | `"NO_VERSIONS_TO_COPY"` | `COMPLETED` | `reason = CopyReason.NO_VERSIONS_TO_COPY` |
-| `"COMPLETED"` + `pendingVersionCount > 0` | `WAITING` | `pending_version_count` from `pendingVersionCount`; `remaining_bytes` from `remainingBytes` (string `"0"` or empty → `None`) |
-| `"COMPLETED"` + `pendingVersionCount == 0` | `COMPLETED` | `reason = None` |
-| RETRY-class values (`_COPY_ERROR_STATUS_MAP`: `"DESTINATION_DISCONNECTED"`, `"UNDER_MAINTENANCE"`, `"AUTHENTICATION_FAIL"`, `"OUT_OF_STORAGE"`, `"OUT_OF_LICENSE_QUOTA"`, `"SOURCE_INCOMPATIBLE"`, `"DESTINATION_INCOMPATIBLE"`, `"SSL_VERIFY_FAILED"`) | `RETRY` | `reason` from `_resolve_copy_reason(copyStatus)`; `pending_version_count` from `pendingVersionCount`; `remaining_bytes` from `remainingBytes` |
-| FAILED-class values (`_COPY_ERROR_STATUS_MAP`: `"INFRASTRUCTURE_ERROR"`, `"VAULT_NOT_MOUNTED"`, `"DESTINATION_DATA_CORRUPTED"`, `"DESTINATION_NOT_EXIST"`, `"MISSING_LINK_KEY"`, `"FS_READONLY"`) | `FAILED` | `reason` from `_resolve_copy_reason(copyStatus)`; `pending_version_count` from `pendingVersionCount`; `remaining_bytes` from `remainingBytes` |
-| `"NONE"` (tiering input only) | `COMPLETED` | `reason = None` — this extra input value has no equivalent in the backup-copy input |
+| `"COMPLETED"` or `"NONE"` + `pendingVersionCount > 0` | `WAITING` | `pending_version_count` from `pendingVersionCount`; `remaining_bytes` from `remainingBytes` |
+| `"COMPLETED"` or `"NONE"` + `pendingVersionCount == 0` | `COMPLETED` | `reason = None` |
+| RETRY-class values (`_COPY_ERROR_STATUS_CODEC`: `"DESTINATION_DISCONNECTED"`, `"UNDER_MAINTENANCE"`, `"AUTHENTICATION_FAIL"`, `"OUT_OF_STORAGE"`, `"OUT_OF_LICENSE_QUOTA"`, `"SOURCE_INCOMPATIBLE"`, `"DESTINATION_INCOMPATIBLE"`, `"SSL_VERIFY_FAILED"`) | `RETRY` | `reason` from `_resolve_copy_reason(copyStatus)`; `pending_version_count` from `pendingVersionCount`; `remaining_bytes` from `remainingBytes` |
+| FAILED-class values (`_COPY_ERROR_STATUS_CODEC`: `"INFRASTRUCTURE_ERROR"`, `"VAULT_NOT_MOUNTED"`, `"DESTINATION_DATA_CORRUPTED"`, `"DESTINATION_NOT_EXIST"`, `"MISSING_LINK_KEY"`, `"FS_READONLY"`) | `FAILED` | `reason` from `_resolve_copy_reason(copyStatus)`; `pending_version_count` from `pendingVersionCount`; `remaining_bytes` from `remainingBytes` |
 
 `remainingBytes` of `"0"` or empty string maps to `remaining_bytes = None` (unknown/not applicable), not `0`.
 
 #### CopyReason
 
-A single semantic enum that merges two API inner fields (`BackupCopyStatusCopyStatus` +
-`BackupCopyStatusStatusReason`) into one value. The SDK resolves
-`(status.copyStatus, status.copyStatusReason)` internally via `_COPY_REASON_MAP` /
-`_COPY_REASON_SKIPPED_MAP` in `collections/_shared.py` (`SKIPPED_WORKLOAD` statuses resolve
-through the *reason* field; all other statuses resolve directly); the CLI never sees raw API
-strings.
+A single semantic enum that merges two API fields, `copyStatus` and its reason: a
+`SKIPPED_WORKLOAD` status resolves through the *reason* field (`_COPY_SKIP_REASON_CODEC`), every
+other status directly (`_COPY_REASON_CODEC`).
 
-`CopyReason` is set only when the outer `VersionCopyStatus` is `SKIPPED`, `RETRY`, or
-`FAILED`; it is `None` for all other outer statuses. `NO_VERSIONS_TO_COPY` is the one
-non-error value: the outer status is `COMPLETED`, but this reason distinguishes "no versions
-eligible for copy" from a true completion. The neutral name suits both backup copy and
-future tiering contexts.
+A reason accompanies `SKIPPED`, `RETRY` and `FAILED`. The one exception is `NO_VERSIONS_TO_COPY`,
+which only a plan or tiering status has: the status is `COMPLETED`, and the reason distinguishes "no
+versions eligible for copy" from a true completion.
 
 ---
 
@@ -225,7 +231,7 @@ future tiering contexts.
 
 The top-level `workloadType` field received by the M365WorkloadCollection parser carries the
 service subtype directly (`"USER_EXCHANGE"`, `"USER_DRIVE"`, `"USER_CHAT"`, `"SITE"`,
-`"TEAMS"`, `"GROUP_EXCHANGE"` — mapped via `_API_TYPE_TO_TYPE` in `collections/m365.py`).
+`"TEAMS"`, `"GROUP_EXCHANGE"` — mapped via `_M365_WORKLOAD_TYPE_CODEC` in `collections/m365.py`).
 The value `"APPLICATION_M365"` appears only in the **activity** API's `spec.workloadType`
 (parsed by `collections/_activity_parsers.py`), where it identifies the M365 category as a whole.
 
@@ -235,7 +241,9 @@ The value `"APPLICATION_M365"` appears only in the **activity** API's `spec.work
 M365Info = M365UserInfo | M365SiteInfo | M365TeamInfo | M365GroupInfo
 ```
 
-Each subtype has a `.label: str` property that returns the identifier string most suitable for display:
+`M365Workload.info` holds the member for the workload's type, and `GWSWorkload.info` likewise a
+member of `GWSInfo` (`GWSUserInfo | GWSSharedDriveInfo`). Every member has a `.label: str` property,
+the identifier most suitable for display:
 
 | Type | `.label` return value |
 |------|----------------|
@@ -243,6 +251,8 @@ Each subtype has a `.label: str` property that returns the identifier string mos
 | `M365SiteInfo` | `site_url` |
 | `M365TeamInfo` | `web_url` |
 | `M365GroupInfo` | `mail` |
+| `GWSUserInfo` | `email` |
+| `GWSSharedDriveInfo` | `drive_name` |
 
 ### ActivityLogEntry vs APMActivityLog
 
@@ -270,15 +280,12 @@ Both are "plans", but their structures differ and they are not interchangeable:
 `MachineWorkload.plan` / `M365Workload.plan` / `GWSWorkload.plan` (type
 `ProtectionPlan | RetirementPlan`) is built directly from the workload's own response, without
 an extra request to the plans collections. Only `plan_id`, `name`, and (for `ProtectionPlan`)
-`category` are guaranteed to be set; all other fields — `ProtectionPlan.policy`/`workload_count`
-and `RetirementPlan.retention`/`workload_count` — default to `None` on this lightweight
-reference. To obtain a fully-populated plan, fetch it separately via `apm.machine.plans`,
+`category` are set; every other field holds its default (`None` for `policy`, `retention` and
+`workload_count`). To obtain a fully-populated plan, fetch it separately via `apm.machine.plans`,
 `apm.m365.plans`, `apm.gws.plans`, or `apm.retirement_plans` using `wl.plan.plan_id`.
 
-`Workload.is_retired` and the `ProtectionPlan`/`RetirementPlan` discrimination on `wl.plan` are
-derived from the same underlying signal in `MachineWorkloadCollection`, `M365WorkloadCollection`,
-and `GWSWorkloadCollection` parsers (a workload is retired exactly when its assigned plan is a
-retirement plan) — the three can never disagree.
+A workload is retired exactly when its assigned plan is a retirement plan: every parser derives
+`Workload.is_retired` and the type of `wl.plan` from the same field.
 
 ### `MachineWorkload.fs_config` — FS Connection Details
 
@@ -298,13 +305,9 @@ When `spec.configFs` is absent, `fs_config` is `None` (not a default `FileServer
 
 ### `MachineWorkload.inventory_type` — VM Hypervisor Link
 
-`MachineWorkload.inventory_type` (`HypervisorType | None`) is populated for VM workloads with a
-hypervisor inventory link only, via the same `_HOST_TYPE_MAP` used by `Hypervisor.host_type`
-(`collections/hypervisors.py`'s `_parse_optional_host_type()` helper) — `None` for PC/PS/FS, and
-also `None` (not `HypervisorType.UNKNOWN`) for a VM workload with no inventory link at all,
-whether the API reports that as an absent field or its `"NONE"` sentinel string; a VM workload
-whose raw inventory type string is present but unrecognized by this SDK version still parses as
-`HypervisorType.UNKNOWN`, distinguishing "no inventory" from "unrecognized inventory type".
+`MachineWorkload.inventory_type` (`HypervisorType | None`) is set only for a VM workload with a
+hypervisor inventory link. A VM without one (an absent field or the API's `"NONE"`) has `None`; a
+VM whose inventory type this SDK version does not recognize has `HypervisorType.UNKNOWN`.
 
 ### Special Fields of WorkloadVersion
 
@@ -312,8 +315,7 @@ whose raw inventory type string is present but unrecognized by this SDK version 
 - `snapshot_id` (API `spec.snapshotId`): used by the portal entries:download API
 - `execution_id`: the corresponding Activity's executionId, passed to `BackupActivityCollection.get_by_version()`
 - `locations` (`list[VersionLocation]`): `lock_version()` / `unlock_version()` use its `namespace` and `location_id`; download/export operations use its `namespace`, `location_id`, and `connection_id` (selected via the `location_id` parameter)
-- `copy_status` (`VersionCopyStatus | None`): outer backup copy status, from the version's top-level `copyStatus` API field — see [VersionCopyStatus](#versioncopystatus) above for the mapping
-- `copy_reason` (`CopyReason | None`): see [CopyReason](#copyreason) above for when it's set
+- `copy_status` / `copy_reason`: see [VersionCopyStatus](#versioncopystatus) and [CopyReason](#copyreason) above
 
 ### Parsing Rules for RemoteStorage's usedSpace / remainingSpace
 
@@ -330,16 +332,18 @@ The API fields are of string type; parser rules:
 > **Namespace filter resolution (shared by `M365WorkloadCollection.list()` and
 > `GWSWorkloadCollection.list()`):** `namespace: list[str] | None` is repeatable (OR logic).
 > Each given namespace is resolved to its internal backup server ID via
-> `_resolve_namespaces_to_server_ids()` (`collections/_shared.py`) and the resolved IDs are
-> sent as `filter.backupServerUids`; one shared backup-server scan covers every namespace
-> given, regardless of count, and is issued whenever `namespace` is non-empty — including
-> when no namespace ends up resolving, since resolution is the scan's own outcome. A namespace
-> with no matching backup server contributes no IDs rather than raising (matching every other
-> repeatable filter's "a value that matches nothing narrows the result to zero"). If none of
-> the given namespaces resolve, `list()` returns an empty result without issuing the workload
-> API request. This differs from
-> `MachineWorkloadCollection.list()`'s `namespace` parameter, which is sent directly as
-> `filter.namespace` with no backup-server resolution step (see below).
+> `_resolve_namespaces_to_server_ids()` (`collections/_servers.py`), with one backup-server scan for
+> all of them, and the resolved IDs are sent as `filter.backupServerUids`. A namespace with no
+> matching backup server contributes no IDs rather than raising; if none resolves, `list()` returns
+> an empty result without sending the workload request. `MachineWorkloadCollection.list()` instead
+> sends its `namespace` values directly.
+
+> **Name lookup (shared by every `get_by_name()`):** `_find_by_name()` (`collections/_lookup.py`)
+> returns the first item whose primary name (display name, or a hypervisor's hostname) or other
+> identifier (a backup server's hostname, a hypervisor's address, a remote storage's endpoint, a
+> SaaS workload's UPN or email) equals the argument, ignoring case. An item without the other
+> identifier is matched by its primary name only, so an empty argument finds only an item whose
+> primary name is itself empty.
 
 ### MachineWorkloadCollection
 
@@ -350,20 +354,9 @@ The API fields are of string type; parser rules:
 | `get(workload_id, namespace)` | 1 (`GET /{id}?namespace={ns}`) | Queries directly by the `(namespace, workload_id)` primary key |
 | `get_by_name(name, is_retired=False)` | N (keyword search + exact name match) | `is_retired` determines `filter.protectStatus` |
 
-**lock_version() / unlock_version()** (M365WorkloadCollection shares the same `_VersionMixin`
-logic in `collections/_shared.py`) — see `_post_version_lock()`'s own docstring for the
-request-body shape.
-
 **Special behavior of add_file_server() / update_file_server():**
-- `add_file_server()`'s `DuplicateWorkloadError` corresponds to POST `errors[]` errorCode 7001; see the method's own docstring for the validation and error conditions it covers.
-- `update_file_server()` fetches the current spec via GET, merges updated `configFs` fields, then PUTs the full spec (no opcode); unlike the POST endpoint's `errors[]` array, the PUT endpoint reports failure as a nested `error.errorCode` (see `_http.py`'s `_check_api_error` docstring), converted to `DuplicateWorkloadError` on errorCode 7001.
-- `remoteSessionList` field mapping and the parse-direction default for an empty list: see "`MachineWorkload.fs_config`" in [Type System Notes](#type-system-notes).
-
-**backup_now() / cancel_backup()** send a `workloadRefs: [{uid, namespace}]` body (see the
-request-building code in `machine.py`).
-
-**change_plan() / retire() dispatch:** both share the same `_put_plan_change()` request; their
-opposite preconditions are documented on each method's own docstring.
+- `add_file_server()` maps errorCode 7001 in the POST response's `errors[]` array to `DuplicateWorkloadError`.
+- `update_file_server()` fetches the current spec via GET, merges updated `configFs` fields, then PUTs the full spec. The PUT endpoint reports failure as a nested `error.errorCode` instead; 7001 is again `DuplicateWorkloadError`.
 
 **Batch response of `_put_plan_change()` (retire() / change_plan()) and delete():**
 The underlying endpoints are batch operations that answer HTTP 200 even when the workload was
@@ -373,23 +366,10 @@ rejected, reporting the rejection per entry in the response body (`failed.entrie
 the workload is still initializing) for the first failed entry, so a silently-ignored partial
 failure cannot occur.
 
-**MachineWorkloadCollection.list() plan parameter:**
-`plan: list[ProtectionPlan | RetirementPlan] | None` is repeatable (OR logic); the SDK
-extracts each plan's `plan_id` and sends it as a separate `filter.planId` query param.
-
-**MachineWorkloadCollection.list() workload_types parameter:**
-`workload_types: list[MachineWorkloadType] | None` — passing `None` (or omitting the argument) returns workloads of all types. The SDK always includes a fixed query parameter alongside any type filters to match APM's expected request format.
-
-**MachineWorkloadCollection.list() namespace parameter:**
-`namespace: list[str] | None` is repeatable (OR logic) — each namespace is sent as its own
-`filter.namespace` query param, same multi-value pattern as `workload_types`/`plan`/`status`.
-`get(workload_id, namespace)` takes a single namespace (a workload always has exactly one),
-so this arity difference from `list()` is deliberate, not an oversight.
-
-**MachineWorkloadCollection.list() status / verify_status parameters:**
-Both are repeatable (OR logic) reverse-mappings of the raw filter fields; see `list()`'s own
-docstring for the filter contract, and `_STATUS_TO_JOB_STATUS`/`_STATUS_TO_LVR` (`machine.py`) /
-`_VERIFY_STATUS_MAP` (`enums.py`) for the raw-field reversal.
+**MachineWorkloadCollection.list() filters:** every request carries
+`filter.isFilterBasedOnNonWorkloadType=true`. Repeatable filters send one query param per value;
+`status` values go to `filter.jobStatus` or `filter.latestVersionResult`, whichever field holds them
+(`_JOB_STATUS_CODEC` / `_LATEST_VERSION_RESULT_CODEC` in `machine.py`).
 
 ---
 
@@ -415,9 +395,10 @@ parsing and filtering:
 
 #### Requests
 
-Every call goes to `/api/v1/portal/vmm/<call>`. `x-syno-tunnel-route` is the namespace named in
-"Routed by". Only `list_spec` (`versionIds`) and `open_in_vm` (`versionId`) carry the chosen
-location's `location_id`.
+Every call goes to `/api/v1/portal/vmm/<call>` and is routed by the namespace named in "Routed
+by": in the `x-syno-tunnel-route` header, except for `open_in_vm`, which is not a tunnel method
+and takes it as `tunnelNamespace` in its body. Only `list_spec` (`versionIds`) and `open_in_vm`
+(`versionId`) carry the chosen location's `location_id`.
 
 | Call | Routed by | Sent by | Used for |
 |---|---|---|---|
@@ -471,8 +452,7 @@ read-only sizes, while memory is a setting that the server expresses in MB.
 
 #### Validation and SandboxSettingsError
 
-Every settings rule raises `SandboxSettingsError`. It extends `ValueError`, not `APMError` (it
-reports a bad argument), so it is not in `ERROR_CODES`, and it carries:
+Every settings rule raises `SandboxSettingsError`, which carries:
 
 - `field`: the `SandboxSettings.to_dict()` key of the setting, so the CLI and MCP map it to a
   flag or parameter without parsing the message. For a key that `with_changes()` does not know,
@@ -480,7 +460,6 @@ reports a bad argument), so it is not in `ERROR_CODES`, and it carries:
   `disks`); the message names the inner key (for example `disks.controller`).
 - `other_field`: the second setting of a conflicting pair, otherwise `None`. The pairs are
   `hyperv_enlightenments` / `cpu_compatibility_mode` and `disks` / `machine_type` (IDE with Q35).
-- `to_dict()`: `message`, `field` and `other_field`.
 
 | Rule | Checked by |
 |---|---|
@@ -591,42 +570,21 @@ listens on `127.0.0.1`:
 | Method | Notes |
 |------|------|
 | `get(workload_id, namespace, tenant_id, workload_type)` | Queries by the `(namespace, workload_id)` primary key; `tenant_id` and `workload_type` are both required |
-| `get_by_name(name, tenant_id, workload_type, is_retired=False)` | `tenant_id` and `workload_type` are both required; matches against display name / UPN / group email (case-insensitive) |
+| `get_by_name(name, tenant_id, workload_type, is_retired=False)` | `tenant_id` and `workload_type` are both required; matches against display name / UPN / group email (case-insensitive); see [Name lookup](#collection-behavior-rules) above |
 
-**namespace parameter:** see [Namespace filter resolution](#collection-behavior-rules) above
-(shared with `GWSWorkloadCollection`); arity matches `BackupActivityCollection.list()`'s
-existing pattern.
-
-**Number of API calls for list():**
-- Always 1 API request (`workload_type` is required, queries only a single service subtype),
-  except when `namespace` is given and none of it resolves — then 0, see above.
-- When `namespace` is not None: 1 additional backup-server API call (shared scan across all
-  given namespaces — see the Namespace filter resolution note above).
-- `workload_type` has no "all subtypes" wildcard value to collapse the 6 per-subtype calls into
-  one: the underlying filter's zero-value enum member returns the same single subtype's
-  workloads as one of the 6 named values (not the union of all 6), so
-  `list()` must still be called once per `M365WorkloadType` to enumerate every M365 workload for
-  a tenant.
+**Listing a whole tenant:** `workload_type` has no "all subtypes" value (the filter's zero-value
+enum member returns one subtype's workloads, not all of them), so it takes one `list()` call per
+`M365WorkloadType`. Each call is 1 request, plus 1 for the backup-server scan when `namespace` is
+given (see [Namespace filter resolution](#collection-behavior-rules) above).
 
 **backup_now() / cancel_backup()** use `nsUidPairs: [{namespace, uid}]`; `backup_now()`
 additionally sends a top-level `tenantId`, `cancel_backup()` does not.
 
-**change_plan() dispatch (shares the same `_put_plan_change()` request with retire()):**
-the request carries a `planType` of `"ARCHIVE"` for a `RetirementPlan` or `"BACKUP"` for a
+**change_plan() / retire()** send `planType` `"ARCHIVE"` for a `RetirementPlan` or `"BACKUP"` for a
 `ProtectionPlan`.
 
-**M365WorkloadCollection.list() plan parameter:**
-`plan: list[ProtectionPlan | RetirementPlan] | None` is repeatable (OR logic); the extracted
-`plan_id` values are collected into the `planUids` array field of the request body filter.
-
-**M365WorkloadCollection.list() status parameter:**
-Repeatable (OR logic) reverse-mapping of a single raw field via `_STATUS_TO_API_BACKUP_STATUS`;
-see `list()`'s own docstring for the filter contract. M365 workloads have no verification
-concept, so there is no `verify_status` parameter here.
-
 **Special behavior of M365WorkloadCollection.delete():**
-- Error detection uses the `errors` array in the response body.
-- A non-existent workload responds with an empty `errors` array (raw `success: true`); see `delete()`'s own docstring for the resulting behavior.
+- A non-existent workload responds with an empty `errors` array (raw `success: true`), so the call succeeds silently.
 - `tenantId` in the request body is not validated server-side; matching is by namespace + uid only.
 
 ---
@@ -638,7 +596,7 @@ Services / Collaboration Services category split. Mechanics not covered there:
 
 **User Services rules:** `create()`'s request body wraps `tenantId`/`backupPlanId` in a
 `ruleSpec` object; `update()`'s body has `backupPlanId` at the top level instead — the two
-request shapes are not symmetric (see `m365_auto_backup_rule.py` for the exact bodies).
+request shapes are not symmetric (see `_auto_backup_rules.py` for the exact bodies).
 
 **Collaboration Services settings:** all four service types are sent together on every
 `update_collab_settings()` call (see the method's own docstring). The API field name for
@@ -653,28 +611,14 @@ SharePoint Sites is `generalSiteSetting`, not a name matching "SharePoint".
 | Method | Notes |
 |------|------|
 | `get(workload_id, namespace, domain, workload_type)` | Queries by the `(namespace, workload_id)` primary key; `domain` and `workload_type` are both required |
-| `get_by_name(name, domain, workload_type, is_retired=False)` | `domain` and `workload_type` are both required; matches against display name, email (Mail/Drive/Contact/Calendar), or drive name (Shared Drive) |
+| `get_by_name(name, domain, workload_type, is_retired=False)` | `domain` and `workload_type` are both required; matches against display name, email (Mail/Drive/Contact/Calendar), or drive name (Shared Drive); see [Name lookup](#collection-behavior-rules) above |
 
-**namespace parameter:** see [Namespace filter resolution](#collection-behavior-rules) above
-(identical mechanics to `M365WorkloadCollection`).
+**Listing a whole domain** and the number of requests per `list()` call: as for
+[M365WorkloadCollection](#m365workloadcollection), with one call per `GWSWorkloadType`.
 
-**Number of API calls for list():** `workload_type` is required and has no "all subtypes"
-wildcard, so enumerating every GWS workload for a domain requires one `list()` call per
-`GWSWorkloadType` member. The request's filter carries the domain string in `primKey`, not a
-`domainId` field. Add 1 more call whenever `namespace` is given, regardless of whether it
-resolves (see above).
-
-**backup_now() / cancel_backup()** send `{"nsUidPairs": [...]}` only; neither call adds a
-top-level domain field.
-
-**change_plan() / retire()** (`_put_plan_change()`): the request body carries the domain under
-a `"domain"` field.
-
-**delete()**: the request body carries `primKey` (the domain string) plus
-`isFromUnmanagedWorkload` and `nsUidPairs`, mirroring the batch-delete shape used by
-`backup_now()`/`cancel_backup()`. If the workload no longer exists, the call succeeds silently
-(empty `errors` array on the response); see `delete()`'s own docstring for the resulting
-behavior.
+**Request bodies:** the domain is sent as `primKey` by the list filter and `delete()`, as `domain` by
+`change_plan()` / `retire()`, and not at all by `backup_now()` / `cancel_backup()`. `delete()` of a
+workload that no longer exists succeeds silently (empty `errors` array in the response).
 
 **`GWSWorkload.backup_user` / `.is_anomaly`**: parsed from `backupUserInfo`/`isAnomaly`, which
 are siblings of `entityMeta` on the raw workload item, not nested inside it. Both are set only
@@ -714,27 +658,27 @@ writes the merged object back — a partial-object `PUT` would silently clear un
 
 **The status parameter of list() is a one-to-many filter:**
 A single SDK status enum value can expand to multiple API filter values (OR logic) — see
-`_BACKUP_STATUS_TO_API` / `_RESTORE_STATUS_TO_API` in `collections/_activity_parsers.py`
-(also indexed in [Enum Definitions](#enum-definitions-and-api-string-mapping) above). The two
+`_BACKUP_STATUS_CODEC` / `_RESTORE_STATUS_CODEC` in `collections/_activity_parsers.py`
+(also indexed in [Enum Definitions](#enum-definitions-and-api-string-mapping) above). `FAILED`
+filters on fewer raw values than are parsed as `FAILED`: the filter params do not take `"FAILED"`
+(backup) or `"ERROR"` (restore). The two
 restore ready statuses have their own rule; see the status and restore_types paragraph below.
 
-**workload parameter (both collections):**
-`workload: Workload | None` restricts results to a single workload's activities. Both
-identifying params are required together — supplying either one alone has no filtering
-effect, so the SDK only ever sends them as a pair. See `RestoreActivityCollection.list()`'s
-own docstring for the no-matching-workload behavior, and `_RESTORE_WORKLOAD_NOT_FOUND_CODE`'s
-comment (`activities.py`) for the underlying error-code handling.
+**workload parameter (both collections):** the two identifying params have no filtering effect
+alone, so they are only ever sent as a pair. For a workload that does not exist, the restore
+endpoint answers with detail error 1002, which `RestoreActivityCollection.list()` turns into an empty
+result; the backup endpoint answers with an empty page.
 
 **Sandbox-ready status depends on the restore type:** raw `restoreStatus=READY_FOR_MIGRATE` is
 reported both by sandboxes (`restoreType=INSTANT_RESTORE_AEM` → `RestoreType.INSTANT_SANDBOX`)
 and by other instant restores (VMware instant restore when migration is possible; after a
 canceled migration). `_parse_restore_activity` maps it to `RestoreActivityStatus.SANDBOX_READY`
-on sandbox activities and to `READY_FOR_MIGRATE` on every other type; `_RESTORE_STATUS_MAP`
+on sandbox activities and to `READY_FOR_MIGRATE` on every other type; `_RESTORE_STATUS_CODEC`
 itself stays type-agnostic. Sandbox rules: [MachineSandboxCollection](#machinesandboxcollection).
 
 **RestoreActivityCollection.list() status and restore_types filters** (`_restore_type_filter`):
 `status` → repeated `restoreStatus`, `restore_types` → repeated `restoreType` (through
-`_RESTORE_TYPE_TO_API`, the reverse of `_RESTORE_TYPE_MAP`); the server ANDs the two, so an
+`_RESTORE_TYPE_CODEC`); the server ANDs the two, so an
 activity must match both. `RestoreType.UNKNOWN` has no raw value and raises `ValueError`.
 
 A sandbox is itself ready for migration, so `READY_FOR_MIGRATE` is the wider status filter and
@@ -757,84 +701,57 @@ match is parsed (`_find_by_id`). `_with_details()` then completes it: the detail
 restore activity; the activity detail (data sizes, backup scope) and the detail log for a backup
 activity. `include_logs=False` skips the log request; a backup activity still gets its detail.
 
-**RestoreActivityCollection.list() filter support:**
-`/api/v2/activity/restore/activities` supports `status`,
-`workload`, `restore_types`, `since`/`until`, `keyword`, `history`, `limit`, and `offset` — unlike
-`BackupActivityCollection.list()`, it does not accept `machine_types`, `m365_types`,
-`gws_types`, or a backup-server `namespace` list.
+**get_latest_by_workload_name(name) (both collections):** the keyword filter also finds activities
+whose workload or plan name only contains `name`, so the ongoing list and then the history list are each paged
+until the first exact match (`_get_latest_by_name`). The ongoing list is read to its end before
+history, so an ongoing match always takes precedence.
 
-**BackupActivityCollection.list()'s `machine_types`/`m365_types`/`gws_types` filters:**
-map to two different raw API query params — `machine_types` → repeated `categoryService`
-values (`_MACHINE_TYPE_TO_CATEGORY_SERVICE`); `m365_types`/`gws_types` → repeated
-`saasServiceType` values (`_M365_TYPE_TO_SAAS_SERVICE`/`_GWS_TYPE_TO_SAAS_SERVICE`) — M365 and
-GWS share the one `saasServiceType` param since both are SaaS-category filters. All three
-dicts live in `collections/_activity_parsers.py`.
+**Filters RestoreActivityCollection.list() does not have:** the restore endpoint takes no workload
+sub-type or backup-server filter, unlike `BackupActivityCollection.list()`.
 
-**BackupActivityCollection.cancel() / RestoreActivityCollection.cancel()** send differently-shaped
-request bodies keyed on different identifiers — see each method's own docstring and inline
-comments in `activities.py` for the exact shapes. `RestoreActivityCollection`'s body converts
-`ActivityWorkloadType` via `_SUBTYPE_TO_CANCEL_TYPE` (`collections/_activity_parsers.py`).
-
-**RestoreActivity detail fields parsed from spec:**
-- `sandbox_vm_id`: `spec.machineInfo.vmmGuestId`, sandbox activities only. Internal: used by the
-  sandbox console methods and left out of `to_dict()`, like `execution_id`.
-- `restore_from_info`: `LocationInfo` built from `spec.restoreFromInfo` — see
-  `_parse_restore_from_info`'s own docstring (`collections/_activity_parsers.py`) for the
-  field mapping and the None-vs-empty condition.
-- `destination_inventory`: field-mapping details (which `additionalInfo` keys populate which
-  `Hypervisor` fields) are in `_parse_destination_inventory`'s own docstring
-  (`collections/_activity_parsers.py`); the mutual-exclusivity note with `destination_path` is
-  on `RestoreActivity`'s own class docstring.
+**`RestoreActivity.sandbox_vm_id`**: `spec.machineInfo.vmmGuestId`, sandbox activities only.
+Internal: used by the sandbox console methods and left out of `to_dict()`, like `execution_id`.
 
 ---
 
 ### LogCollection
 
-All methods require passing a `BackupServer` object; the SDK takes its `namespace` and adds it to the `x-syno-tunnel-route` header,
-routing the request to the specified backup server via the gateway tunnel (see `LogCollection`'s own class docstring for the appliance-only constraint).
+All requests are routed to the given `BackupServer` by its `namespace`, in the `x-syno-tunnel-route`
+header.
 
 ---
 
 ### ExchangeExportCollection / GroupExportCollection
 
-**Internal steps of start():** fetches the mailbox root folder ID via `_fetch_root_folder_id()`
-(see its own docstring), then submits the export request.
+**Routing:** `list()` is answered by the APM host itself and sends no `x-syno-tunnel-route`
+header. The other requests are routed to the backup server that holds the export: the namespace of
+the activity, or of the chosen version location.
 
-The `ready_to_download`/download-flow branching and the `PREPARING`-state check are documented
-on `start()` and `get_download_url_by_activity()` respectively — see their docstrings.
+**Internal steps of start():** fetches the mailbox root folder ID via `_fetch_root_folder_id()`,
+then submits the export request.
 
-**`M365ExportActivity.version_timestamp`**: the timestamp of the backup version used for the
-export (`spec.versionTimestamp`); `None` if not provided by the API.
+**get_activity_by_result():** pages through the workload's exports until one matches, so `None`
+means that no listed export matches, however many there are.
 
 ---
 
 ### BackupServerCollection
 
-**Matching logic of get_by_name():**
-
-See `get_by_name()`'s own docstring for the matching order.
-
-**Query behavior for tiering_plan_name / tiering_plan_destination:**
-
 `BackupServer.tiering_plan_name` and `tiering_plan_destination` (`LocationInfo | None`) are
 resolved via the internal bulk-fetch helper `_get_plans_bulk()` (`collections/tiering_plans.py`)
-for `list()`, or an on-demand query for `get()` (see that method's own docstring) — see
-`_get_plans_bulk()`'s own docstring for why it bypasses the public `TieringPlanCollection.get()`.
-
-**Computation of `BackupServer.tiering_status`:**
-
-See [Shared Backup-Copy / Tiering Status Computation](#shared-backup-copy--tiering-status-computation) in Enum Definitions.
+for every lookup: one batch for the servers of a `list()` page, the single server for `get()`.
 
 ---
 
 ### Common Patterns Across Plan Collections
 
-`ProtectionPlanCollection`, `RetirementPlanCollection`, and `TieringPlanCollection` share three
-behaviors, documented once here rather than repeated in each section below:
+Shared by `ProtectionPlanCollection`, `RetirementPlanCollection`, and `TieringPlanCollection`:
 
 - **`create()` / `update()` always return via `get()`:** POST/PUT responses return a minimal
   body (just the plan ID, not the full plan); both methods call `get(plan_id)` afterward to
-  return a fully-populated model.
+  return a fully-populated model. errorCode `4013` becomes `PlanNameConflictError`.
+- **Lookups:** a plan that does not exist answers with errorCode `4001` (protection), `4002`
+  (retirement) or `4003` (tiering), which becomes `ResourceNotFoundError`.
 - **`delete()` maps an in-use errorCode to `PlanInUseError`:** each collection recognizes its
   own errorCode(s) and sets the corresponding flag; any other API error is re-raised unchanged.
 
@@ -848,31 +765,31 @@ behaviors, documented once here rather than repeated in each section below:
   The two `ProtectionPlanCollection` codes are independent and may both be present at once,
   setting both flags.
 - **`run_schedule_by_controller_time` field:** `True` when the API response's `spec` object
-  contains a `controllerUtcOffset` key (regardless of its value), `False` when absent. The field
-  name and the API field name are unrelated — the key's presence is the only signal.
+  contains a non-null `controllerUtcOffset` (whatever its value), otherwise `False`.
 
 ---
 
 ### ProtectionPlanCollection
 
-See `ProtectionPlanCollection`'s own class docstring for how it's accessed across the four
-facades (`APMClient.plans`, `.machine.plans`, `.m365.plans`, `.gws.plans`).
+Also covers `MachinePlanCollection`, `M365PlanCollection` and `GWSPlanCollection`, which limit list
+and name lookups to their category. `get()` and `delete()` take a plan of any category in all four; only the
+three have `update()`.
 
 **Resolution behavior of `backup_copy_policy`:**
 
 `ProtectionPlan.backup_copy_policy` (`BackupCopyPolicy | None`) is populated when Backup Copy is enabled and the destination can be resolved; otherwise `None`. The resolution method differs depending on the destination type:
 
-- **APPLIANCE (backup server)**: issues a single backup server list request to retrieve all servers, matching by **namespace**. If the namespace is not found in the list, `backup_copy_policy` is set to `None` for that plan; a failed backup server list query propagates as an exception.
+- **APPLIANCE (backup server)**: reads the whole backup server list once (in pages of 3000, so normally one request), matching by **namespace**. If the namespace is not found in the list, `backup_copy_policy` is set to `None` for that plan; a failed backup server list query propagates as an exception.
   > **Note:** `spec.backupCopy.destination` returned by the plan API is the backup server's **namespace**, not its `backup_server_id`, so it cannot be used to query a single server directly.
-- **Remote Storage (external storage)**: resolved via `_fetch_remote_storage_location()` / `_build_remote_location_cache()` in `collections/_shared.py` — the same helpers [TieringPlanCollection](#tieringplancollection)'s `destination` field uses (see below). A dangling destination reference or an empty `displayName` resolves to `None`; any other query failure propagates as an exception.
+- **Remote Storage (external storage)**: resolved via `_fetch_remote_storage_location()` / `_build_remote_location_cache()` in `collections/_locations.py`. A dangling destination reference or an empty `displayName` resolves to `None`; any other query failure propagates as an exception.
 
-`list()` performs a batch query for all unique destinations on the page; `get(plan_id)` / `get_by_name(name)` resolves the destination only for the single matched plan.
+`list()` resolves each unique destination on the page once; `get(plan_id)` / `get_by_name(name)` resolve only the matched plan's.
 
 **DEVICE 6-task array (MachinePlanCreateRequest.tasks):**
 
 A DEVICE protection plan always has exactly 6 mandatory `(workload_type, os_type)` pairs in its task array:
 `(PC, WINDOWS)`, `(PC, MAC)`, `(PS, WINDOWS)`, `(PS, LINUX)`, `(FS, NONE)`, `(VM, NONE)`.
-When `MachinePlanCreateRequest.tasks` is `None`, `create()` and `update()` auto-generate these 6 default entries with `ENTIRE_MACHINE` scope and `use_main_schedule=True`; a custom `tasks` tuple is validated against the rules listed under "Request object validation" below.
+When `MachinePlanCreateRequest.tasks` is `None`, `create()` and `update()` auto-generate these 6 default entries with `ENTIRE_MACHINE` scope and `use_main_schedule=True`; a custom `tasks` tuple must cover all 6 pairs.
 
 **MANUAL schedule encoding:**
 
@@ -884,21 +801,13 @@ default tasks) always sends these three flags as `true`, regardless of the main 
 frequency (see the "inherit main schedule" comment in `_build_task_schedule_dict()`,
 `_protection_plan_builders.py`).
 
-**PC task backup mode:** the four `MachineTaskSchedule` combinations are documented on its own
-class docstring. `event_trigger` is only valid for PC tasks (see "Request object validation"
-below for the full validated-conditions list).
-
 **Request object validation (`MachinePlanCreateRequest`, `M365PlanCreateRequest`, `GWSPlanCreateRequest`):**
 
-All three request types validate field invariants in `__post_init__`, so `ValueError` is raised at construction time — before any API call. The full set of validated conditions is listed in `MachinePlanCreateRequest`'s `Raises:` docstring; `M365PlanCreateRequest`/`GWSPlanCreateRequest` share the same non-`tasks` validations (no `vm_config`/`pc_config`/etc. to validate). When `tasks is None`, APM generates default tasks and all of the `tasks`-specific cross-task validations are skipped.
+All three validate in `__post_init__`, so `ValueError` is raised at construction time, before any API call; each class's `Raises:` docstring lists the conditions.
 
-**`get()` vs `list()` — config fields:**
+**`list()` / `get_by_name()` vs `get()`:**
 
-`get(plan_id)` returns the full plan spec including `configDevice` (tasks, vm_config, pc_config, ps_config, db_config, backup_window). `list()` does not include `configDevice` in its response; the config fields are always `None` on plans returned by `list()`. Always call `get(plan_id)` when config field values are needed.
-
-**Computation of `ProtectionPlan.backup_copy_status`:**
-
-`backup_copy_status` (`PlanBackupCopyStatus | None`) is parsed from `backupCopyStatus` in the plan API response — see [Shared Backup-Copy / Tiering Status Computation](#shared-backup-copy--tiering-status-computation) in Enum Definitions for the full mapping.
+The list response holds each plan with the same fields as the single-plan response, so a plan from `list()` or `get_by_name()` equals the one from `get(plan_id)`, including `policy.schedule`, `backup_window`, `tasks` and the `*_config` settings.
 
 ---
 
@@ -906,56 +815,44 @@ All three request types validate field invariants in `__post_init__`, so `ValueE
 
 **Retention encoding for `RetirementPlanCreateRequest`:**
 
-- `retention_days=None` → `keepAll: true` in the request body
+- `retention_days=None` → `keepAll: true`; `keep_latest_version` has no effect, as every version is kept
 - `retention_days=N` → `keepAll: false, keepDays: N`, with `keepVersions: 1` when `keep_latest_version=True`, else `keepVersions: 0`
-- `retention_days=None` → `keepVersions` is always `0`, regardless of `keep_latest_version` (with `keepAll: true` every version is kept anyway)
 
 ---
 
 ### TieringPlanCollection
 
+**`list()` total:** the response counts all plans in `total` and those matching the keyword in `filteredTotal`; the total returned is `filteredTotal`, or `total` when the response has no `filteredTotal`. Protection and retirement plan lists have no such field.
+
 **Destination query behavior:**
 
-`TieringPlan.destination` (`LocationInfo | None`) is resolved via the same `_fetch_remote_storage_location()` / `_build_remote_location_cache()` helpers as [ProtectionPlanCollection](#protectionplancollection)'s Remote Storage `backup_copy_policy` resolution (see above): `list()` batches all unique destination UUIDs on the page in parallel; `get(plan_id)` / `get_by_name(name)` resolve just the one destination per call.
-
-**Computation of `TieringPlan.tiering_status` (and `BackupServer.tiering_status`):**
-
-See [Shared Backup-Copy / Tiering Status Computation](#shared-backup-copy--tiering-status-computation) in Enum Definitions.
+`TieringPlan.destination` (`LocationInfo | None`) is resolved via the same `_fetch_remote_storage_location()` / `_build_remote_location_cache()` helpers as [ProtectionPlanCollection](#protectionplancollection)'s Remote Storage `backup_copy_policy` resolution (see above).
 
 **`destinationType` mapping for `TieringPlanCreateRequest.destination`:**
 
-The `RemoteStorage.storage_type` is converted to the API `destinationType` string via `_STORAGE_TYPE_TO_DEST_TYPE` in `collections/_shared.py` (shared with `_protection_plan_builders.py`). Note the many-to-one merges: the China variants map to the same `destinationType` as their global counterparts (`AMAZON_S3` / `AMAZON_S3_CHINA` → `"AWS_S3"`, `AZURE_BLOB` / `AZURE_BLOB_CHINA` → `"AZURE_BLOB"`).
+The China variants of a storage type map to the same `destinationType` as their global counterparts (`_DESTINATION_TYPE_CODEC` in `collections/_locations.py`, shared with Backup Copy destinations). `RemoteStorageType.UNKNOWN` has none and raises `ValueError`.
 
 ---
 
 ### RemoteStorageCollection
 
-`add()`'s type-specific request routing, catalog check/relink flow, and `trust_self_signed`
-behavior are documented in full on `add()`'s own docstring; `update()`'s immutable fields and
-`trust_self_signed` scope are on `update()`'s own docstring. Both re-fetch via `get()` after the
-write to return the refreshed model state.
+`add()` and `update()` re-fetch via `get()` after the write to return the refreshed state.
 
-**update() — minimal body per type:** see `_build_update_body()`'s inline comments
-(`collections/remote_storages.py`) for the per-type body shape.
+**Error codes:**
 
-**Azure Blob Storage (`AZURE_BLOB` / `AZURE_BLOB_CHINA`) — existing application only:** `add()`
-and `update()` support only registering/re-authenticating with the credentials of an *existing*
-Microsoft Entra application (service principal) — `AzureBlobStorageAddRequest`/
-`AzureBlobChinaStorageAddRequest` and `AzureBlobStorageUpdateRequest`. Creating a new application
-(the backend's device-login/OAuth flow under `/api/v1/external_storage/azure/*`) is not modeled by
-this SDK. The create/update request bodies nest Azure-specific fields under a single `azureInfo`
-object (`accountName`, `containerName`, `tenantId`, `clientId`, `secret`) instead of the flat
-`accessKey`/`secretKey` used by every other type — `create`'s top-level `accessKey`/`secretKey` are
-still sent as empty strings for schema consistency, but there is no `endpoint` key at all (unlike
-other endpoint-free types, which send `endpoint: ""`). The catalog pre-flight
-(`POST /api/v1/storage_connection/remote`) also uses a distinct shape for Azure —
-`{storageType, vaultName, supportVirtualHost: true, azureInfo}` — rather than the generic
-`accessKey`/`secretKey`/`endpoint`/`certificate` shape used by other types. `update()` always
-resends the immutable `accountName`/`containerName` (read from the existing `RemoteStorage`, not
-the caller's request) alongside the caller-supplied `tenantId`/`clientId`/`secret`. The read model
-exposes the storage account name and application ID as `RemoteStorage.account_name` /
-`RemoteStorage.client_id` (parsed from `azureAccountName`/`azureEntraAppId`), populated only for
-Azure storage types.
+| errorCode | Raised by | Exception |
+|---|---|---|
+| `3000` | `add()`, `update()` | `RemoteStorageAuthenticationError` |
+| `3004` | `add()` | `RemoteStorageConflictError` |
+| `3006` | `add()` | `RemoteStorageEncryptionMismatchError` |
+| `3014` | `delete()` | `RemoteStorageInUseError` |
+
+**Azure Blob Storage (`AZURE_BLOB` / `AZURE_BLOB_CHINA`):** `add()` and `update()` take the
+credentials of an *existing* Microsoft Entra application (service principal). Creating one (the
+backend's device-login/OAuth flow under `/api/v1/external_storage/azure/*`) is not modeled by this
+SDK. Requests nest the Azure fields under a single `azureInfo` object instead of the flat
+`accessKey`/`secretKey` of every other type; `update()` resends the immutable account and container
+names from the existing `RemoteStorage` in it.
 
 ---
 
@@ -965,32 +862,30 @@ Azure storage types.
 different key with different field names — M365 entries nest under `tenant` and use
 `tenantId`/`tenantName`/`tenantMail`; GWS entries nest under `gwDomain` and use
 `domain`/`domainName`/`adminEmail` (`saas.py`). `_parse_m365_tenant()` returns `M365TenantInfo`;
-`_parse_gws_domain()` returns `GWSDomainInfo` — see "Naming decision: SaaS application
-hierarchy" above for why these are two distinct types rather than one shared model.
-`get_m365_tenant()` always sets `protected_data_bytes=0` (see its own docstring for why).
+`_parse_gws_domain()` returns `GWSDomainInfo`.
+`get_m365_tenant()` always sets `protected_data_bytes=0`: the tenant lookup carries no usage data.
 `get_gws_domain()` sets `protected_data_bytes` from `dataUsageInfo.dataUsage`, present on the
 domain-detail response.
-
-**`list()`'s `total` field:** see the comment next to the coercion in `saas.py`.
 
 ---
 
 ### APMClient.get_site_info()
 
-**Scan condition:** see `_find_first()`'s docstring (`collections/backup_servers.py`), which
-`_find_management_servers()` uses.
+The management servers are found by scanning the raw backup-server pages until both roles are found
+(`BackupServerCollection._find_first()`), so a site without a Secondary Management Server is scanned
+to the end.
 
 ---
 
 ## Collection Map
 
-How each collection hangs off `APMClient`. Method signatures are deliberately **not** listed
-here — they live in the source docstrings and the Sphinx API docs, which are always current.
+How each collection hangs off `APMClient`. For method signatures, see the source docstrings (→ Sphinx
+API docs).
 
 | Access path | Collection | Purpose |
 |---|---|---|
 | `apm.machine` | `MachineCollection` | Machine domain entry point (`.workloads`, `.plans`, `.sandboxes`) |
-| `apm.machine.workloads` | `MachineWorkloadCollection` | PC/PS/VM/FS workloads: listing, versions, backup/cancel, retire/change-plan, file-server registration |
+| `apm.machine.workloads` | `MachineWorkloadCollection` | PC/PS/VM/FS workloads: listing, versions, backup/cancel, retire/change-plan, delete, verification video, file-server registration |
 | `apm.machine.plans` | `MachinePlanCollection` | Machine protection plan CRUD |
 | `apm.machine.sandboxes` | `MachineSandboxCollection` | PS/VM instant restore to the built-in sandbox: default settings, resources, validation, start, screenshot, console link, VNC bridge |
 | `apm.m365` | `M365Collection` | M365 domain entry point (`.workloads`, `.plans`, `.exchange_export`, `.group_export`, `.auto_backup_rules`) |
@@ -1013,7 +908,3 @@ here — they live in the source docstrings and the Sphinx API docs, which are a
 | `apm.logs` | `LogCollection` | Server-scoped activity/drive/connection/system logs |
 | `apm.saas` | `SaasCollection` | SaaS application listing, M365 tenant / GWS domain lookup |
 | `apm.get_site_info()` / `apm.download_file()` / `apm.my_server` | `APMClient` directly | Site overview, authenticated file download, connected server |
-
----
-
-*For detailed API documentation, see the Sphinx API docs (`make docs`).*

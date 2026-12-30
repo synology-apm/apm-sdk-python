@@ -1,54 +1,51 @@
-"""Machine workload tools: shared workload tools, sandboxes, and file-server management."""
+"""Tools for machine workloads only: verification videos, sandboxes, and file-server management."""
 from __future__ import annotations
 
-from typing import Annotated, Any, NotRequired
+from typing import Annotated, Any
 
 from fastmcp import Context
 from fastmcp.utilities.types import Image
-from pydantic import StrictBool, StrictInt
+from pydantic import ConfigDict, StrictBool, StrictInt, with_config
 from typing_extensions import TypedDict  # pydantic needs it on Python < 3.12
 
 from synology_apm.mcp._enums import (
-    FileServerTypeLiteral,
     SandboxAdapterModelLiteral,
     SandboxDiskControllerLiteral,
     SandboxKeyLiteral,
     SandboxMachineTypeLiteral,
     SandboxVideoCardLiteral,
 )
-from synology_apm.mcp._errors import run_tool
-from synology_apm.mcp._helpers import JSON_LIST_VALIDATOR, ToolResult, resolve_machine_version, to_enum_list
+from synology_apm.mcp._helpers import JSON_LIST_VALIDATOR, ToolResult, to_enum_list
+from synology_apm.mcp._models import FileServerConfigChanges, FileServerConfigInput, MachineWorkloadKey
 from synology_apm.mcp._registrar import ToolRegistrar
-from synology_apm.mcp._security import run_audited_tool
-from synology_apm.mcp.tools._workload import register_workload_tools
-from synology_apm.sdk import (
-    APMClient,
-    FileServerAddRequest,
-    FileServerPathSelector,
-    FileServerType,
-    FileServerUpdateRequest,
-    MachineWorkload,
-    SandboxKey,
-    WorkloadVersion,
+from synology_apm.mcp._requests import (
+    check_fixed,
+    file_server_add_request,
+    file_server_update_request,
+    given_fields,
+    updated_input,
 )
+from synology_apm.mcp._security import audit_params, run_audited_tool
+from synology_apm.mcp._workloads import fetch_machine_workload
+from synology_apm.sdk import APMClient, InvalidOperationError, MachineWorkload, SandboxKey, WorkloadVersion
+
+_NO_OTHER_KEYS = ConfigDict(extra="forbid")
 
 
-class _FsSelectorParam(TypedDict):
-    path: str
-    excluded_paths: NotRequired[list[str]]
-
-
+@with_config(_NO_OTHER_KEYS)
 class _SandboxAdapterParam(TypedDict):
     network_id: str
     model: SandboxAdapterModelLiteral
     sriov: StrictBool
 
 
+@with_config(_NO_OTHER_KEYS)
 class _SandboxDiskParam(TypedDict):
     controller: SandboxDiskControllerLiteral
     space_reclamation: StrictBool
 
 
+@with_config(_NO_OTHER_KEYS)
 class _SandboxSettingsParam(TypedDict, total=False):
     """Sandbox settings to change; every key is optional and keeps its default when omitted."""
     location_id: str
@@ -63,106 +60,37 @@ class _SandboxSettingsParam(TypedDict, total=False):
     disks: list[_SandboxDiskParam]
 
 
-_ADD_DESCRIPTION = (
-    "Add a file server workload to APM. Requires namespace, host IP, server type "
-    "(smb/nas/nutanix/netapp), protection plan, and credentials; enable_vss only applies to smb "
-    "servers (ignored otherwise). Fails if a file server at this host_ip is already enrolled in "
-    "the same plan on the same backup server. Backup scope: pass `path` for a single unrestricted "
-    "path (default \"\" = whole file server root), or `selectors` for multiple paths and/or excluded "
-    "sub-paths (excluded_paths is optional per entry, defaults to none excluded). Supply only one "
-    "of path/selectors."
-)
-_UPDATE_DESCRIPTION = (
-    "Update connection settings and/or backup scope for an existing file server (FS) workload by "
-    "ID. Every field must be supplied explicitly — call get_machine_workload first and resupply "
-    "its current values (including fs_config.selectors) for anything you don't intend to change; "
-    "enable_vss only applies to smb servers (ignored otherwise). login_password=None keeps the "
-    "currently stored password (APM does not expose it for re-reading); pass a new password to "
-    "rotate it. Backup scope: pass exactly one of `path` (single unrestricted path) or "
-    "`selectors`, in the shape get_machine_workload's fs_config.selectors returns — for multiple "
-    "paths and/or excluded sub-paths. Omitting both raises an error rather than "
-    "silently resetting the backup scope to a single unrestricted path. Fails if workload_id is "
-    "not an FS workload, or if the updated host_ip conflicts with another file server under the "
-    "same plan."
-)
-
-
-def _selectors_from_entries(entries: list[_FsSelectorParam]) -> tuple[FileServerPathSelector, ...]:
-    if not entries:
-        raise ValueError("selectors must contain at least one entry.")
-    return tuple(
-        FileServerPathSelector(path=e["path"], excluded_paths=tuple(e.get("excluded_paths") or ()))
-        for e in entries
-    )
-
-
-def _resolve_add_selectors(path: str, selectors: list[_FsSelectorParam] | None) -> tuple[FileServerPathSelector, ...]:
-    if selectors is not None and path:
-        raise ValueError("Pass either `path` or `selectors`, not both.")
-    if selectors is not None:
-        return _selectors_from_entries(selectors)
-    return (FileServerPathSelector(path=path),)
-
-
-def _resolve_update_selectors(
-    path: str | None, selectors: list[_FsSelectorParam] | None
-) -> tuple[FileServerPathSelector, ...]:
-    if path is not None and selectors is not None:
-        raise ValueError("Pass either `path` or `selectors`, not both.")
-    if selectors is not None:
-        return _selectors_from_entries(selectors)
-    if path is not None:
-        return (FileServerPathSelector(path=path),)
-    raise ValueError(
-        "Pass `path` (single path) or `selectors` (list of path/excluded_paths entries) "
-        "explicitly — call get_machine_workload first and resupply the workload's current "
-        "fs_config.selectors if you don't intend to change them."
-    )
-
-
 _SANDBOX_VERSION_HINT = (
     "version_id defaults to the latest successful or partially successful version."
 )
 
 
 async def _sandbox_version(
-    apm: APMClient, workload_id: str, namespace: str, version_id: str | None,
+    apm: APMClient, key: MachineWorkloadKey, version_id: str | None,
 ) -> tuple[MachineWorkload, WorkloadVersion]:
     """The workload and version_id, or its latest version a sandbox can use."""
-    workload = await apm.machine.workloads.get(workload_id, namespace)
+    workload = await fetch_machine_workload(apm, key)
     if version_id:
         return workload, await apm.machine.workloads.get_version(workload, version_id)
     return workload, await apm.machine.sandboxes.get_latest_version(workload)
 
 
-def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
-    register_workload_tools(
-        registrar,
-        name_prefix="machine",
-        variant="machine",
-        collection_fn=lambda apm: apm.machine.workloads,
-        serializer=lambda wl: wl.to_dict(),
-    )
+def register(registrar: ToolRegistrar) -> None:
+    # ── Verification video ────────────────────────────────────────────────────
 
-    # ── Machine-only readonly tools ───────────────────────────────────────────
-
-    @registrar.tool(description="Get the URL of the verification video for a machine workload version (PS/VM only, and only for versions whose verify_status is success). Returns a time-limited download URL.")
+    @registrar.tool(description=(
+        "Get a time-limited download URL for the verification video of a PS/VM workload version. Expect a video "
+        "only for a version whose verify_status is success. The tool does not check that: for any other version "
+        "the call can fail, and a URL it returns does not mean that there is a video."
+    ))
     async def get_machine_verification_video_url(
-        ctx: Context,
-        version_id: str,
-        workload_id: str,
-        namespace: str,
+        ctx: Context, workload: MachineWorkloadKey, version_id: str,
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
-
-        async def _get() -> dict[str, Any]:
-            workload, version = await resolve_machine_version(
-                apm, workload_id=workload_id, namespace=namespace, version_id=version_id,
-            )
-            url = await apm.machine.workloads.get_verification_video_url(workload, version)
-            return {"url": url, "workload_id": workload.workload_id, "version_id": version.version_id}
-
-        return await run_tool(_get())
+        current = await fetch_machine_workload(apm, workload)
+        version = await apm.machine.workloads.get_version(current, version_id)
+        url = await apm.machine.workloads.get_verification_video_url(current, version)
+        return {"url": url, "workload_id": current.workload_id, "version_id": version.version_id}
 
     # ── Sandbox (instant restore of a PS/VM version to the built-in sandbox) ──
 
@@ -171,16 +99,12 @@ def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
         f"per location it can be restored from (the first is the default). {_SANDBOX_VERSION_HINT}"
     ))
     async def get_machine_sandbox_resources(
-        ctx: Context, workload_id: str, namespace: str, version_id: str | None = None,
+        ctx: Context, workload: MachineWorkloadKey, version_id: str | None = None,
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
-
-        async def _get() -> dict[str, Any]:
-            workload, version = await _sandbox_version(apm, workload_id, namespace, version_id)
-            resources = await apm.machine.sandboxes.get_resources(workload, version)
-            return {"version_id": version.version_id, **resources.to_dict()}
-
-        return await run_tool(_get())
+        current, version = await _sandbox_version(apm, workload, version_id)
+        resources = await apm.machine.sandboxes.get_resources(current, version)
+        return {"version_id": version.version_id, **resources.to_dict()}
 
     @registrar.tool("operator", description=(
         "Start a sandbox: instantly restore a PS/VM version to a new VM on the appliance's built-in "
@@ -188,18 +112,18 @@ def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
         "change; the others keep the defaults of settings.location_id (default: the first location of "
         "get_machine_sandbox_resources, which lists the allowed values). network_adapters and disks "
         "replace the default lists: network_adapters=[] means no network; disks has one entry per "
-        "backed-up disk, in order. An invalid setting fails with an error whose field names it (other_field "
+        "backed-up disk, in order. A setting with an invalid value fails with an error whose field names it (other_field "
         "names the second setting when two settings conflict). "
-        "Returns the version used and the final settings; dry_run=true only checks them. The sandbox is "
+        "Returns the version used and the final settings; dry_run=true only checks them, but not the appliance's "
+        "free memory: only the real start can fail for it. The sandbox is "
         "the workload's restore activity with restore_type instant_sandbox and restore_destination = "
-        "settings.name: find it with list_restore_activities (workload_id + workload_namespace), poll "
+        "settings.name: find it with list_restore_activities (workload = the same key), poll "
         "get_restore_activity (include_logs=false) until status is sandbox_ready, and stop and delete it "
-        "with cancel_restore_activity."
+        "with cancel_restore_activity (confirm=true)."
     ))
     async def start_machine_sandbox(
         ctx: Context,
-        workload_id: str,
-        namespace: str,
+        workload: MachineWorkloadKey,
         version_id: str | None = None,
         settings: _SandboxSettingsParam | None = None,
         dry_run: bool = False,
@@ -208,20 +132,20 @@ def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
         changes: dict[str, Any] = dict(settings or {})
 
         async def _start() -> dict[str, Any]:
-            workload, version = await _sandbox_version(apm, workload_id, namespace, version_id)
+            current, version = await _sandbox_version(apm, workload, version_id)
             defaults = await apm.machine.sandboxes.get_default_settings(
-                workload, version, location_id=changes.get("location_id"),
+                current, version, location_id=changes.get("location_id"),
             )
             final = defaults.with_changes(changes)
             if dry_run:
-                await apm.machine.sandboxes.validate_settings(workload, version, final)
+                await apm.machine.sandboxes.validate_settings(current, version, final)
             else:
-                await apm.machine.sandboxes.start(workload, version, final)
+                await apm.machine.sandboxes.start(current, version, final)
             return {"version_id": version.version_id, "settings": final.to_dict()}
 
         if dry_run:
-            return await run_tool(_start())
-        params = {"workload_id": workload_id, "namespace": namespace, "version_id": version_id}
+            return await _start()
+        params = audit_params(workload=workload, version_id=version_id, settings=settings)
         return await run_audited_tool(_start(), "start_machine_sandbox", params)
 
     @registrar.tool("operator", description=(
@@ -240,7 +164,7 @@ def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
             activity = await apm.activities.restore.get(activity_id, include_logs=False)
             return {"url": await apm.machine.sandboxes.get_console_link(activity)}
 
-        return await run_audited_tool(_get(), "get_machine_sandbox_console_link", {"activity_id": activity_id})
+        return await run_audited_tool(_get(), "get_machine_sandbox_console_link", audit_params(activity_id=activity_id))
 
     @registrar.tool("operator", description=(
         "Get an image of a sandbox's current screen, for example to check that the restored OS booted "
@@ -268,83 +192,59 @@ def register(registrar: ToolRegistrar) -> None:  # pragma: no cover
             )
             return Image(data=png, format="png")
 
-        return await run_audited_tool(_get(), "get_machine_sandbox_screenshot", {"activity_id": activity_id})
+        return await run_audited_tool(_get(), "get_machine_sandbox_screenshot", audit_params(activity_id=activity_id))
 
-    # ── Machine-only admin tools ──────────────────────────────────────────────
+    # ── File servers ──────────────────────────────────────────────────────────
 
-    @registrar.tool("admin", description=_ADD_DESCRIPTION)
+    @registrar.tool("admin", description=(
+        "Add a file server workload to the backup server with this namespace, under protection plan plan_id. "
+        "fs_config has the shape of fs_config in get_workload, plus login_password; host_ip, server_type, "
+        "login_user and login_password are required. Fails if a file server at this host_ip is already in the "
+        "same plan on the same backup server. The connection to the file server is not tested. "
+        "trigger_backup=true starts a backup once it is added. The call returns no workload id: find the workload "
+        "with list_machine_workloads."
+    ))
     async def add_machine_file_server(
-        ctx: Context,
-        namespace: str,
-        host_ip: str,
-        server_type: FileServerTypeLiteral,
-        plan_id: str,
-        login_user: str,
-        login_password: str,
-        path: str = "",
-        selectors: Annotated[list[_FsSelectorParam], JSON_LIST_VALIDATOR] | None = None,
-        host_port: int = 445,
-        enable_vss: bool = False,
-        connection_timeout_seconds: int = 180,
-        trigger_backup: bool = False,
+        ctx: Context, namespace: str, plan_id: str, fs_config: FileServerConfigInput, trigger_backup: bool = False,
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
 
         async def _add() -> dict[str, Any]:
-            request = FileServerAddRequest(
-                namespace=namespace,
-                host_ip=host_ip,
-                server_type=FileServerType(server_type),
-                plan_id=plan_id,
-                login_user=login_user,
-                login_password=login_password,
-                host_port=host_port,
-                enable_vss=enable_vss,
-                connection_timeout_seconds=connection_timeout_seconds,
-                trigger_backup=trigger_backup,
-                selectors=_resolve_add_selectors(path, selectors),
-            )
+            request = file_server_add_request(fs_config, namespace, plan_id, trigger_backup)
             await apm.machine.workloads.add_file_server(request)
             return {"ok": True}
 
         return await run_audited_tool(
-            _add(),
-            action="add_machine_file_server",
-            params={"host_ip": host_ip, "namespace": namespace},
+            _add(), "add_machine_file_server",
+            audit_params(namespace=namespace, plan_id=plan_id, fs_config=fs_config),
         )
 
-    @registrar.tool("admin", description=_UPDATE_DESCRIPTION)
+    @registrar.tool("admin", idempotent=True, description=(
+        "Update the connection settings or backup scope of a file server workload. fs_config holds only what "
+        "changes: an omitted field keeps its current value, selectors is replaced whole when given, and an "
+        "omitted login_password keeps the stored one. Fails if the workload is not a file server, or if the new "
+        "host_ip is already used by another file server in the same plan. The connection to the file server is not "
+        "tested."
+    ))
     async def update_machine_file_server(
-        ctx: Context,
-        workload_id: str,
-        namespace: str,
-        host_ip: str,
-        login_user: str,
-        login_password: str | None,
-        host_port: int,
-        enable_vss: bool,
-        connection_timeout_seconds: int,
-        path: str | None = None,
-        selectors: Annotated[list[_FsSelectorParam], JSON_LIST_VALIDATOR] | None = None,
+        ctx: Context, workload: MachineWorkloadKey, fs_config: FileServerConfigChanges
     ) -> ToolResult:
         apm: APMClient = ctx.lifespan_context["apm"]
 
         async def _update() -> dict[str, Any]:
-            workload = await apm.machine.workloads.get(workload_id, namespace)
-            request = FileServerUpdateRequest(
-                host_ip=host_ip,
-                login_user=login_user,
-                login_password=login_password,
-                host_port=host_port,
-                enable_vss=enable_vss,
-                connection_timeout_seconds=connection_timeout_seconds,
-                selectors=_resolve_update_selectors(path, selectors),
-            )
-            await apm.machine.workloads.update_file_server(workload, request)
-            return {"ok": True, "workload_id": workload.workload_id}
+            given = given_fields("fs_config", fs_config)
+            file_server = await fetch_machine_workload(apm, workload)
+            if file_server.fs_config is None:
+                raise InvalidOperationError(
+                    f"Workload {file_server.name!r} is not a file server.",
+                    resource_type="MachineWorkload", resource_id=file_server.workload_id,
+                )
+            current = file_server.fs_config.to_dict()
+            check_fixed("fs_config", "file server", FileServerConfigInput, given, current)
+            request = file_server_update_request(updated_input("fs_config", current, given, FileServerConfigInput))
+            await apm.machine.workloads.update_file_server(file_server, request)
+            return {"ok": True, "workload": workload.model_dump(mode="json")}
 
         return await run_audited_tool(
-            _update(),
-            action="update_machine_file_server",
-            params={"workload_id": workload_id, "host_ip": host_ip},
+            _update(), "update_machine_file_server", audit_params(workload=workload, fs_config=fs_config),
         )

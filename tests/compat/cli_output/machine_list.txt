@@ -1,0 +1,483 @@
+=== table
+$ synology-apm-cli machine list
+exit code: 0
+--- stdout
+ Name             ┃ Type              ┃ Status                    ┃ Verification ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan ┃ Backup Server  ┃ Copy Destination      
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━
+ vm-web-01        │ Virtual Machine   │ ⠸ Backing up (45%)        │ ✓ Success    │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ CORP-PC-001      │ PC/Mac            │ — No Backups              │ -            │ -                   │ 0 B            │ -         │ M365 Daily      │ -              │ -                     
+ Corp Share       │ File Server / SMB │ ⠸ Backing up (1234 items) │ -            │ 2026-04-21 08:30:00 │ 700.0 B        │ -         │ Daily Backup    │ apm-server-01  │ apm-server-01         
+Showing 3 of 3
+
+=== json
+$ synology-apm-cli machine list -o json
+exit code: 0
+--- stdout
+[
+  {
+    "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+    "name": "vm-web-01",
+    "category": "machine",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "last_backup_at": "2026-04-22T03:15:30+05:30",
+    "is_retired": false,
+    "protected_data_bytes": 53687091200,
+    "status": "backing_up",
+    "backup_progress": 45,
+    "items_backed_up": null,
+    "backup_server": {
+      "is_remote_storage": false,
+      "identifier": "123e4567-e89b-12d3-a456-426614174001",
+      "name": "apm-server-01",
+      "endpoint": "192.0.2.1",
+      "vault": null
+    },
+    "backup_copy_destination": {
+      "is_remote_storage": true,
+      "identifier": "123e4567-e89b-12d3-a456-426614174002",
+      "name": "DSM-Storage",
+      "endpoint": "192.0.2.20:8444",
+      "vault": "MyVault"
+    },
+    "backup_copy_data_bytes": 2147483648,
+    "workload_type": "vm",
+    "agent_version": null,
+    "verify_status": "success",
+    "device_uuid": "123e4567-e89b-12d3-a456-426614174051",
+    "ip_address": null,
+    "inventory_name": "esxi1.example.com",
+    "inventory_type": "vsphere_esxi",
+    "fs_config": null,
+    "is_backing_up": true,
+    "plan_name": "Daily Backup",
+    "plan_id": "123e4567-e89b-12d3-a456-426614174010"
+  },
+  {
+    "workload_id": "123e4567-e89b-12d3-a456-426614174052",
+    "name": "CORP-PC-001",
+    "category": "machine",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "last_backup_at": null,
+    "is_retired": false,
+    "protected_data_bytes": 0,
+    "status": "no_backups",
+    "backup_progress": null,
+    "items_backed_up": null,
+    "backup_server": null,
+    "backup_copy_destination": null,
+    "backup_copy_data_bytes": 0,
+    "workload_type": "pc",
+    "agent_version": "1.2.0-1234",
+    "verify_status": null,
+    "device_uuid": "123e4567-e89b-12d3-a456-426614174053",
+    "ip_address": "192.0.2.50",
+    "inventory_name": null,
+    "inventory_type": null,
+    "fs_config": null,
+    "is_backing_up": false,
+    "plan_name": "M365 Daily",
+    "plan_id": "123e4567-e89b-12d3-a456-426614174011"
+  },
+  {
+    "workload_id": "123e4567-e89b-12d3-a456-426614174054",
+    "name": "Corp Share",
+    "category": "machine",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "last_backup_at": "2026-04-21T08:30:00+05:30",
+    "is_retired": false,
+    "protected_data_bytes": 700,
+    "status": "backing_up",
+    "backup_progress": null,
+    "items_backed_up": 1234,
+    "backup_server": {
+      "is_remote_storage": false,
+      "identifier": "123e4567-e89b-12d3-a456-426614174001",
+      "name": "apm-server-01",
+      "endpoint": "192.0.2.1",
+      "vault": null
+    },
+    "backup_copy_destination": {
+      "is_remote_storage": false,
+      "identifier": "123e4567-e89b-12d3-a456-426614174001",
+      "name": "apm-server-01",
+      "endpoint": "192.0.2.1",
+      "vault": null
+    },
+    "backup_copy_data_bytes": 0,
+    "workload_type": "fs",
+    "agent_version": null,
+    "verify_status": null,
+    "device_uuid": null,
+    "ip_address": null,
+    "inventory_name": null,
+    "inventory_type": null,
+    "fs_config": {
+      "host_ip": "10.0.0.20",
+      "host_port": 445,
+      "server_type": "smb",
+      "login_user": "admin",
+      "enable_vss": true,
+      "connection_timeout_seconds": 180,
+      "selectors": [
+        {
+          "path": "/Corp Share",
+          "excluded_paths": [
+            "/Corp Share/tmp",
+            "/Corp Share/cache"
+          ]
+        },
+        {
+          "path": "",
+          "excluded_paths": []
+        }
+      ]
+    },
+    "is_backing_up": true,
+    "plan_name": "Daily Backup",
+    "plan_id": "123e4567-e89b-12d3-a456-426614174010"
+  }
+]
+
+=== yaml
+$ synology-apm-cli machine list -o yaml
+exit code: 0
+--- stdout
+- workload_id: 123e4567-e89b-12d3-a456-426614174050
+  name: vm-web-01
+  category: machine
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  last_backup_at: '2026-04-22T03:15:30+05:30'
+  is_retired: false
+  protected_data_bytes: 53687091200
+  status: backing_up
+  backup_progress: 45
+  items_backed_up: null
+  backup_server:
+    is_remote_storage: false
+    identifier: 123e4567-e89b-12d3-a456-426614174001
+    name: apm-server-01
+    endpoint: 192.0.2.1
+    vault: null
+  backup_copy_destination:
+    is_remote_storage: true
+    identifier: 123e4567-e89b-12d3-a456-426614174002
+    name: DSM-Storage
+    endpoint: 192.0.2.20:8444
+    vault: MyVault
+  backup_copy_data_bytes: 2147483648
+  workload_type: vm
+  agent_version: null
+  verify_status: success
+  device_uuid: 123e4567-e89b-12d3-a456-426614174051
+  ip_address: null
+  inventory_name: esxi1.example.com
+  inventory_type: vsphere_esxi
+  fs_config: null
+  is_backing_up: true
+  plan_name: Daily Backup
+  plan_id: 123e4567-e89b-12d3-a456-426614174010
+- workload_id: 123e4567-e89b-12d3-a456-426614174052
+  name: CORP-PC-001
+  category: machine
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  last_backup_at: null
+  is_retired: false
+  protected_data_bytes: 0
+  status: no_backups
+  backup_progress: null
+  items_backed_up: null
+  backup_server: null
+  backup_copy_destination: null
+  backup_copy_data_bytes: 0
+  workload_type: pc
+  agent_version: 1.2.0-1234
+  verify_status: null
+  device_uuid: 123e4567-e89b-12d3-a456-426614174053
+  ip_address: 192.0.2.50
+  inventory_name: null
+  inventory_type: null
+  fs_config: null
+  is_backing_up: false
+  plan_name: M365 Daily
+  plan_id: 123e4567-e89b-12d3-a456-426614174011
+- workload_id: 123e4567-e89b-12d3-a456-426614174054
+  name: Corp Share
+  category: machine
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  last_backup_at: '2026-04-21T08:30:00+05:30'
+  is_retired: false
+  protected_data_bytes: 700
+  status: backing_up
+  backup_progress: null
+  items_backed_up: 1234
+  backup_server:
+    is_remote_storage: false
+    identifier: 123e4567-e89b-12d3-a456-426614174001
+    name: apm-server-01
+    endpoint: 192.0.2.1
+    vault: null
+  backup_copy_destination:
+    is_remote_storage: false
+    identifier: 123e4567-e89b-12d3-a456-426614174001
+    name: apm-server-01
+    endpoint: 192.0.2.1
+    vault: null
+  backup_copy_data_bytes: 0
+  workload_type: fs
+  agent_version: null
+  verify_status: null
+  device_uuid: null
+  ip_address: null
+  inventory_name: null
+  inventory_type: null
+  fs_config:
+    host_ip: 10.0.0.20
+    host_port: 445
+    server_type: smb
+    login_user: admin
+    enable_vss: true
+    connection_timeout_seconds: 180
+    selectors:
+    - path: /Corp Share
+      excluded_paths:
+      - /Corp Share/tmp
+      - /Corp Share/cache
+    - path: ''
+      excluded_paths: []
+  is_backing_up: true
+  plan_name: Daily Backup
+  plan_id: 123e4567-e89b-12d3-a456-426614174010
+
+
+=== csv
+$ synology-apm-cli machine list -o csv
+exit code: 0
+--- stdout
+name,workload_type,status,verify_status,last_backup_at,protected_data_bytes,backup_copy_data_bytes,plan_name,plan_id,backup_server_name,copy_destination_name,copy_destination_vault,ip_address,workload_id,namespace
+vm-web-01,vm,backing_up,success,2026-04-22T03:15:30+05:30,53687091200,2147483648,Daily Backup,123e4567-e89b-12d3-a456-426614174010,apm-server-01,DSM-Storage,MyVault,,123e4567-e89b-12d3-a456-426614174050,123e4567-e89b-12d3-a456-426614174003
+CORP-PC-001,pc,no_backups,,,0,0,M365 Daily,123e4567-e89b-12d3-a456-426614174011,,,,192.0.2.50,123e4567-e89b-12d3-a456-426614174052,123e4567-e89b-12d3-a456-426614174003
+Corp Share,fs,backing_up,,2026-04-21T08:30:00+05:30,700,0,Daily Backup,123e4567-e89b-12d3-a456-426614174010,apm-server-01,apm-server-01,,,123e4567-e89b-12d3-a456-426614174054,123e4567-e89b-12d3-a456-426614174003
+
+=== verbose
+$ synology-apm-cli machine list --verbose
+exit code: 0
+--- stdout
+ Name             ┃ Type              ┃ Status                    ┃ Verification ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan ┃ Backup Server  ┃ Copy Destination      ┃ IP Address     ┃ Workload ID                          ┃ Namespace                            ┃ Plan ID                              
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ vm-web-01        │ Virtual Machine   │ ⠸ Backing up (45%)        │ ✓ Success    │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) │ -              │ 123e4567-e89b-12d3-a456-426614174050 │ 123e4567-e89b-12d3-a456-426614174003 │ 123e4567-e89b-12d3-a456-426614174010 
+ CORP-PC-001      │ PC/Mac            │ — No Backups              │ -            │ -                   │ 0 B            │ -         │ M365 Daily      │ -              │ -                     │ 192.0.2.50     │ 123e4567-e89b-12d3-a456-426614174052 │ 123e4567-e89b-12d3-a456-426614174003 │ 123e4567-e89b-12d3-a456-426614174011 
+ Corp Share       │ File Server / SMB │ ⠸ Backing up (1234 items) │ -            │ 2026-04-21 08:30:00 │ 700.0 B        │ -         │ Daily Backup    │ apm-server-01  │ apm-server-01         │ -              │ 123e4567-e89b-12d3-a456-426614174054 │ 123e4567-e89b-12d3-a456-426614174003 │ 123e4567-e89b-12d3-a456-426614174010 
+Showing 3 of 3
+
+=== retired
+$ synology-apm-cli machine list --retired
+exit code: 0
+--- stdout
+ Name             ┃ Type            ┃ Verification ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan      ┃ Backup Server  ┃ Copy Destination      
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━
+ old-laptop       │ Physical Server │ ✗ Failed     │ 2026-04-01 14:00:00 │ 3.0 GB         │ 2.0 GB    │ Compliance Retention │ apm-server-01  │ DSM-Storage (MyVault) 
+Showing 1 of 1
+
+=== retired verbose
+$ synology-apm-cli machine list --retired --verbose
+exit code: 0
+--- stdout
+ Name             ┃ Type            ┃ Verification ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan      ┃ Backup Server  ┃ Copy Destination      ┃ IP Address     ┃ Workload ID                          ┃ Namespace                            ┃ Plan ID                              
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ old-laptop       │ Physical Server │ ✗ Failed     │ 2026-04-01 14:00:00 │ 3.0 GB         │ 2.0 GB    │ Compliance Retention │ apm-server-01  │ DSM-Storage (MyVault) │ 192.0.2.51     │ 123e4567-e89b-12d3-a456-426614174055 │ 123e4567-e89b-12d3-a456-426614174003 │ 123e4567-e89b-12d3-a456-426614174015 
+Showing 1 of 1
+
+=== page-all table
+$ synology-apm-cli machine list --limit 1 --page-all -o table
+exit code: 0
+--- stdout
+ Name             ┃ Type              ┃ Status                    ┃ Verification ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan ┃ Backup Server  ┃ Copy Destination      
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━
+ vm-web-01        │ Virtual Machine   │ ⠸ Backing up (45%)        │ ✓ Success    │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ CORP-PC-001      │ PC/Mac            │ — No Backups              │ -            │ -                   │ 0 B            │ -         │ M365 Daily      │ -              │ -                     
+ Corp Share       │ File Server / SMB │ ⠸ Backing up (1234 items) │ -            │ 2026-04-21 08:30:00 │ 700.0 B        │ -         │ Daily Backup    │ apm-server-01  │ apm-server-01         
+Showing 3 of 3
+
+=== page-all json
+$ synology-apm-cli machine list --limit 1 --page-all -o json
+exit code: 0
+--- stdout
+{"workload_id":"123e4567-e89b-12d3-a456-426614174050","name":"vm-web-01","category":"machine","namespace":"123e4567-e89b-12d3-a456-426614174003","last_backup_at":"2026-04-22T03:15:30+05:30","is_retired":false,"protected_data_bytes":53687091200,"status":"backing_up","backup_progress":45,"items_backed_up":null,"backup_server":{"is_remote_storage":false,"identifier":"123e4567-e89b-12d3-a456-426614174001","name":"apm-server-01","endpoint":"192.0.2.1","vault":null},"backup_copy_destination":{"is_remote_storage":true,"identifier":"123e4567-e89b-12d3-a456-426614174002","name":"DSM-Storage","endpoint":"192.0.2.20:8444","vault":"MyVault"},"backup_copy_data_bytes":2147483648,"workload_type":"vm","agent_version":null,"verify_status":"success","device_uuid":"123e4567-e89b-12d3-a456-426614174051","ip_address":null,"inventory_name":"esxi1.example.com","inventory_type":"vsphere_esxi","fs_config":null,"is_backing_up":true,"plan_name":"Daily Backup","plan_id":"123e4567-e89b-12d3-a456-426614174010"}
+{"workload_id":"123e4567-e89b-12d3-a456-426614174052","name":"CORP-PC-001","category":"machine","namespace":"123e4567-e89b-12d3-a456-426614174003","last_backup_at":null,"is_retired":false,"protected_data_bytes":0,"status":"no_backups","backup_progress":null,"items_backed_up":null,"backup_server":null,"backup_copy_destination":null,"backup_copy_data_bytes":0,"workload_type":"pc","agent_version":"1.2.0-1234","verify_status":null,"device_uuid":"123e4567-e89b-12d3-a456-426614174053","ip_address":"192.0.2.50","inventory_name":null,"inventory_type":null,"fs_config":null,"is_backing_up":false,"plan_name":"M365 Daily","plan_id":"123e4567-e89b-12d3-a456-426614174011"}
+{"workload_id":"123e4567-e89b-12d3-a456-426614174054","name":"Corp Share","category":"machine","namespace":"123e4567-e89b-12d3-a456-426614174003","last_backup_at":"2026-04-21T08:30:00+05:30","is_retired":false,"protected_data_bytes":700,"status":"backing_up","backup_progress":null,"items_backed_up":1234,"backup_server":{"is_remote_storage":false,"identifier":"123e4567-e89b-12d3-a456-426614174001","name":"apm-server-01","endpoint":"192.0.2.1","vault":null},"backup_copy_destination":{"is_remote_storage":false,"identifier":"123e4567-e89b-12d3-a456-426614174001","name":"apm-server-01","endpoint":"192.0.2.1","vault":null},"backup_copy_data_bytes":0,"workload_type":"fs","agent_version":null,"verify_status":null,"device_uuid":null,"ip_address":null,"inventory_name":null,"inventory_type":null,"fs_config":{"host_ip":"10.0.0.20","host_port":445,"server_type":"smb","login_user":"admin","enable_vss":true,"connection_timeout_seconds":180,"selectors":[{"path":"/Corp Share","excluded_paths":["/Corp Share/tmp","/Corp Share/cache"]},{"path":"","excluded_paths":[]}]},"is_backing_up":true,"plan_name":"Daily Backup","plan_id":"123e4567-e89b-12d3-a456-426614174010"}
+
+=== page-all yaml
+$ synology-apm-cli machine list --limit 1 --page-all -o yaml
+exit code: 0
+--- stdout
+---
+- workload_id: 123e4567-e89b-12d3-a456-426614174050
+  name: vm-web-01
+  category: machine
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  last_backup_at: '2026-04-22T03:15:30+05:30'
+  is_retired: false
+  protected_data_bytes: 53687091200
+  status: backing_up
+  backup_progress: 45
+  items_backed_up: null
+  backup_server:
+    is_remote_storage: false
+    identifier: 123e4567-e89b-12d3-a456-426614174001
+    name: apm-server-01
+    endpoint: 192.0.2.1
+    vault: null
+  backup_copy_destination:
+    is_remote_storage: true
+    identifier: 123e4567-e89b-12d3-a456-426614174002
+    name: DSM-Storage
+    endpoint: 192.0.2.20:8444
+    vault: MyVault
+  backup_copy_data_bytes: 2147483648
+  workload_type: vm
+  agent_version: null
+  verify_status: success
+  device_uuid: 123e4567-e89b-12d3-a456-426614174051
+  ip_address: null
+  inventory_name: esxi1.example.com
+  inventory_type: vsphere_esxi
+  fs_config: null
+  is_backing_up: true
+  plan_name: Daily Backup
+  plan_id: 123e4567-e89b-12d3-a456-426614174010
+
+---
+- workload_id: 123e4567-e89b-12d3-a456-426614174052
+  name: CORP-PC-001
+  category: machine
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  last_backup_at: null
+  is_retired: false
+  protected_data_bytes: 0
+  status: no_backups
+  backup_progress: null
+  items_backed_up: null
+  backup_server: null
+  backup_copy_destination: null
+  backup_copy_data_bytes: 0
+  workload_type: pc
+  agent_version: 1.2.0-1234
+  verify_status: null
+  device_uuid: 123e4567-e89b-12d3-a456-426614174053
+  ip_address: 192.0.2.50
+  inventory_name: null
+  inventory_type: null
+  fs_config: null
+  is_backing_up: false
+  plan_name: M365 Daily
+  plan_id: 123e4567-e89b-12d3-a456-426614174011
+
+---
+- workload_id: 123e4567-e89b-12d3-a456-426614174054
+  name: Corp Share
+  category: machine
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  last_backup_at: '2026-04-21T08:30:00+05:30'
+  is_retired: false
+  protected_data_bytes: 700
+  status: backing_up
+  backup_progress: null
+  items_backed_up: 1234
+  backup_server:
+    is_remote_storage: false
+    identifier: 123e4567-e89b-12d3-a456-426614174001
+    name: apm-server-01
+    endpoint: 192.0.2.1
+    vault: null
+  backup_copy_destination:
+    is_remote_storage: false
+    identifier: 123e4567-e89b-12d3-a456-426614174001
+    name: apm-server-01
+    endpoint: 192.0.2.1
+    vault: null
+  backup_copy_data_bytes: 0
+  workload_type: fs
+  agent_version: null
+  verify_status: null
+  device_uuid: null
+  ip_address: null
+  inventory_name: null
+  inventory_type: null
+  fs_config:
+    host_ip: 10.0.0.20
+    host_port: 445
+    server_type: smb
+    login_user: admin
+    enable_vss: true
+    connection_timeout_seconds: 180
+    selectors:
+    - path: /Corp Share
+      excluded_paths:
+      - /Corp Share/tmp
+      - /Corp Share/cache
+    - path: ''
+      excluded_paths: []
+  is_backing_up: true
+  plan_name: Daily Backup
+  plan_id: 123e4567-e89b-12d3-a456-426614174010
+
+
+=== page-all csv
+$ synology-apm-cli machine list --limit 1 --page-all -o csv
+exit code: 0
+--- stdout
+name,workload_type,status,verify_status,last_backup_at,protected_data_bytes,backup_copy_data_bytes,plan_name,plan_id,backup_server_name,copy_destination_name,copy_destination_vault,ip_address,workload_id,namespace
+vm-web-01,vm,backing_up,success,2026-04-22T03:15:30+05:30,53687091200,2147483648,Daily Backup,123e4567-e89b-12d3-a456-426614174010,apm-server-01,DSM-Storage,MyVault,,123e4567-e89b-12d3-a456-426614174050,123e4567-e89b-12d3-a456-426614174003
+CORP-PC-001,pc,no_backups,,,0,0,M365 Daily,123e4567-e89b-12d3-a456-426614174011,,,,192.0.2.50,123e4567-e89b-12d3-a456-426614174052,123e4567-e89b-12d3-a456-426614174003
+Corp Share,fs,backing_up,,2026-04-21T08:30:00+05:30,700,0,Daily Backup,123e4567-e89b-12d3-a456-426614174010,apm-server-01,apm-server-01,,,123e4567-e89b-12d3-a456-426614174054,123e4567-e89b-12d3-a456-426614174003
+
+=== second page
+$ synology-apm-cli machine list --limit 1 --offset 1
+exit code: 0
+--- stdout
+ Name             ┃ Type            ┃ Status       ┃ Verification ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan ┃ Backup Server  ┃ Copy Destination 
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━
+ CORP-PC-001      │ PC/Mac          │ — No Backups │ -            │ -                   │ 0 B            │ -         │ M365 Daily      │ -              │ -                
+Showing 2–2 of 3
+
+=== no items
+$ synology-apm-cli machine list
+exit code: 0
+--- stdout
+ Name             ┃ Type            ┃ Status       ┃ Verification ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan ┃ Backup Server  ┃ Copy Destination 
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━
+Showing 0 of 0
+
+=== every label
+$ synology-apm-cli machine list --limit 100
+exit code: 0
+--- stdout
+ Name             ┃ Type                       ┃ Status                    ┃ Verification      ┃ Last Backup         ┃ Protected Size ┃ Copy Size ┃ Protection Plan ┃ Backup Server  ┃ Copy Destination      
+━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━
+ vm-web-01        │ Virtual Machine            │ ⠸ Waiting for Backup      │ ✓ Success         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ⠸ Backing up              │ ✓ Success         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ✓ Success                 │ ✓ Success         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ✗ Failed                  │ ✓ Success         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ⚠ Partial                 │ ✓ Success         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ⊘ Canceled                │ ✓ Success         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ — No Backups              │ ✓ Success         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ⟳ Deleting                │ ✓ Success         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ — Retired                 │ ✓ Success         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ PC/Mac                     │ ⠸ Backing up (45%)        │ ✓ Success         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Physical Server            │ ⠸ Backing up (45%)        │ ✓ Success         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ⠸ Backing up (45%)        │ ✓ Success         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ File Server                │ ⠸ Backing up (45%)        │ ✓ Success         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ⠸ Backing up (45%)        │ ⠸ Verifying       │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ⠸ Backing up (45%)        │ ✓ Success         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ⠸ Backing up (45%)        │ ✗ Failed          │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ⠸ Backing up (45%)        │ ⊘ Canceled        │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ⠸ Backing up (45%)        │ Unable to perform │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ⠸ Backing up (45%)        │ Not enabled       │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ⠸ Backing up (45%)        │ ⚠ Partial         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ vm-web-01        │ Virtual Machine            │ ⠸ Backing up (45%)        │ ⠸ Waiting         │ 2026-04-22 03:15:30 │ 50.0 GB        │ 2.0 GB    │ Daily Backup    │ apm-server-01  │ DSM-Storage (MyVault) 
+ Corp Share       │ File Server / SMB          │ ⠸ Backing up (1234 items) │ -                 │ 2026-04-21 08:30:00 │ 700.0 B        │ -         │ Daily Backup    │ apm-server-01  │ apm-server-01         
+ Corp Share       │ File Server / Synology NAS │ ⠸ Backing up (1234 items) │ -                 │ 2026-04-21 08:30:00 │ 700.0 B        │ -         │ Daily Backup    │ apm-server-01  │ apm-server-01         
+ Corp Share       │ File Server / Nutanix      │ ⠸ Backing up (1234 items) │ -                 │ 2026-04-21 08:30:00 │ 700.0 B        │ -         │ Daily Backup    │ apm-server-01  │ apm-server-01         
+ Corp Share       │ File Server / NetApp       │ ⠸ Backing up (1234 items) │ -                 │ 2026-04-21 08:30:00 │ 700.0 B        │ -         │ Daily Backup    │ apm-server-01  │ apm-server-01         
+ Corp Share       │ File Server / Unknown      │ ⠸ Backing up (1234 items) │ -                 │ 2026-04-21 08:30:00 │ 700.0 B        │ -         │ Daily Backup    │ apm-server-01  │ apm-server-01         
+Showing 26 of 26

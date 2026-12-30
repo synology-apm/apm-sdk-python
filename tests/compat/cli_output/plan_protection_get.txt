@@ -1,0 +1,1283 @@
+=== table
+$ synology-apm-cli plan protection get 'Daily Backup'
+exit code: 0
+--- stdout
+Protection Plan: Daily Backup
+──────────────────────────────────────
+ID:           123e4567-e89b-12d3-a456-426614174010
+Category:     Machine
+Description:  Default Machine Plan
+Immutable:    Yes
+
+Successful:   9 workloads
+Unsuccessful: 3 workloads
+Copy Status:  ✗ Unable to perform
+              3 versions pending, 5.0 GB remaining
+              Storage is full.
+
+Backup Copy Policy
+  Destination: DSM-Storage (MyVault)
+  Retention:  
+    Keep all versions for 14 days
+    Keep the latest version of the day for 7 days
+    Keep the latest version of the week for 4 weeks
+    Keep the latest version of the month for 12 months
+    Keep the latest version of the year for 1 year
+    Number of latest versions to keep: 3
+  Schedule:    Weekly on Sun., Wed., Sat., 22:05
+
+Backup Policy
+  Retention:        30 days
+  Default Schedule: Weekly on Sun., Wed., Sat., 22:05
+  Backup Window:
+    Mon.  09:00–10:00
+    Tue.  blocked
+    Wed.  blocked
+    Thu.  blocked
+    Fri.  00:00–03:00, 12:00–13:00, 22:00–24:00
+    Sat.  blocked
+    Sun.  unrestricted
+
+Custom Scopes & Schedules
+   Type            ┃ OS      ┃ Backup Scope                                         ┃ Schedule                                                                                                                                                                                                                                                                                                                  
+  ━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━                                                                                                                                                                                                                                                                 
+   PC/Mac          │ Windows │ Custom Volume: C:, Volume_1 (Include boot partition) │ Weekly on Sun., Wed., Sat., 22:05                                                                                                                                                                                                                                                                                         
+                   │         │                                                      │ Events: Sign-out, Screen lock, Startup (min. 2h 30 min.)                                                                                                                                                                                                                                                                  
+   PC/Mac          │ Mac     │ Custom Volume: $System_Volume                        │ Events: Screen lock (min. 45 min.)                                                                                                                                                                                                                                                                                        
+   Physical Server │ Windows │ Entire Machine (Include external drives)             │ Hourly at :15                                                                                                                                                                                                                                                                                                             
+   Physical Server │ Linux   │ System Volume                                        │ -                                                                                                                                                                                                                                                                                                                         
+   PC/Mac          │ Mac     │ Entire Machine                                       │ Events: Startup (min. 1h)                                                                                                                                                                                                                                                                                                 
+   Virtual Machine │ -       │ -                                                    │ Follow the default schedule                                                                                                                                                                                                                                                                                               
+   File Server     │ -       │ -                                                    │ Follow the default schedule                                                                                                                                                                                                                                                                                               
+
+=== json
+$ synology-apm-cli plan protection get 'Daily Backup' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+  "name": "Daily Backup",
+  "category": "machine",
+  "policy": {
+    "retention": {
+      "days": 30,
+      "versions": null,
+      "gfs": null,
+      "type": "keep_days"
+    },
+    "schedule": {
+      "frequency": "weekly",
+      "weekdays": [
+        "sunday",
+        "wednesday",
+        "saturday"
+      ],
+      "start_time": "22:05"
+    },
+    "schedule_label": "Weekly Backup"
+  },
+  "workload_count": 12,
+  "description": "Default Machine Plan",
+  "successful_workload_count": 9,
+  "unsuccessful_workload_count": 3,
+  "is_immutable": true,
+  "backup_copy_policy": {
+    "destination": {
+      "is_remote_storage": true,
+      "identifier": "123e4567-e89b-12d3-a456-426614174002",
+      "name": "DSM-Storage",
+      "endpoint": "192.0.2.20:8444",
+      "vault": "MyVault"
+    },
+    "retention": {
+      "days": 14,
+      "versions": 3,
+      "gfs": {
+        "daily_versions": 7,
+        "weekly_versions": 4,
+        "monthly_versions": 12,
+        "yearly_versions": 1
+      },
+      "type": "keep_advanced"
+    },
+    "schedule": {
+      "frequency": "weekly",
+      "weekdays": [
+        "sunday",
+        "wednesday",
+        "saturday"
+      ],
+      "start_time": "22:05"
+    },
+    "schedule_label": "Weekly Backup"
+  },
+  "backup_copy_status": {
+    "status": "failed",
+    "reason": "storage_full",
+    "pending_version_count": 3,
+    "remaining_bytes": 5368709120,
+    "skipped_workload_count": 1
+  },
+  "run_schedule_by_controller_time": true,
+  "vm_config": {
+    "enable_app_aware_bkp": false,
+    "enable_verification": true,
+    "verification_video_duration_seconds": 300,
+    "enable_datastore_usage_detection": true,
+    "datastore_min_free_space_percent": 25
+  },
+  "pc_config": {
+    "shutdown_after_backup": true,
+    "wake_for_backup": true,
+    "prevent_sleep_during_backup": true
+  },
+  "ps_config": {
+    "enable_app_aware_bkp": false,
+    "enable_verification": true,
+    "verification_video_duration_seconds": 60,
+    "shutdown_after_backup": true,
+    "wake_for_backup": true,
+    "prevent_sleep_during_backup": true
+  },
+  "db_config": {
+    "action_on_error": "stop",
+    "mssql_log_setting": "truncate",
+    "oracle_log_setting": "delete"
+  },
+  "backup_window": {
+    "enabled": true,
+    "allowed_hours": {
+      "sunday": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "monday": [
+        9
+      ],
+      "friday": [
+        0,
+        1,
+        2,
+        12,
+        22,
+        23
+      ]
+    }
+  },
+  "tasks": [
+    {
+      "workload_type": "pc",
+      "os_type": "windows",
+      "scope": "custom_volume",
+      "custom_volumes": [
+        "C:",
+        "Volume_1"
+      ],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": {
+          "frequency": "weekly",
+          "weekdays": [
+            "sunday",
+            "wednesday",
+            "saturday"
+          ],
+          "start_time": "22:05"
+        },
+        "event_trigger": {
+          "on_sign_out": true,
+          "on_lock": true,
+          "on_startup": true,
+          "min_interval_seconds": 9000
+        }
+      }
+    },
+    {
+      "workload_type": "pc",
+      "os_type": "mac",
+      "scope": "custom_volume",
+      "custom_volumes": [
+        "$System_Volume"
+      ],
+      "include_external_drives": false,
+      "include_boot_partition": false,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": null,
+        "event_trigger": {
+          "on_sign_out": false,
+          "on_lock": true,
+          "on_startup": false,
+          "min_interval_seconds": 2700
+        }
+      }
+    },
+    {
+      "workload_type": "ps",
+      "os_type": "windows",
+      "scope": "entire_machine",
+      "custom_volumes": [],
+      "include_external_drives": true,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": {
+          "frequency": "hourly",
+          "weekdays": [],
+          "start_time": "00:15"
+        },
+        "event_trigger": null
+      }
+    },
+    {
+      "workload_type": "ps",
+      "os_type": "linux",
+      "scope": "system_volume",
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": null
+    },
+    {
+      "workload_type": "pc",
+      "os_type": "mac",
+      "scope": "entire_machine",
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": null,
+        "event_trigger": {
+          "on_sign_out": false,
+          "on_lock": false,
+          "on_startup": true,
+          "min_interval_seconds": 3600
+        }
+      }
+    },
+    {
+      "workload_type": "vm",
+      "os_type": "none",
+      "scope": null,
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": true,
+      "schedule": null
+    },
+    {
+      "workload_type": "fs",
+      "os_type": "none",
+      "scope": null,
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": true,
+      "schedule": null
+    }
+  ]
+}
+
+=== yaml
+$ synology-apm-cli plan protection get 'Daily Backup' -o yaml
+exit code: 0
+--- stdout
+plan_id: 123e4567-e89b-12d3-a456-426614174010
+name: Daily Backup
+category: machine
+policy:
+  retention:
+    days: 30
+    versions: null
+    gfs: null
+    type: keep_days
+  schedule:
+    frequency: weekly
+    weekdays:
+    - sunday
+    - wednesday
+    - saturday
+    start_time: '22:05'
+  schedule_label: Weekly Backup
+workload_count: 12
+description: Default Machine Plan
+successful_workload_count: 9
+unsuccessful_workload_count: 3
+is_immutable: true
+backup_copy_policy:
+  destination:
+    is_remote_storage: true
+    identifier: 123e4567-e89b-12d3-a456-426614174002
+    name: DSM-Storage
+    endpoint: 192.0.2.20:8444
+    vault: MyVault
+  retention:
+    days: 14
+    versions: 3
+    gfs:
+      daily_versions: 7
+      weekly_versions: 4
+      monthly_versions: 12
+      yearly_versions: 1
+    type: keep_advanced
+  schedule:
+    frequency: weekly
+    weekdays:
+    - sunday
+    - wednesday
+    - saturday
+    start_time: '22:05'
+  schedule_label: Weekly Backup
+backup_copy_status:
+  status: failed
+  reason: storage_full
+  pending_version_count: 3
+  remaining_bytes: 5368709120
+  skipped_workload_count: 1
+run_schedule_by_controller_time: true
+vm_config:
+  enable_app_aware_bkp: false
+  enable_verification: true
+  verification_video_duration_seconds: 300
+  enable_datastore_usage_detection: true
+  datastore_min_free_space_percent: 25
+pc_config:
+  shutdown_after_backup: true
+  wake_for_backup: true
+  prevent_sleep_during_backup: true
+ps_config:
+  enable_app_aware_bkp: false
+  enable_verification: true
+  verification_video_duration_seconds: 60
+  shutdown_after_backup: true
+  wake_for_backup: true
+  prevent_sleep_during_backup: true
+db_config:
+  action_on_error: stop
+  mssql_log_setting: truncate
+  oracle_log_setting: delete
+backup_window:
+  enabled: true
+  allowed_hours:
+    sunday:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    monday:
+    - 9
+    friday:
+    - 0
+    - 1
+    - 2
+    - 12
+    - 22
+    - 23
+tasks:
+- workload_type: pc
+  os_type: windows
+  scope: custom_volume
+  custom_volumes:
+  - 'C:'
+  - Volume_1
+  include_external_drives: false
+  include_boot_partition: true
+  use_main_schedule: false
+  schedule:
+    time_schedule:
+      frequency: weekly
+      weekdays:
+      - sunday
+      - wednesday
+      - saturday
+      start_time: '22:05'
+    event_trigger:
+      on_sign_out: true
+      on_lock: true
+      on_startup: true
+      min_interval_seconds: 9000
+- workload_type: pc
+  os_type: mac
+  scope: custom_volume
+  custom_volumes:
+  - $System_Volume
+  include_external_drives: false
+  include_boot_partition: false
+  use_main_schedule: false
+  schedule:
+    time_schedule: null
+    event_trigger:
+      on_sign_out: false
+      on_lock: true
+      on_startup: false
+      min_interval_seconds: 2700
+- workload_type: ps
+  os_type: windows
+  scope: entire_machine
+  custom_volumes: []
+  include_external_drives: true
+  include_boot_partition: true
+  use_main_schedule: false
+  schedule:
+    time_schedule:
+      frequency: hourly
+      weekdays: []
+      start_time: 00:15
+    event_trigger: null
+- workload_type: ps
+  os_type: linux
+  scope: system_volume
+  custom_volumes: []
+  include_external_drives: false
+  include_boot_partition: true
+  use_main_schedule: false
+  schedule: null
+- workload_type: pc
+  os_type: mac
+  scope: entire_machine
+  custom_volumes: []
+  include_external_drives: false
+  include_boot_partition: true
+  use_main_schedule: false
+  schedule:
+    time_schedule: null
+    event_trigger:
+      on_sign_out: false
+      on_lock: false
+      on_startup: true
+      min_interval_seconds: 3600
+- workload_type: vm
+  os_type: none
+  scope: null
+  custom_volumes: []
+  include_external_drives: false
+  include_boot_partition: true
+  use_main_schedule: true
+  schedule: null
+- workload_type: fs
+  os_type: none
+  scope: null
+  custom_volumes: []
+  include_external_drives: false
+  include_boot_partition: true
+  use_main_schedule: true
+  schedule: null
+
+
+=== table: saas without backup copy
+$ synology-apm-cli plan protection get --id 'saas without backup copy'
+exit code: 0
+--- stdout
+Protection Plan: M365 Daily
+──────────────────────────────────────
+ID:           123e4567-e89b-12d3-a456-426614174011
+Category:     M365
+Description:  -
+Immutable:    No
+
+Successful:   0 workloads
+Unsuccessful: 0 workloads
+
+Backup Copy Policy
+  No Backup Copy enabled.
+
+Backup Policy
+  Retention:       
+    Keep all versions for 14 days
+    Keep the latest version of the day for 7 days
+    Keep the latest version of the week for 4 weeks
+    Keep the latest version of the month for 12 months
+    Keep the latest version of the year for 1 year
+    Number of latest versions to keep: 3
+  Default Schedule: -
+
+=== json: saas without backup copy
+$ synology-apm-cli plan protection get --id 'saas without backup copy' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174011",
+  "name": "M365 Daily",
+  "category": "m365",
+  "policy": {
+    "retention": {
+      "days": 14,
+      "versions": 3,
+      "gfs": {
+        "daily_versions": 7,
+        "weekly_versions": 4,
+        "monthly_versions": 12,
+        "yearly_versions": 1
+      },
+      "type": "keep_advanced"
+    },
+    "schedule": null,
+    "schedule_label": null
+  },
+  "workload_count": 0,
+  "description": "",
+  "successful_workload_count": 0,
+  "unsuccessful_workload_count": 0,
+  "is_immutable": false,
+  "backup_copy_policy": null,
+  "backup_copy_status": null,
+  "run_schedule_by_controller_time": false,
+  "vm_config": null,
+  "pc_config": null,
+  "ps_config": null,
+  "db_config": null,
+  "backup_window": null,
+  "tasks": null
+}
+
+=== table: skipped copy to an appliance
+$ synology-apm-cli plan protection get --id 'skipped copy to an appliance'
+exit code: 0
+--- stdout
+Protection Plan: Copied Backup
+──────────────────────────────────────
+ID:           123e4567-e89b-12d3-a456-426614174012
+Category:     GWS
+Description:  -
+Immutable:    No
+
+Successful:   2 workloads
+Unsuccessful: 0 workloads
+Copy Status:  ⊘ Skipped
+              2 workloads skipped.
+              The backup location is encrypted, preventing the execution of backup copies.
+
+Backup Copy Policy
+  Destination: apm-server-01
+  Retention:   30 days
+  Schedule:    After Backup
+
+Backup Policy
+  Retention:        10 versions
+  Default Schedule: Hourly at :15
+  Backup Window:    No restriction
+
+=== json: skipped copy to an appliance
+$ synology-apm-cli plan protection get --id 'skipped copy to an appliance' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174012",
+  "name": "Copied Backup",
+  "category": "gws",
+  "policy": {
+    "retention": {
+      "days": null,
+      "versions": 10,
+      "gfs": null,
+      "type": "keep_versions"
+    },
+    "schedule": {
+      "frequency": "hourly",
+      "weekdays": [],
+      "start_time": "00:15"
+    },
+    "schedule_label": "Hourly Backup"
+  },
+  "workload_count": 2,
+  "description": "",
+  "successful_workload_count": 2,
+  "unsuccessful_workload_count": 0,
+  "is_immutable": false,
+  "backup_copy_policy": {
+    "destination": {
+      "is_remote_storage": false,
+      "identifier": "123e4567-e89b-12d3-a456-426614174001",
+      "name": "apm-server-01",
+      "endpoint": "192.0.2.1",
+      "vault": null
+    },
+    "retention": {
+      "days": 30,
+      "versions": null,
+      "gfs": null,
+      "type": "keep_days"
+    },
+    "schedule": {
+      "frequency": "after_backup",
+      "weekdays": [],
+      "start_time": null
+    },
+    "schedule_label": "After Backup"
+  },
+  "backup_copy_status": {
+    "status": "skipped",
+    "reason": "skipped_nas_encrypted",
+    "pending_version_count": 0,
+    "remaining_bytes": null,
+    "skipped_workload_count": 2
+  },
+  "run_schedule_by_controller_time": false,
+  "vm_config": null,
+  "pc_config": null,
+  "ps_config": null,
+  "db_config": null,
+  "backup_window": {
+    "enabled": false,
+    "allowed_hours": {}
+  },
+  "tasks": null
+}
+
+=== table: copying with shortest rules
+$ synology-apm-cli plan protection get --id 'copying with shortest rules'
+exit code: 0
+--- stdout
+Protection Plan: Daily Backup
+──────────────────────────────────────
+ID:           123e4567-e89b-12d3-a456-426614174010
+Category:     Machine
+Description:  Default Machine Plan
+Immutable:    Yes
+
+Successful:   9 workloads
+Unsuccessful: 3 workloads
+Copy Status:  ⠸ Copying
+
+Backup Copy Policy
+  Destination: DSM-Storage (MyVault)
+  Retention:  
+    Keep all versions for 14 days
+    Keep the latest version of the day for 7 days
+    Keep the latest version of the week for 4 weeks
+    Keep the latest version of the month for 12 months
+    Keep the latest version of the year for 1 year
+    Number of latest versions to keep: 3
+  Schedule:    Weekly on Sun., Wed., Sat., 22:05
+
+Backup Policy
+  Retention:       
+    Keep all versions for 1 day
+    Keep the latest version of the day for 1 day
+    Keep the latest version of the week for 1 week
+    Keep the latest version of the month for 1 month
+    Number of latest versions to keep: 1
+  Default Schedule: Manual
+  Backup Window:
+    Mon.  09:00–10:00
+    Tue.  blocked
+    Wed.  blocked
+    Thu.  blocked
+    Fri.  00:00–03:00, 12:00–13:00, 22:00–24:00
+    Sat.  blocked
+    Sun.  unrestricted
+
+Custom Scopes & Schedules
+   Type            ┃ OS      ┃ Backup Scope                                         ┃ Schedule                                                                                                                                                                                                                                                                                                                  
+  ━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━                                                                                                                                                                                                                                                                 
+   PC/Mac          │ Windows │ Custom Volume: C:, Volume_1 (Include boot partition) │ Weekly on Sun., Wed., Sat., 22:05                                                                                                                                                                                                                                                                                         
+                   │         │                                                      │ Events: Sign-out, Screen lock, Startup (min. 2h 30 min.)                                                                                                                                                                                                                                                                  
+   PC/Mac          │ Mac     │ Custom Volume: $System_Volume                        │ Events: Screen lock (min. 45 min.)                                                                                                                                                                                                                                                                                        
+   Physical Server │ Windows │ Entire Machine (Include external drives)             │ Hourly at :15                                                                                                                                                                                                                                                                                                             
+   Physical Server │ Linux   │ System Volume                                        │ -                                                                                                                                                                                                                                                                                                                         
+   PC/Mac          │ Mac     │ Entire Machine                                       │ Events: Startup (min. 1h)                                                                                                                                                                                                                                                                                                 
+   Virtual Machine │ -       │ -                                                    │ Follow the default schedule                                                                                                                                                                                                                                                                                               
+   File Server     │ -       │ -                                                    │ Follow the default schedule                                                                                                                                                                                                                                                                                               
+
+=== json: copying with shortest rules
+$ synology-apm-cli plan protection get --id 'copying with shortest rules' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+  "name": "Daily Backup",
+  "category": "machine",
+  "policy": {
+    "retention": {
+      "days": 1,
+      "versions": 1,
+      "gfs": {
+        "daily_versions": 1,
+        "weekly_versions": 1,
+        "monthly_versions": 1,
+        "yearly_versions": 0
+      },
+      "type": "keep_advanced"
+    },
+    "schedule": {
+      "frequency": "manual",
+      "weekdays": [],
+      "start_time": null
+    },
+    "schedule_label": "Manual Backup"
+  },
+  "workload_count": 12,
+  "description": "Default Machine Plan",
+  "successful_workload_count": 9,
+  "unsuccessful_workload_count": 3,
+  "is_immutable": true,
+  "backup_copy_policy": {
+    "destination": {
+      "is_remote_storage": true,
+      "identifier": "123e4567-e89b-12d3-a456-426614174002",
+      "name": "DSM-Storage",
+      "endpoint": "192.0.2.20:8444",
+      "vault": "MyVault"
+    },
+    "retention": {
+      "days": 14,
+      "versions": 3,
+      "gfs": {
+        "daily_versions": 7,
+        "weekly_versions": 4,
+        "monthly_versions": 12,
+        "yearly_versions": 1
+      },
+      "type": "keep_advanced"
+    },
+    "schedule": {
+      "frequency": "weekly",
+      "weekdays": [
+        "sunday",
+        "wednesday",
+        "saturday"
+      ],
+      "start_time": "22:05"
+    },
+    "schedule_label": "Weekly Backup"
+  },
+  "backup_copy_status": {
+    "status": "in_progress",
+    "reason": null,
+    "pending_version_count": 0,
+    "remaining_bytes": null,
+    "skipped_workload_count": 0
+  },
+  "run_schedule_by_controller_time": true,
+  "vm_config": {
+    "enable_app_aware_bkp": false,
+    "enable_verification": true,
+    "verification_video_duration_seconds": 300,
+    "enable_datastore_usage_detection": true,
+    "datastore_min_free_space_percent": 25
+  },
+  "pc_config": {
+    "shutdown_after_backup": true,
+    "wake_for_backup": true,
+    "prevent_sleep_during_backup": true
+  },
+  "ps_config": {
+    "enable_app_aware_bkp": false,
+    "enable_verification": true,
+    "verification_video_duration_seconds": 60,
+    "shutdown_after_backup": true,
+    "wake_for_backup": true,
+    "prevent_sleep_during_backup": true
+  },
+  "db_config": {
+    "action_on_error": "stop",
+    "mssql_log_setting": "truncate",
+    "oracle_log_setting": "delete"
+  },
+  "backup_window": {
+    "enabled": true,
+    "allowed_hours": {
+      "sunday": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "monday": [
+        9
+      ],
+      "friday": [
+        0,
+        1,
+        2,
+        12,
+        22,
+        23
+      ]
+    }
+  },
+  "tasks": [
+    {
+      "workload_type": "pc",
+      "os_type": "windows",
+      "scope": "custom_volume",
+      "custom_volumes": [
+        "C:",
+        "Volume_1"
+      ],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": {
+          "frequency": "weekly",
+          "weekdays": [
+            "sunday",
+            "wednesday",
+            "saturday"
+          ],
+          "start_time": "22:05"
+        },
+        "event_trigger": {
+          "on_sign_out": true,
+          "on_lock": true,
+          "on_startup": true,
+          "min_interval_seconds": 9000
+        }
+      }
+    },
+    {
+      "workload_type": "pc",
+      "os_type": "mac",
+      "scope": "custom_volume",
+      "custom_volumes": [
+        "$System_Volume"
+      ],
+      "include_external_drives": false,
+      "include_boot_partition": false,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": null,
+        "event_trigger": {
+          "on_sign_out": false,
+          "on_lock": true,
+          "on_startup": false,
+          "min_interval_seconds": 2700
+        }
+      }
+    },
+    {
+      "workload_type": "ps",
+      "os_type": "windows",
+      "scope": "entire_machine",
+      "custom_volumes": [],
+      "include_external_drives": true,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": {
+          "frequency": "hourly",
+          "weekdays": [],
+          "start_time": "00:15"
+        },
+        "event_trigger": null
+      }
+    },
+    {
+      "workload_type": "ps",
+      "os_type": "linux",
+      "scope": "system_volume",
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": null
+    },
+    {
+      "workload_type": "pc",
+      "os_type": "mac",
+      "scope": "entire_machine",
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": null,
+        "event_trigger": {
+          "on_sign_out": false,
+          "on_lock": false,
+          "on_startup": true,
+          "min_interval_seconds": 3600
+        }
+      }
+    },
+    {
+      "workload_type": "vm",
+      "os_type": "none",
+      "scope": null,
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": true,
+      "schedule": null
+    },
+    {
+      "workload_type": "fs",
+      "os_type": "none",
+      "scope": null,
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": true,
+      "schedule": null
+    }
+  ]
+}
+
+=== table: copying with versions only
+$ synology-apm-cli plan protection get --id 'copying with versions only'
+exit code: 0
+--- stdout
+Protection Plan: Daily Backup
+──────────────────────────────────────
+ID:           123e4567-e89b-12d3-a456-426614174010
+Category:     Machine
+Description:  Default Machine Plan
+Immutable:    Yes
+
+Successful:   9 workloads
+Unsuccessful: 3 workloads
+Copy Status:  ⠸ Waiting
+              4 versions pending
+
+Backup Copy Policy
+  Destination: DSM-Storage (MyVault)
+  Retention:  
+    Keep all versions for 14 days
+    Keep the latest version of the day for 7 days
+    Keep the latest version of the week for 4 weeks
+    Keep the latest version of the month for 12 months
+    Keep the latest version of the year for 1 year
+    Number of latest versions to keep: 3
+  Schedule:    Weekly on Sun., Wed., Sat., 22:05
+
+Backup Policy
+  Retention:       
+    Number of latest versions to keep: 5
+  Default Schedule: Daily, 02:00
+  Backup Window:
+    Mon.  09:00–10:00
+    Tue.  blocked
+    Wed.  blocked
+    Thu.  blocked
+    Fri.  00:00–03:00, 12:00–13:00, 22:00–24:00
+    Sat.  blocked
+    Sun.  unrestricted
+
+Custom Scopes & Schedules
+   Type            ┃ OS      ┃ Backup Scope                                         ┃ Schedule                                                                                                                                                                                                                                                                                                                  
+  ━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━                                                                                                                                                                                                                                                                 
+   PC/Mac          │ Windows │ Custom Volume: C:, Volume_1 (Include boot partition) │ Weekly on Sun., Wed., Sat., 22:05                                                                                                                                                                                                                                                                                         
+                   │         │                                                      │ Events: Sign-out, Screen lock, Startup (min. 2h 30 min.)                                                                                                                                                                                                                                                                  
+   PC/Mac          │ Mac     │ Custom Volume: $System_Volume                        │ Events: Screen lock (min. 45 min.)                                                                                                                                                                                                                                                                                        
+   Physical Server │ Windows │ Entire Machine (Include external drives)             │ Hourly at :15                                                                                                                                                                                                                                                                                                             
+   Physical Server │ Linux   │ System Volume                                        │ -                                                                                                                                                                                                                                                                                                                         
+   PC/Mac          │ Mac     │ Entire Machine                                       │ Events: Startup (min. 1h)                                                                                                                                                                                                                                                                                                 
+   Virtual Machine │ -       │ -                                                    │ Follow the default schedule                                                                                                                                                                                                                                                                                               
+   File Server     │ -       │ -                                                    │ Follow the default schedule                                                                                                                                                                                                                                                                                               
+
+=== json: copying with versions only
+$ synology-apm-cli plan protection get --id 'copying with versions only' -o json
+exit code: 0
+--- stdout
+{
+  "plan_id": "123e4567-e89b-12d3-a456-426614174010",
+  "name": "Daily Backup",
+  "category": "machine",
+  "policy": {
+    "retention": {
+      "days": null,
+      "versions": 5,
+      "gfs": null,
+      "type": "keep_advanced"
+    },
+    "schedule": {
+      "frequency": "daily",
+      "weekdays": [],
+      "start_time": "02:00"
+    },
+    "schedule_label": "Daily Backup"
+  },
+  "workload_count": 12,
+  "description": "Default Machine Plan",
+  "successful_workload_count": 9,
+  "unsuccessful_workload_count": 3,
+  "is_immutable": true,
+  "backup_copy_policy": {
+    "destination": {
+      "is_remote_storage": true,
+      "identifier": "123e4567-e89b-12d3-a456-426614174002",
+      "name": "DSM-Storage",
+      "endpoint": "192.0.2.20:8444",
+      "vault": "MyVault"
+    },
+    "retention": {
+      "days": 14,
+      "versions": 3,
+      "gfs": {
+        "daily_versions": 7,
+        "weekly_versions": 4,
+        "monthly_versions": 12,
+        "yearly_versions": 1
+      },
+      "type": "keep_advanced"
+    },
+    "schedule": {
+      "frequency": "weekly",
+      "weekdays": [
+        "sunday",
+        "wednesday",
+        "saturday"
+      ],
+      "start_time": "22:05"
+    },
+    "schedule_label": "Weekly Backup"
+  },
+  "backup_copy_status": {
+    "status": "waiting",
+    "reason": null,
+    "pending_version_count": 4,
+    "remaining_bytes": null,
+    "skipped_workload_count": 0
+  },
+  "run_schedule_by_controller_time": true,
+  "vm_config": {
+    "enable_app_aware_bkp": false,
+    "enable_verification": true,
+    "verification_video_duration_seconds": 300,
+    "enable_datastore_usage_detection": true,
+    "datastore_min_free_space_percent": 25
+  },
+  "pc_config": {
+    "shutdown_after_backup": true,
+    "wake_for_backup": true,
+    "prevent_sleep_during_backup": true
+  },
+  "ps_config": {
+    "enable_app_aware_bkp": false,
+    "enable_verification": true,
+    "verification_video_duration_seconds": 60,
+    "shutdown_after_backup": true,
+    "wake_for_backup": true,
+    "prevent_sleep_during_backup": true
+  },
+  "db_config": {
+    "action_on_error": "stop",
+    "mssql_log_setting": "truncate",
+    "oracle_log_setting": "delete"
+  },
+  "backup_window": {
+    "enabled": true,
+    "allowed_hours": {
+      "sunday": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "monday": [
+        9
+      ],
+      "friday": [
+        0,
+        1,
+        2,
+        12,
+        22,
+        23
+      ]
+    }
+  },
+  "tasks": [
+    {
+      "workload_type": "pc",
+      "os_type": "windows",
+      "scope": "custom_volume",
+      "custom_volumes": [
+        "C:",
+        "Volume_1"
+      ],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": {
+          "frequency": "weekly",
+          "weekdays": [
+            "sunday",
+            "wednesday",
+            "saturday"
+          ],
+          "start_time": "22:05"
+        },
+        "event_trigger": {
+          "on_sign_out": true,
+          "on_lock": true,
+          "on_startup": true,
+          "min_interval_seconds": 9000
+        }
+      }
+    },
+    {
+      "workload_type": "pc",
+      "os_type": "mac",
+      "scope": "custom_volume",
+      "custom_volumes": [
+        "$System_Volume"
+      ],
+      "include_external_drives": false,
+      "include_boot_partition": false,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": null,
+        "event_trigger": {
+          "on_sign_out": false,
+          "on_lock": true,
+          "on_startup": false,
+          "min_interval_seconds": 2700
+        }
+      }
+    },
+    {
+      "workload_type": "ps",
+      "os_type": "windows",
+      "scope": "entire_machine",
+      "custom_volumes": [],
+      "include_external_drives": true,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": {
+          "frequency": "hourly",
+          "weekdays": [],
+          "start_time": "00:15"
+        },
+        "event_trigger": null
+      }
+    },
+    {
+      "workload_type": "ps",
+      "os_type": "linux",
+      "scope": "system_volume",
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": null
+    },
+    {
+      "workload_type": "pc",
+      "os_type": "mac",
+      "scope": "entire_machine",
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": false,
+      "schedule": {
+        "time_schedule": null,
+        "event_trigger": {
+          "on_sign_out": false,
+          "on_lock": false,
+          "on_startup": true,
+          "min_interval_seconds": 3600
+        }
+      }
+    },
+    {
+      "workload_type": "vm",
+      "os_type": "none",
+      "scope": null,
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": true,
+      "schedule": null
+    },
+    {
+      "workload_type": "fs",
+      "os_type": "none",
+      "scope": null,
+      "custom_volumes": [],
+      "include_external_drives": false,
+      "include_boot_partition": true,
+      "use_main_schedule": true,
+      "schedule": null
+    }
+  ]
+}

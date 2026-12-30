@@ -61,7 +61,7 @@ def _make_job(
 
 
 @pytest.mark.parametrize(
-    "addr,expected",
+    ("addr", "expected"),
     [
         ("alice@contoso.com", "contoso.com"),
         ("bob@example.org", "example.org"),
@@ -79,7 +79,7 @@ def test_mail_domain(addr: str, expected: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "name,info,expected",
+    ("name", "info", "expected"),
     [
         # UPN from the user info wins over the workload name
         ("Alice", make_m365_user_info(user_principal_name="alice@contoso.com"), "alice@contoso.com"),
@@ -98,7 +98,7 @@ def test_upn(name: str, info: M365Info, expected: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "name,info,expected",
+    ("name", "info", "expected"),
     [
         # mail from the group info wins over the workload name
         ("Marketing", make_m365_group_info(mail="marketing@contoso.com"), "marketing@contoso.com"),
@@ -117,7 +117,7 @@ def test_group_mail(name: str, info: M365Info, expected: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "outcome,expected",
+    ("outcome", "expected"),
     [
         ("ok", "downloaded"),
         ("failed", "failed"),
@@ -136,7 +136,7 @@ def test_final_status(outcome: str, expected: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "identity,unit_label,expected",
+    ("identity", "unit_label", "expected"),
     [
         ("alice@contoso.com", "mailbox", "alice@contoso.com (mailbox)"),
         ("alice@contoso.com", "archive mailbox", "alice@contoso.com (archive mailbox)"),
@@ -179,7 +179,7 @@ def test_build_exchange_domain_csv_fields() -> None:
 
 
 @pytest.mark.parametrize(
-    "scope,expected_note",
+    ("scope", "expected_note"),
     [
         ("both", " — primary + archive"),
         ("primary", " — primary only"),
@@ -192,7 +192,7 @@ def test_build_exchange_domain_extra_note(scope: str, expected_note: str) -> Non
 
 
 @pytest.mark.parametrize(
-    "scope,expected_units",
+    ("scope", "expected_units"),
     [
         # (archive flag, unit label, dest-path suffix) per planned unit
         (

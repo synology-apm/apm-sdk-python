@@ -1,0 +1,413 @@
+=== first time
+$ synology-apm-cli config set
+input: "apm.corp.com\nadmin\nsecret\ny\n"
+exit code: 0
+--- stdout
+APM host (e.g. apm.corp.com or apm.corp.com:10443): apm.corp.com
+Username: admin
+Password (leave blank to prompt each time, not saved): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: y
+
+✓ Settings saved to <config file> (profile: default)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+✓ Connection verified.
+
+=== first time, password not saved
+$ synology-apm-cli config set --host apm.corp.com --username admin
+input: "\nn\n"
+exit code: 0
+--- stdout
+Password (leave blank to prompt each time, not saved): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+
+✓ Settings saved to <config file> (profile: default)
+
+=== first time, named profile
+$ synology-apm-cli config set --host apm.corp.com --username admin --profile new
+input: "secret\nn\n"
+exit code: 0
+--- stdout
+Password (leave blank to prompt each time, not saved): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+
+✓ Settings saved to <config file> (profile: new)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+✓ Connection verified.
+
+=== first time, credentials rejected
+$ synology-apm-cli config set --host apm.corp.com --username admin
+input: "secret\nn\n"
+exit code: 2
+--- stdout
+Password (leave blank to prompt each time, not saved): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+--- stderr
+✗ Authentication failed: Invalid username or password
+  Nothing was saved.
+
+=== first time, unreachable
+$ synology-apm-cli config set --host apm.corp.com --username admin
+input: "secret\nn\n"
+exit code: 0
+--- stdout
+Password (leave blank to prompt each time, not saved): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+
+✓ Settings saved to <config file> (profile: default)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+Could not verify the connection; two-factor status unknown.
+--- stderr
+⚠ Could not verify the connection: Cannot connect to apm.corp.com
+
+=== first time, save password as plaintext
+$ synology-apm-cli config set --host apm.corp.com --username admin --save-password plaintext
+input: "secret\nsecret\nn\n"
+exit code: 0
+--- stdout
+Password: 
+Repeat for confirmation: 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+
+✓ Settings saved to <config file> (profile: default)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+✓ Connection verified.
+
+=== first time, save password as keyring
+$ synology-apm-cli config set --host apm.corp.com --username admin --save-password keyring
+input: "secret\nsecret\nn\n"
+exit code: 0
+--- stdout
+Password: 
+Repeat for confirmation: 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+
+✓ Settings saved to <config file> (profile: default)
+✓ Password stored in the OS keyring.
+✓ Connection verified.
+
+=== first time, save password as none
+$ synology-apm-cli config set --host apm.corp.com --username admin --save-password none
+input: "secret\nn\n"
+exit code: 0
+--- stdout
+Password: 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+
+✓ Settings saved to <config file> (profile: default)
+Password was not saved; it will be asked for on each command.
+✓ Connection verified.
+
+=== passwords differ
+$ synology-apm-cli config set --host apm.corp.com --username admin --save-password plaintext
+input: "secret\nother\nsecret\nsecret\nn\n"
+exit code: 0
+--- stdout
+Password: 
+Repeat for confirmation: 
+Error: The two entered values do not match.
+Password: 
+Repeat for confirmation: 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+
+✓ Settings saved to <config file> (profile: default)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+✓ Connection verified.
+
+=== global host
+$ synology-apm-cli --host apm.corp.com config set --username admin
+exit code: 2
+--- stderr
+Usage: synology-apm-cli config set [OPTIONS]
+Try 'synology-apm-cli config set -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Pass --host after `config set`, not before it.                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== input ends at host
+$ synology-apm-cli config set
+exit code: 1
+--- stdout
+APM host (e.g. apm.corp.com or apm.corp.com:10443): 
+(no newline at end)
+--- stderr
+Aborted.
+
+=== input ends at password
+$ synology-apm-cli config set --host apm.corp.com --username admin
+exit code: 1
+--- stdout
+Password (leave blank to prompt each time, not saved): 
+
+--- stderr
+Aborted.
+
+=== input ends at code
+$ synology-apm-cli config set --host apm.corp.com --username admin
+input: "secret\nn\n"
+exit code: 1
+--- stdout
+Password (leave blank to prompt each time, not saved): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+Two-factor authentication code: 
+(no newline at end)
+--- stderr
+Aborted.
+
+=== invalid answer about SSL
+$ synology-apm-cli config set --host apm.corp.com --username admin
+input: "\nmaybe\nn\n"
+exit code: 0
+--- stdout
+Password (leave blank to prompt each time, not saved): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: maybe
+Error: invalid input
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+
+✓ Settings saved to <config file> (profile: default)
+
+=== code
+$ synology-apm-cli config set --host apm.corp.com --username admin
+input: "secret\nn\n123456\n"
+exit code: 0
+--- stdout
+Password (leave blank to prompt each time, not saved): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+Two-factor authentication code: 123456
+
+✓ Settings saved to <config file> (profile: default)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+✓ Registered a trusted device for two-factor authentication.
+
+=== code, second attempt
+$ synology-apm-cli config set --host apm.corp.com --username admin
+input: "secret\nn\n000000\n123456\n"
+exit code: 0
+--- stdout
+Password (leave blank to prompt each time, not saved): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+Two-factor authentication code: 000000
+Two-factor authentication code: 123456
+
+✓ Settings saved to <config file> (profile: default)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+✓ Registered a trusted device for two-factor authentication.
+--- stderr
+⚠ Incorrect code.
+
+=== code, three wrong attempts
+$ synology-apm-cli config set --host apm.corp.com --username admin
+input: "secret\nn\n000000\n000001\n000002\n"
+exit code: 0
+--- stdout
+Password (leave blank to prompt each time, not saved): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+Two-factor authentication code: 000000
+Two-factor authentication code: 000001
+Two-factor authentication code: 000002
+
+✓ Settings saved to <config file> (profile: default)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+--- stderr
+⚠ Incorrect code.
+⚠ Incorrect code.
+⚠ Could not complete two-factor verification; run `config set` again once you have a valid code.
+
+=== code, other failure
+$ synology-apm-cli config set --host apm.corp.com --username admin
+input: "secret\nn\n123456\n"
+exit code: 0
+--- stdout
+Password (leave blank to prompt each time, not saved): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+Two-factor authentication code: 123456
+
+✓ Settings saved to <config file> (profile: default)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+Could not verify the connection; two-factor status unknown.
+--- stderr
+⚠ Could not verify the connection: Account locked
+
+=== code, device no longer trusted
+$ synology-apm-cli config set
+input: "\nn\n123456\n"
+exit code: 0
+--- stdout
+Password (leave blank to keep the saved password): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: n
+Two-factor authentication code: 123456
+
+✓ Settings saved to <config file> (profile: default)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+✓ Registered a trusted device for two-factor authentication.
+
+=== keep everything
+$ synology-apm-cli config set
+input: "\n\n"
+exit code: 0
+--- stdout
+Password (leave blank to keep the saved password): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: 
+
+✓ Settings saved to <config file> (profile: default)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+✓ Connection verified.
+
+=== keep everything, unreachable
+$ synology-apm-cli config set
+input: "\n\n"
+exit code: 0
+--- stdout
+Password (leave blank to keep the saved password): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: 
+
+✓ Settings saved to <config file> (profile: default)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+--- stderr
+⚠ Could not verify the connection: Cannot connect to apm.corp.com
+
+=== keep everything, keyring
+$ synology-apm-cli config set --profile lab
+input: "\n\n"
+exit code: 0
+--- stdout
+Password (leave blank to keep the password stored in the OS keyring): 
+Skip SSL verification? (choose y for self-signed certificates) [Y/n]: 
+
+✓ Settings saved to <config file> (profile: lab)
+✓ Password stored in the OS keyring.
+✓ Connection verified.
+
+=== keep everything, keyring unavailable
+$ synology-apm-cli config set --profile lab
+input: "\n\n"
+exit code: 0
+--- stdout
+Password (leave blank to keep the password stored in the OS keyring): 
+Skip SSL verification? (choose y for self-signed certificates) [Y/n]: 
+
+✓ Settings saved to <config file> (profile: lab)
+--- stderr
+⚠ Could not read the password from the OS keyring: backend unavailable
+  The stored password is left as it is; the connection was not verified.
+
+=== keep everything, password not saved
+$ synology-apm-cli config set --profile dr
+input: "\n\n"
+exit code: 0
+--- stdout
+Password (leave blank to prompt each time, not saved): 
+Skip SSL verification? (choose y for self-signed certificates) [y/N]: 
+
+✓ Settings saved to <config file> (profile: dr)
+
+=== new password, keyring
+$ synology-apm-cli config set --profile lab
+input: "secret\n\n"
+exit code: 0
+--- stdout
+Password (leave blank to keep the password stored in the OS keyring): 
+Skip SSL verification? (choose y for self-signed certificates) [Y/n]: 
+
+✓ Settings saved to <config file> (profile: lab)
+✓ Password stored in the OS keyring.
+✓ Connection verified.
+
+=== new password, keyring unavailable
+$ synology-apm-cli config set --profile lab
+input: "secret\n\n"
+exit code: 1
+--- stdout
+Password (leave blank to keep the password stored in the OS keyring): 
+Skip SSL verification? (choose y for self-signed certificates) [Y/n]: 
+--- stderr
+✗ Could not save the password to the OS keyring: backend unavailable
+  Nothing was saved. Use --save-password plaintext or --save-password none instead.
+
+=== other user, keyring
+$ synology-apm-cli config set --profile lab --username operator
+input: "\n"
+exit code: 1
+--- stdout
+Password (leave blank to keep the password stored in the OS keyring): 
+--- stderr
+✗ Cannot rename the account for a keyring-stored profile without re-entering the password. Re-run with --save-password keyring.
+
+=== other user and password, keyring
+$ synology-apm-cli config set --profile lab --username operator
+input: "secret\n\n"
+exit code: 0
+--- stdout
+Password (leave blank to keep the password stored in the OS keyring): 
+Skip SSL verification? (choose y for self-signed certificates) [Y/n]: 
+
+✓ Settings saved to <config file> (profile: lab)
+✓ Password stored in the OS keyring.
+✓ Connection verified.
+
+=== from keyring to plaintext
+$ synology-apm-cli config set --profile lab --save-password plaintext
+input: "secret\nsecret\n\n"
+exit code: 0
+--- stdout
+Password: 
+Repeat for confirmation: 
+Skip SSL verification? (choose y for self-signed certificates) [Y/n]: 
+
+✓ Settings saved to <config file> (profile: lab)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+✓ Connection verified.
+
+=== from keyring to plaintext, keyring unavailable
+$ synology-apm-cli config set --profile lab --save-password plaintext
+input: "secret\nsecret\n\n"
+exit code: 0
+--- stdout
+Password: 
+Repeat for confirmation: 
+Skip SSL verification? (choose y for self-signed certificates) [Y/n]: 
+
+✓ Settings saved to <config file> (profile: lab)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+✓ Connection verified.
+--- stderr
+⚠ Could not remove the password for profile 'lab' from the OS keyring; the stored credential may remain.
+
+=== no input
+$ synology-apm-cli --no-input config set --host apm.corp.com --username admin
+exit code: 0
+--- stdout
+
+✓ Settings saved to <config file> (profile: default)
+
+=== no input, existing profile
+$ synology-apm-cli --no-input config set
+exit code: 0
+--- stdout
+
+✓ Settings saved to <config file> (profile: default)
+⚠ Password is stored in plaintext in the config file (file permissions are restricted to the current user).
+
+=== no input, global profile
+$ synology-apm-cli --no-input --profile dr config set
+exit code: 0
+--- stdout
+
+✓ Settings saved to <config file> (profile: dr)
+
+=== no input, no host
+$ synology-apm-cli --no-input config set --username admin
+exit code: 1
+--- stderr
+✗ --host is required in non-interactive mode.
+
+=== no input, no user
+$ synology-apm-cli --no-input config set --host apm.corp.com
+exit code: 1
+--- stderr
+✗ --username is required in non-interactive mode.
+
+=== no input, save password
+$ synology-apm-cli --no-input config set --host apm.corp.com --username admin --save-password keyring
+exit code: 2
+--- stderr
+✗ --save-password requires interactive input; omit --no-input.

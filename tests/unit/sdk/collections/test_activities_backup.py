@@ -226,7 +226,7 @@ async def test_list_running_activity_has_no_finished_at() -> None:
 
         m.get(RECENT_URL, payload={"activities": [SAMPLE_ACTIVITY_RUNNING]})
         collection = BackupActivityCollection(session)
-        activities, total = await collection.list()
+        activities, _total = await collection.list()
         await session.disconnect()
 
     act = activities[0]
@@ -257,7 +257,7 @@ async def test_running_activity_minus_one_duration_is_none() -> None:
 
         m.get(RECENT_URL, payload={"activities": [SAMPLE_ACTIVITY_RUNNING_NEG_DURATION]})
         collection = BackupActivityCollection(session)
-        activities, total = await collection.list()
+        activities, _total = await collection.list()
         await session.disconnect()
 
     act = activities[0]
@@ -283,7 +283,7 @@ async def test_list_parses_data_change_and_deduped_bytes() -> None:
     assert acts[0].data_deduped_bytes == 262144000
 
 
-@pytest.mark.parametrize("api_status,expected", [
+@pytest.mark.parametrize(("api_status", "expected"), [
     ("ERROR",            BackupActivityStatus.FAILED),
     ("UNKNOWN",          BackupActivityStatus.FAILED),
     ("CANCELING",        BackupActivityStatus.CANCELING),
@@ -299,7 +299,7 @@ async def test_backup_status_mapping(api_status: str, expected: BackupActivitySt
     }}
     async with connected_session() as (session, m):
         m.get(RECENT_URL, payload={"activities": [raw]})
-        acts, total = await BackupActivityCollection(session).list()
+        acts, _total = await BackupActivityCollection(session).list()
         await session.disconnect()
     assert acts[0].status == expected
 
@@ -324,7 +324,7 @@ async def test_list_failed_status_sends_multiple_api_statuses() -> None:
         # aiohttp sorts params alphabetically: ERROR < UNKNOWN
         pat = re.compile(r".*backupStatus=ERROR.*backupStatus=UNKNOWN")
         m.get(pat, payload=EMPTY_RESPONSE)
-        result, total = await BackupActivityCollection(session).list(status=[BackupActivityStatus.FAILED])
+        result, _total = await BackupActivityCollection(session).list(status=[BackupActivityStatus.FAILED])
         await session.disconnect()
 
     assert result == []
@@ -336,7 +336,7 @@ async def test_list_multiple_statuses_sends_combined_api_statuses() -> None:
 
         pat = re.compile(r".*backupStatus=.*backupStatus=")
         m.get(pat, payload={"activities": [SAMPLE_ACTIVITY_RAW]})
-        result, total = await BackupActivityCollection(session).list(
+        result, _total = await BackupActivityCollection(session).list(
             status=[BackupActivityStatus.SUCCESS, BackupActivityStatus.FAILED]
         )
         await session.disconnect()
@@ -351,7 +351,7 @@ async def test_list_machine_types_sends_category_service_params() -> None:
         pat = re.compile(r".*/api/v2/activity/backup/activities\?.*categoryService=MACHINE_PC.*categoryService=MACHINE_VM.*")
         m.get(pat, payload={"activities": [SAMPLE_ACTIVITY_RAW, SAMPLE_ACTIVITY_RUNNING]})
         collection = BackupActivityCollection(session)
-        machine_acts, total = await collection.list(
+        machine_acts, _total = await collection.list(
             machine_types=[MachineWorkloadType.PC, MachineWorkloadType.VM]
         )
         await session.disconnect()
@@ -368,7 +368,7 @@ async def test_list_m365_types_sends_saas_service_type_params() -> None:
     with patch.object(
         session, "get", AsyncMock(return_value={"activities": [SAMPLE_M365_ACTIVITY_RUNNING]})
     ) as mock_get:
-        acts, total = await collection.list(m365_types=[M365WorkloadType.EXCHANGE, M365WorkloadType.TEAMS])
+        acts, _total = await collection.list(m365_types=[M365WorkloadType.EXCHANGE, M365WorkloadType.TEAMS])
 
     saas_values = {v for k, v in mock_get.call_args_list[0][1]["params"] if k == "saasServiceType"}
     assert saas_values == {"M365_USER_EXCHANGE", "M365_TEAMS"}
@@ -385,7 +385,7 @@ async def test_list_gws_types_sends_saas_service_type_params() -> None:
     with patch.object(
         session, "get", AsyncMock(return_value={"activities": [SAMPLE_GWS_ACTIVITY_RUNNING]})
     ) as mock_get:
-        acts, total = await collection.list(gws_types=[GWSWorkloadType.MAIL, GWSWorkloadType.SHARED_DRIVE])
+        acts, _total = await collection.list(gws_types=[GWSWorkloadType.MAIL, GWSWorkloadType.SHARED_DRIVE])
 
     saas_values = {v for k, v in mock_get.call_args_list[0][1]["params"] if k == "saasServiceType"}
     assert saas_values == {"GW_MAIL", "GW_TEAM_DRIVE"}
@@ -435,7 +435,6 @@ async def test_list_history_mode_returns_history_total() -> None:
 
 
 async def test_list_with_namespace_passes_namespace_param() -> None:
-    """namespace should be passed to the API via the namespace param."""
     ns = "9053e422-4154-4abc-b03a-6e3d8e17b2d5"
     async with connected_session() as (session, m):
 
@@ -447,7 +446,7 @@ async def test_list_with_namespace_passes_namespace_param() -> None:
         )
         m.get(recent_with_ns, payload={"activities": [SAMPLE_ACTIVITY_RAW]})
         collection = BackupActivityCollection(session)
-        activities, total = await collection.list(namespace=[ns])
+        activities, _total = await collection.list(namespace=[ns])
         await session.disconnect()
 
     assert len(activities) == 1
@@ -476,7 +475,7 @@ async def test_list_with_workload_passes_workload_params() -> None:
         )
         m.get(recent_with_workload, payload={"activities": [SAMPLE_ACTIVITY_RAW]})
         collection = BackupActivityCollection(session)
-        activities, total = await collection.list(workload=wl)
+        activities, _total = await collection.list(workload=wl)
         await session.disconnect()
 
     assert len(activities) == 1
@@ -507,7 +506,7 @@ async def test_list_with_namespace_and_workload_sends_both() -> None:
         )
         m.get(recent_with_both, payload={"activities": [SAMPLE_ACTIVITY_RAW]})
         collection = BackupActivityCollection(session)
-        activities, total = await collection.list(namespace=[ns], workload=wl)
+        activities, _total = await collection.list(namespace=[ns], workload=wl)
         await session.disconnect()
 
     assert len(activities) == 1
@@ -528,7 +527,7 @@ async def test_list_filter_by_until() -> None:
         pat = re.compile(r".*/api/v2/activity/backup/activities\?.*rangeEndTime=1776734000")
         m.get(pat, payload=EMPTY_RESPONSE)
         collection = BackupActivityCollection(session)
-        acts, total = await collection.list(until=cutoff)
+        acts, _total = await collection.list(until=cutoff)
         await session.disconnect()
 
     assert len(acts) == 0
@@ -541,7 +540,7 @@ async def test_m365_activity_has_processed_counts() -> None:
     """M365 activity should parse processedSuccessCount / WarningCount / ErrorCount."""
     async with connected_session() as (session, m):
         m.get(RECENT_URL, payload={"activities": [SAMPLE_M365_ACTIVITY_RUNNING]})
-        acts, total = await BackupActivityCollection(session).list()
+        acts, _total = await BackupActivityCollection(session).list()
         await session.disconnect()
 
     act = acts[0]
@@ -555,7 +554,7 @@ async def test_gws_activity_has_processed_counts() -> None:
     """GWS activity should parse processedSuccessCount / WarningCount / ErrorCount."""
     async with connected_session() as (session, m):
         m.get(RECENT_URL, payload={"activities": [SAMPLE_GWS_ACTIVITY_RUNNING]})
-        acts, total = await BackupActivityCollection(session).list()
+        acts, _total = await BackupActivityCollection(session).list()
         await session.disconnect()
 
     act = acts[0]
@@ -570,7 +569,7 @@ async def test_machine_activity_has_no_processed_counts() -> None:
     """Machine activity processed_success_count and the other two count fields should be None."""
     async with connected_session() as (session, m):
         m.get(RECENT_URL, payload={"activities": [SAMPLE_ACTIVITY_RUNNING]})
-        acts, total = await BackupActivityCollection(session).list()
+        acts, _total = await BackupActivityCollection(session).list()
         await session.disconnect()
 
     act = acts[0]
@@ -581,7 +580,6 @@ async def test_machine_activity_has_no_processed_counts() -> None:
 
 
 def test_items_processed_property_sums_all_counts() -> None:
-    """items_processed property should return the sum of all three counts."""
     from datetime import datetime
 
     from synology_apm.sdk.enums import BackupActivityStatus, WorkloadCategory
@@ -620,7 +618,7 @@ def test_items_processed_returns_none_for_machine() -> None:
 # ── _parse_data_sizes (dedup negative value fix) ──────────────────────────
 
 
-@pytest.mark.parametrize("changed,deduped,transferred,exp_changed,exp_deduped,exp_transferred", [
+@pytest.mark.parametrize(("changed", "deduped", "transferred", "exp_changed", "exp_deduped", "exp_transferred"), [
     ("1005588480", "449496803", "1073741824", 1005588480, 449496803, 1073741824),  # normal positive values
     ("-1",         "-1",        "-1",         None,        None,      None),       # not applicable → None
     ("",           "",          "",           None,        None,      None),       # empty string → None
@@ -652,7 +650,7 @@ async def test_m365_activity_uses_application_m365_workload_type() -> None:
     """workloadType='APPLICATION_M365' should be recognised as M365 category and parsed processed counts."""
     async with connected_session() as (session, m):
         m.get(RECENT_URL, payload={"activities": [SAMPLE_M365_ACTIVITY_RUNNING]})
-        acts, total = await BackupActivityCollection(session).list()
+        acts, _total = await BackupActivityCollection(session).list()
         await session.disconnect()
 
     act = acts[0]
@@ -669,7 +667,7 @@ async def test_fs_backup_activity_has_processed_counts() -> None:
     """MACHINE_FS backup activity should parse processedSuccessCount / WarningCount / ErrorCount."""
     async with connected_session() as (session, m):
         m.get(RECENT_URL, payload={"activities": [SAMPLE_FS_ACTIVITY_RUNNING]})
-        acts, total = await BackupActivityCollection(session).list()
+        acts, _total = await BackupActivityCollection(session).list()
         await session.disconnect()
 
     act = acts[0]
@@ -706,7 +704,7 @@ async def test_vm_backup_activity_has_no_processed_counts() -> None:
     }
     async with connected_session() as (session, m):
         m.get(RECENT_URL, payload={"activities": [vm_with_counts]})
-        acts, total = await BackupActivityCollection(session).list()
+        acts, _total = await BackupActivityCollection(session).list()
         await session.disconnect()
 
     act = acts[0]
@@ -723,7 +721,7 @@ async def test_backup_list_keyword_appends_keyword_param() -> None:
 
         recent_with_kw = RECENT_URL + "&keyword=CORP-PC-001"
         m.get(recent_with_kw, payload={"activities": [SAMPLE_ACTIVITY_RAW]})
-        acts, total = await BackupActivityCollection(session).list(keyword="CORP-PC-001")
+        acts, _total = await BackupActivityCollection(session).list(keyword="CORP-PC-001")
         await session.disconnect()
 
     assert len(acts) == 1
@@ -738,7 +736,6 @@ _KEYWORD_HISTORY_PAT = re.compile(r"(?=.*keyword=CORP-PC-001)(?=.*listMethod=HIS
 
 
 async def test_backup_get_latest_by_workload_name_returns_matching_activity() -> None:
-    """get_latest_by_workload_name() returns the matching activity when an exact name match is found."""
     async with connected_session() as (session, m):
         m.get(_KEYWORD_RECENT_PAT, payload={"activities": [SAMPLE_ACTIVITY_RAW]})
         # The match's details only: no keyword-less list scan for its uid (no mock registered).

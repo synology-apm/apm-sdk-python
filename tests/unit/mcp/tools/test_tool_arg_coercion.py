@@ -8,18 +8,20 @@ calls `tool.fn()` directly and skips pydantic validation.
 - Enum lists: an unknown value in a list of enum literals is rejected.
 - Strict booleans: list-of-object entries declare booleans as `StrictBool`, so a string
   such as "false" is rejected instead of being read as true.
+- Unknown sandbox settings are rejected at every depth.
 """
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
 
-from synology_apm.sdk import FileServerPathSelector, MachineWorkloadType, SandboxKey
-from tests.unit.mcp.conftest import make_machine_workload
+from synology_apm.sdk import MachineWorkloadType, SandboxKey
+from tests.unit.mcp.conftest import client_error, make_machine_workload, workload_key
 from tests.unit.sandbox_builders import make_sandbox_activity
 
 
@@ -31,43 +33,14 @@ def tool_server(client_server: Callable[[str], FastMCP]) -> FastMCP:
 
 class TestUpdateMachineFileServerArgCoercion:
     @pytest.mark.asyncio
-    async def test_json_encoded_selectors_string_is_parsed_and_flows_through(
-        self, mock_apm: MagicMock, tool_server: FastMCP
-    ) -> None:
-        """The live bug report's payload shape: `selectors` arrives as a JSON-encoded
-        string instead of a native array."""
-        workload = make_machine_workload(workload_id="123e4567-e89b-12d3-a456-426614174001")
-        mock_apm.machine.workloads.get.return_value = workload
-        mock_apm.machine.workloads.update_file_server.return_value = None
+    async def test_json_encoded_object_is_rejected(self, mock_apm: MagicMock, tool_server: FastMCP) -> None:
+        """Only list parameters accept a JSON string."""
+        error = await client_error(tool_server, "update_machine_file_server", {
+            "workload": workload_key(make_machine_workload()), "fs_config": '{"host_ip": "203.0.113.50"}',
+        })
 
-        arguments = {
-            "workload_id": "123e4567-e89b-12d3-a456-426614174001",
-            "namespace": "123e4567-e89b-12d3-a456-426614174002",
-            "login_user": "smoke-test-user",
-            "login_password": "smoke-test-password",
-            "host_ip": "203.0.113.50",
-            "host_port": 445,
-            "connection_timeout_seconds": 180,
-            "enable_vss": False,
-            "selectors": (
-                '[{"path": "", "excluded_paths": []}, '
-                '{"path": "/smoke-test-share2", "excluded_paths": []}]'
-            ),
-        }
-
-        async with Client(tool_server) as client:
-            # No exception here proves validation accepted the JSON-encoded string;
-            # without the fix, this raises a fastmcp ToolError wrapping a pydantic
-            # ValidationError before update_machine_file_server's body ever runs.
-            await client.call_tool("update_machine_file_server", arguments)
-
-        mock_apm.machine.workloads.update_file_server.assert_called_once()
-        call_args = mock_apm.machine.workloads.update_file_server.call_args
-        request = call_args.args[1]
-        assert request.selectors == (
-            FileServerPathSelector(path="", excluded_paths=()),
-            FileServerPathSelector(path="/smoke-test-share2", excluded_paths=()),
-        )
+        assert (error["error"], error["argument"]) == ("invalid_argument", "fs_config")
+        assert mock_apm.mock_calls == []
 
 
 class TestListMachineWorkloadsArgCoercion:
@@ -93,8 +66,7 @@ class TestStartMachineSandboxStrictBool:
         self, mock_apm: MagicMock, tool_server: FastMCP
     ) -> None:
         arguments = {
-            "workload_id": "123e4567-e89b-12d3-a456-426614174001",
-            "namespace": "123e4567-e89b-12d3-a456-426614174002",
+            "workload": workload_key(make_machine_workload()),
             "version_id": "123e4567-e89b-12d3-a456-426614174010",
             "settings": {
                 "location_id": "123e4567-e89b-12d3-a456-426614174010",
@@ -115,6 +87,25 @@ class TestStartMachineSandboxStrictBool:
                 await client.call_tool("start_machine_sandbox", arguments)
 
         mock_apm.machine.sandboxes.start.assert_not_called()
+
+
+class TestStartMachineSandboxUnknownSetting:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("settings", "argument"), [
+        ({"cpu": 2}, "settings.cpu"),
+        ({"network_adapters": [{"network_id": "net-1", "model": "e1000", "sriov": False, "vlan": 5}]},
+         "settings.network_adapters[0].vlan"),
+        ({"disks": [{"controller": "sata", "space_reclamation": False, "size": 1}]}, "settings.disks[0].size"),
+    ], ids=["settings", "network-adapter", "disk"])
+    async def test_unknown_key_is_rejected_by_name(
+        self, mock_apm: MagicMock, tool_server: FastMCP, settings: dict[str, Any], argument: str
+    ) -> None:
+        arguments = {"workload": workload_key(make_machine_workload()), "settings": settings}
+
+        error = await client_error(tool_server, "start_machine_sandbox", arguments)
+
+        assert (error["error"], error["argument"]) == ("invalid_argument", argument)
+        assert mock_apm.mock_calls == []
 
 
 class TestGetMachineSandboxScreenshotArgCoercion:

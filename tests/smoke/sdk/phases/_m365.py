@@ -1,12 +1,11 @@
 """M365 domain phase: apm.saas, apm.m365.workloads per M365WorkloadType, and exchange/group export.
 
-Populates ctx.data["m365_workloads"] (dict keyed by scope, for the activity phase),
+Populates ctx.data["m365_workloads"] (dict keyed by scope),
 ctx.data["m365_retired_workloads"] (dict keyed by scope, for the change_plan round trips),
 and ctx.data["m365_exports"] (dict keyed by scope, for the exchange/group export round trip).
 
 Also runs the ``apm.m365.workloads.change_plan()`` round trips across all scopes' workloads,
-run automatically when suitable data exists (same switch/restore/retired-no-op shape as the
-machine phase's round trips). Reads ctx.data["protection_plans"] and
+run automatically when suitable data exists. Reads ctx.data["protection_plans"] and
 ctx.data["retirement_plans"] (from the plan phase, which runs first).
 """
 from __future__ import annotations
@@ -290,7 +289,7 @@ async def _run_scope(ctx: SmokeContext, tenant_id: str, scope: str) -> None:
         try:
             wx_result = await apm.m365.workloads.list_versions(wx, limit=20)
             wx_versions, _ = wx_result if wx_result is not None else ([], 0)
-        except Exception:
+        except Exception:  # noqa: BLE001 -- a workload that cannot be probed counts as one without versions
             wx_versions = []
         if wx_versions and wv is None:
             wv = wx

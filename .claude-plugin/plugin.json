@@ -1,5 +1,6 @@
 {
   "name": "synology-apm-mcp",
+  "version": "0.5.1",
   "displayName": "Synology APM MCP Server",
   "description": "MCP server and workflow skills for Synology ActiveProtect Manager (APM). Exposes backup and restore operations, protection plans, M365, infrastructure, activities, and logs as MCP tools.",
   "author": {
@@ -11,7 +12,7 @@
   "mcpServers": {
     "synology-apm": {
       "command": "uvx",
-      "args": ["synology-apm-mcp"],
+      "args": ["synology-apm-mcp<=0.5.1"],
       "env": {
         "APM_PROFILE": "default",
         "APM_MCP_MODE": "operator"

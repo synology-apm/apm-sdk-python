@@ -1,0 +1,372 @@
+=== table
+$ synology-apm-cli machine get vm-web-01
+exit code: 0
+--- stdout
+Workload: vm-web-01
+── Workload Information
+  ID:             123e4567-e89b-12d3-a456-426614174050
+  Namespace:      123e4567-e89b-12d3-a456-426614174003
+  Type:           Machine / Virtual Machine
+  Host:           VMware vSphere (ESXi) / esxi1.example.com
+  Device UUID:    123e4567-e89b-12d3-a456-426614174051
+
+── Backup Status
+  Status:         ⠸ Backing up (45%)
+  Verification:   ✓ Success
+  Plan:           Daily Backup
+  Plan ID:        123e4567-e89b-12d3-a456-426614174010
+  Last Backup:    2026-04-22 03:15:30
+  Protected Size: 50.0 GB
+  Copy Size:      2.0 GB
+  Backup Server:  apm-server-01
+  Copy Dest:      DSM-Storage (MyVault)
+
+=== json
+$ synology-apm-cli machine get vm-web-01 -o json
+exit code: 0
+--- stdout
+{
+  "workload_id": "123e4567-e89b-12d3-a456-426614174050",
+  "name": "vm-web-01",
+  "category": "machine",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "last_backup_at": "2026-04-22T03:15:30+05:30",
+  "is_retired": false,
+  "protected_data_bytes": 53687091200,
+  "status": "backing_up",
+  "backup_progress": 45,
+  "items_backed_up": null,
+  "backup_server": {
+    "is_remote_storage": false,
+    "identifier": "123e4567-e89b-12d3-a456-426614174001",
+    "name": "apm-server-01",
+    "endpoint": "192.0.2.1",
+    "vault": null
+  },
+  "backup_copy_destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "backup_copy_data_bytes": 2147483648,
+  "workload_type": "vm",
+  "agent_version": null,
+  "verify_status": "success",
+  "device_uuid": "123e4567-e89b-12d3-a456-426614174051",
+  "ip_address": null,
+  "inventory_name": "esxi1.example.com",
+  "inventory_type": "vsphere_esxi",
+  "fs_config": null,
+  "is_backing_up": true,
+  "plan_name": "Daily Backup",
+  "plan_id": "123e4567-e89b-12d3-a456-426614174010"
+}
+
+=== yaml
+$ synology-apm-cli machine get vm-web-01 -o yaml
+exit code: 0
+--- stdout
+workload_id: 123e4567-e89b-12d3-a456-426614174050
+name: vm-web-01
+category: machine
+namespace: 123e4567-e89b-12d3-a456-426614174003
+last_backup_at: '2026-04-22T03:15:30+05:30'
+is_retired: false
+protected_data_bytes: 53687091200
+status: backing_up
+backup_progress: 45
+items_backed_up: null
+backup_server:
+  is_remote_storage: false
+  identifier: 123e4567-e89b-12d3-a456-426614174001
+  name: apm-server-01
+  endpoint: 192.0.2.1
+  vault: null
+backup_copy_destination:
+  is_remote_storage: true
+  identifier: 123e4567-e89b-12d3-a456-426614174002
+  name: DSM-Storage
+  endpoint: 192.0.2.20:8444
+  vault: MyVault
+backup_copy_data_bytes: 2147483648
+workload_type: vm
+agent_version: null
+verify_status: success
+device_uuid: 123e4567-e89b-12d3-a456-426614174051
+ip_address: null
+inventory_name: esxi1.example.com
+inventory_type: vsphere_esxi
+fs_config: null
+is_backing_up: true
+plan_name: Daily Backup
+plan_id: 123e4567-e89b-12d3-a456-426614174010
+
+
+=== verbose
+$ synology-apm-cli machine get vm-web-01 --verbose
+exit code: 0
+--- stdout
+Workload: vm-web-01
+── Workload Information
+  ID:             123e4567-e89b-12d3-a456-426614174050
+  Namespace:      123e4567-e89b-12d3-a456-426614174003
+  Type:           Machine / Virtual Machine
+  Host:           VMware vSphere (ESXi) / esxi1.example.com
+  Device UUID:    123e4567-e89b-12d3-a456-426614174051
+
+── Backup Status
+  Status:         ⠸ Backing up (45%)
+  Verification:   ✓ Success
+  Plan:           Daily Backup
+  Plan ID:        123e4567-e89b-12d3-a456-426614174010
+  Last Backup:    2026-04-22 03:15:30
+  Protected Size: 50.0 GB
+  Copy Size:      2.0 GB
+  Backup Server:  apm-server-01
+  Copy Dest:      DSM-Storage (MyVault)
+
+=== retired
+$ synology-apm-cli machine get vm-web-01 --retired
+exit code: 0
+--- stdout
+Workload: old-laptop
+── Workload Information
+  ID:             123e4567-e89b-12d3-a456-426614174055
+  Namespace:      123e4567-e89b-12d3-a456-426614174003
+  Type:           Machine / Physical Server
+  Agent:          1.0.0-1000
+  IP:             192.0.2.51
+
+── Backup Status
+  Verification:   ✗ Failed
+  Plan:           Compliance Retention
+  Plan ID:        123e4567-e89b-12d3-a456-426614174015
+  Last Backup:    2026-04-01 14:00:00
+  Protected Size: 3.0 GB
+  Copy Size:      2.0 GB
+  Backup Server:  apm-server-01
+  Copy Dest:      DSM-Storage (MyVault)
+
+=== retired verbose
+$ synology-apm-cli machine get vm-web-01 --retired --verbose
+exit code: 0
+--- stdout
+Workload: old-laptop
+── Workload Information
+  ID:             123e4567-e89b-12d3-a456-426614174055
+  Namespace:      123e4567-e89b-12d3-a456-426614174003
+  Type:           Machine / Physical Server
+  Agent:          1.0.0-1000
+  IP:             192.0.2.51
+
+── Backup Status
+  Verification:   ✗ Failed
+  Plan:           Compliance Retention
+  Plan ID:        123e4567-e89b-12d3-a456-426614174015
+  Last Backup:    2026-04-01 14:00:00
+  Protected Size: 3.0 GB
+  Copy Size:      2.0 GB
+  Backup Server:  apm-server-01
+  Copy Dest:      DSM-Storage (MyVault)
+
+=== table: never backed up pc
+$ synology-apm-cli machine get --id 'never backed up pc' --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 0
+--- stdout
+Workload: CORP-PC-001
+── Workload Information
+  ID:             123e4567-e89b-12d3-a456-426614174052
+  Namespace:      123e4567-e89b-12d3-a456-426614174003
+  Type:           Machine / PC/Mac
+  Device UUID:    123e4567-e89b-12d3-a456-426614174053
+  Agent:          1.2.0-1234
+  IP:             192.0.2.50
+
+── Backup Status
+  Status:         — No Backups
+  Plan:           M365 Daily
+  Plan ID:        123e4567-e89b-12d3-a456-426614174011
+  Last Backup:    -
+  Protected Size: 0 B
+  Backup Server:  -
+  Copy Dest:      -
+
+=== json: never backed up pc
+$ synology-apm-cli machine get --id 'never backed up pc' --namespace 123e4567-e89b-12d3-a456-426614174003 -o json
+exit code: 0
+--- stdout
+{
+  "workload_id": "123e4567-e89b-12d3-a456-426614174052",
+  "name": "CORP-PC-001",
+  "category": "machine",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "last_backup_at": null,
+  "is_retired": false,
+  "protected_data_bytes": 0,
+  "status": "no_backups",
+  "backup_progress": null,
+  "items_backed_up": null,
+  "backup_server": null,
+  "backup_copy_destination": null,
+  "backup_copy_data_bytes": 0,
+  "workload_type": "pc",
+  "agent_version": "1.2.0-1234",
+  "verify_status": null,
+  "device_uuid": "123e4567-e89b-12d3-a456-426614174053",
+  "ip_address": "192.0.2.50",
+  "inventory_name": null,
+  "inventory_type": null,
+  "fs_config": null,
+  "is_backing_up": false,
+  "plan_name": "M365 Daily",
+  "plan_id": "123e4567-e89b-12d3-a456-426614174011"
+}
+
+=== table: file server
+$ synology-apm-cli machine get --id 'file server' --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 0
+--- stdout
+Workload: Corp Share
+── Workload Information
+  ID:             123e4567-e89b-12d3-a456-426614174054
+  Namespace:      123e4567-e89b-12d3-a456-426614174003
+  Type:           Machine / File Server / SMB
+
+── Backup Status
+  Status:         ⠸ Backing up (1234 items)
+  Plan:           Daily Backup
+  Plan ID:        123e4567-e89b-12d3-a456-426614174010
+  Last Backup:    2026-04-21 08:30:00
+  Protected Size: 700.0 B
+  Backup Server:  apm-server-01
+  Copy Dest:      apm-server-01
+
+=== json: file server
+$ synology-apm-cli machine get --id 'file server' --namespace 123e4567-e89b-12d3-a456-426614174003 -o json
+exit code: 0
+--- stdout
+{
+  "workload_id": "123e4567-e89b-12d3-a456-426614174054",
+  "name": "Corp Share",
+  "category": "machine",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "last_backup_at": "2026-04-21T08:30:00+05:30",
+  "is_retired": false,
+  "protected_data_bytes": 700,
+  "status": "backing_up",
+  "backup_progress": null,
+  "items_backed_up": 1234,
+  "backup_server": {
+    "is_remote_storage": false,
+    "identifier": "123e4567-e89b-12d3-a456-426614174001",
+    "name": "apm-server-01",
+    "endpoint": "192.0.2.1",
+    "vault": null
+  },
+  "backup_copy_destination": {
+    "is_remote_storage": false,
+    "identifier": "123e4567-e89b-12d3-a456-426614174001",
+    "name": "apm-server-01",
+    "endpoint": "192.0.2.1",
+    "vault": null
+  },
+  "backup_copy_data_bytes": 0,
+  "workload_type": "fs",
+  "agent_version": null,
+  "verify_status": null,
+  "device_uuid": null,
+  "ip_address": null,
+  "inventory_name": null,
+  "inventory_type": null,
+  "fs_config": {
+    "host_ip": "10.0.0.20",
+    "host_port": 445,
+    "server_type": "smb",
+    "login_user": "admin",
+    "enable_vss": true,
+    "connection_timeout_seconds": 180,
+    "selectors": [
+      {
+        "path": "/Corp Share",
+        "excluded_paths": [
+          "/Corp Share/tmp",
+          "/Corp Share/cache"
+        ]
+      },
+      {
+        "path": "",
+        "excluded_paths": []
+      }
+    ]
+  },
+  "is_backing_up": true,
+  "plan_name": "Daily Backup",
+  "plan_id": "123e4567-e89b-12d3-a456-426614174010"
+}
+
+=== table: retired
+$ synology-apm-cli machine get --id retired --namespace 123e4567-e89b-12d3-a456-426614174003
+exit code: 0
+--- stdout
+Workload: old-laptop
+── Workload Information
+  ID:             123e4567-e89b-12d3-a456-426614174055
+  Namespace:      123e4567-e89b-12d3-a456-426614174003
+  Type:           Machine / Physical Server
+  Agent:          1.0.0-1000
+  IP:             192.0.2.51
+
+── Backup Status
+  Verification:   ✗ Failed
+  Plan:           Compliance Retention
+  Plan ID:        123e4567-e89b-12d3-a456-426614174015
+  Last Backup:    2026-04-01 14:00:00
+  Protected Size: 3.0 GB
+  Copy Size:      2.0 GB
+  Backup Server:  apm-server-01
+  Copy Dest:      DSM-Storage (MyVault)
+
+=== json: retired
+$ synology-apm-cli machine get --id retired --namespace 123e4567-e89b-12d3-a456-426614174003 -o json
+exit code: 0
+--- stdout
+{
+  "workload_id": "123e4567-e89b-12d3-a456-426614174055",
+  "name": "old-laptop",
+  "category": "machine",
+  "namespace": "123e4567-e89b-12d3-a456-426614174003",
+  "last_backup_at": "2026-04-01T14:00:00+05:30",
+  "is_retired": true,
+  "protected_data_bytes": 3221225472,
+  "status": "retired",
+  "backup_progress": null,
+  "items_backed_up": null,
+  "backup_server": {
+    "is_remote_storage": false,
+    "identifier": "123e4567-e89b-12d3-a456-426614174001",
+    "name": "apm-server-01",
+    "endpoint": "192.0.2.1",
+    "vault": null
+  },
+  "backup_copy_destination": {
+    "is_remote_storage": true,
+    "identifier": "123e4567-e89b-12d3-a456-426614174002",
+    "name": "DSM-Storage",
+    "endpoint": "192.0.2.20:8444",
+    "vault": "MyVault"
+  },
+  "backup_copy_data_bytes": 2147483648,
+  "workload_type": "ps",
+  "agent_version": "1.0.0-1000",
+  "verify_status": "failed",
+  "device_uuid": null,
+  "ip_address": "192.0.2.51",
+  "inventory_name": null,
+  "inventory_type": null,
+  "fs_config": null,
+  "is_backing_up": false,
+  "plan_name": "Compliance Retention",
+  "plan_id": "123e4567-e89b-12d3-a456-426614174015"
+}

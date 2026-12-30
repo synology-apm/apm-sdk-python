@@ -39,7 +39,7 @@ async def test_list_parses_m365_tenant_fields() -> None:
 
         m.post(CLOUDAPP_URL, payload={"m365": [SAMPLE_M365_ENTRY], "gw": []})
         col = SaasCollection(session)
-        result, total = await col.list()
+        result, _total = await col.list()
         await session.disconnect()
 
     tenant = result[0]
@@ -57,7 +57,7 @@ async def test_list_parses_gws_domain_fields() -> None:
 
         m.post(CLOUDAPP_URL, payload={"m365": [], "gw": [SAMPLE_GWS_ENTRY]})
         col = SaasCollection(session)
-        result, total = await col.list()
+        result, _total = await col.list()
         await session.disconnect()
 
     domain_info = result[0]
@@ -81,7 +81,7 @@ async def test_list_parses_gws_domain_fields_without_domain_name() -> None:
 
         m.post(CLOUDAPP_URL, payload={"m365": [], "gw": [entry]})
         col = SaasCollection(session)
-        result, total = await col.list()
+        result, _total = await col.list()
         await session.disconnect()
 
     domain_info = result[0]
@@ -98,7 +98,7 @@ async def test_list_returns_empty_when_no_tenants() -> None:
 
         m.post(CLOUDAPP_URL, payload={"m365": [], "gw": []})
         col = SaasCollection(session)
-        result, total = await col.list()
+        result, _total = await col.list()
         await session.disconnect()
 
     assert result == []
@@ -110,7 +110,7 @@ async def test_list_m365_first_then_gws() -> None:
 
         m.post(CLOUDAPP_URL, payload={"m365": [SAMPLE_M365_ENTRY], "gw": [SAMPLE_GWS_ENTRY]})
         col = SaasCollection(session)
-        result, total = await col.list()
+        result, _total = await col.list()
         await session.disconnect()
 
     assert result[0].category == WorkloadCategory.M365
@@ -118,7 +118,6 @@ async def test_list_m365_first_then_gws() -> None:
 
 
 async def test_list_returns_total_as_int_when_api_returns_string() -> None:
-    """total should be int even when API returns it as a string."""
     async with connected_session() as (session, m):
 
         m.post(CLOUDAPP_URL, payload={"m365": [SAMPLE_M365_ENTRY], "gw": [], "total": "42"})
@@ -168,7 +167,7 @@ async def test_list_survives_null_m365_and_gw_keys() -> None:
 
         m.post(CLOUDAPP_URL, payload={"m365": None, "gw": None})
         col = SaasCollection(session)
-        result, total = await col.list()
+        result, _total = await col.list()
         await session.disconnect()
 
     assert result == []
@@ -217,7 +216,6 @@ def test_parse_gws_domain_survives_null_fields(null_paths: tuple[str, ...]) -> N
 
 
 async def test_get_m365_tenant_returns_tenant_info() -> None:
-    """get_m365_tenant() should return M365TenantInfo with tenant details."""
     tenant_id = "m365-tenant-uuid-001"
     detail_url = f"{BASE_URL}/api/v1/application/m365/tenant/{tenant_id}"
     response = {
@@ -289,7 +287,6 @@ async def test_get_m365_tenant_survives_null_data_and_tenant(response: dict[str,
 
 
 async def test_get_gws_domain_returns_domain_info() -> None:
-    """get_gws_domain() should return GWSDomainInfo with domain details."""
     domain = "gwsdemo.example.com"
     detail_url = f"{BASE_URL}/api/v1/application/gw/domain/{domain}"
     response = {

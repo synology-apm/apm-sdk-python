@@ -1,7 +1,9 @@
 """Unit tests for apm saas commands."""
 from __future__ import annotations
 
+import csv
 import dataclasses
+import io
 import json
 from unittest.mock import AsyncMock
 
@@ -58,7 +60,6 @@ def test_saas_list_json_output(mock_apm: AsyncMock) -> None:
 
 
 def test_saas_list_yaml_output(mock_apm: AsyncMock) -> None:
-    """saas list --output yaml should output YAML."""
     mock_apm.saas.list.return_value = ([SAMPLE_M365_TENANT], 5)
 
     result = invoke_cli(mock_apm, ["saas", "list", "--output", "yaml"])
@@ -67,16 +68,22 @@ def test_saas_list_yaml_output(mock_apm: AsyncMock) -> None:
     assert "tenant_id: m365-tenant-uuid-001" in result.output
 
 
-def test_saas_list_csv_output(mock_apm: AsyncMock) -> None:
-    """saas list --output csv should output CSV with a tenant_id field."""
-    mock_apm.saas.list.return_value = ([SAMPLE_M365_TENANT], 5)
+_CSV_COLUMNS = ["name", "category", "protected_data_bytes", "tenant_id", "domain", "domain_admin"]
+
+
+@pytest.mark.parametrize("application", [SAMPLE_M365_TENANT, SAMPLE_GWS_DOMAIN], ids=["m365", "gws"])
+def test_saas_list_csv_columns_do_not_depend_on_the_category(
+    mock_apm: AsyncMock, application: M365TenantInfo | GWSDomainInfo,
+) -> None:
+    """saas list --output csv has the same columns for a page with only one category."""
+    mock_apm.saas.list.return_value = ([application], 1)
 
     result = invoke_cli(mock_apm, ["saas", "list", "--output", "csv"])
 
     assert result.exit_code == 0, result.output
-    lines = result.output.strip().splitlines()
-    assert "tenant_id" in lines[0]
-    assert "m365-tenant-uuid-001" in result.output
+    header, row = csv.reader(io.StringIO(result.stdout))
+    assert header == _CSV_COLUMNS
+    assert dict(zip(header, row, strict=True))["name"] == application.name
 
 
 def test_saas_list_empty_result(mock_apm: AsyncMock) -> None:
@@ -90,7 +97,6 @@ def test_saas_list_empty_result(mock_apm: AsyncMock) -> None:
 
 
 def test_saas_list_passes_limit_to_sdk(mock_apm: AsyncMock) -> None:
-    """saas list --limit 10 should call saas.list(limit=10)."""
     mock_apm.saas.list.return_value = ([], 5)
 
     invoke_cli(mock_apm, ["saas", "list", "--limit", "10"])
@@ -99,7 +105,6 @@ def test_saas_list_passes_limit_to_sdk(mock_apm: AsyncMock) -> None:
 
 
 def test_saas_list_search_passes_keyword_to_sdk(mock_apm: AsyncMock) -> None:
-    """saas list --search contoso should call saas.list(keyword="contoso")."""
     mock_apm.saas.list.return_value = ([], 5)
 
     invoke_cli(mock_apm, ["saas", "list", "--search", "contoso"])
@@ -138,7 +143,6 @@ def test_saas_list_no_verbose_hides_domain_admin(mock_apm: AsyncMock) -> None:
 
 
 def test_saas_list_sdk_error_exits_1(mock_apm: AsyncMock) -> None:
-    """saas list should exit 1 when the SDK raises an APMError."""
     from synology_apm.sdk.exceptions import ResourceNotFoundError
 
     mock_apm.saas.list.side_effect = ResourceNotFoundError(
@@ -171,3 +175,19 @@ def test_saas_list_page_all_combines_pages(mock_apm: AsyncMock, monkeypatch: pyt
     assert "Showing 2 of 2" in result.output
     assert mock_apm.saas.list.call_args_list[0].kwargs["offset"] == 0
     assert mock_apm.saas.list.call_args_list[1].kwargs["offset"] == 1
+
+
+def test_saas_list_page_all_csv_keeps_columns_of_later_pages(
+    mock_apm: AsyncMock, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A GWS domain on page 2 keeps its administrator when page 1 holds only M365 tenants."""
+    monkeypatch.setattr("synology_apm.cli.output._PAGE_FETCH_DELAY_SECONDS", 0)
+    mock_apm.saas.list.side_effect = [([SAMPLE_M365_TENANT], 2), ([SAMPLE_GWS_DOMAIN], 2)]
+
+    result = invoke_cli(mock_apm, ["saas", "list", "--limit", "1", "--page-all", "--output", "csv"])
+
+    assert result.exit_code == 0, result.output
+    header, tenant, domain = csv.reader(io.StringIO(result.stdout))
+    assert header == _CSV_COLUMNS
+    assert dict(zip(header, tenant, strict=True))["domain_admin"] == ""
+    assert dict(zip(header, domain, strict=True))["domain_admin"] == "evelyn.test@gwsdemo.example.com"

@@ -1,0 +1,372 @@
+=== table
+$ synology-apm-cli infra server list
+exit code: 0
+--- stdout
+ Name                      ┃ Serial Number ┃ IP Address     ┃ Model    ┃ System Version   ┃ Status         ┃ Usage                      ┃ Tiering Plan     ┃ Tiering Status      
+━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━
+ apm-server-01 (Primary)   │ SN001         │ 192.0.2.1      │ DP320    │ APM 1.2-71845    │ ● Healthy      │  30% (2.8 GB / 9.3 GB)     │ 30-Day Tiering   │ ⠸ Waiting for retry 
+ nas-server-01 (Secondary) │ SN002         │ 10.0.0.10      │ DS720+   │ Updating...      │ ⟳ Syncing...   │ -                          │ -                │ -                   
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ -                   
+Showing 3 of 3
+
+=== json
+$ synology-apm-cli infra server list -o json
+exit code: 0
+--- stdout
+[
+  {
+    "backup_server_id": "123e4567-e89b-12d3-a456-426614174001",
+    "namespace": "123e4567-e89b-12d3-a456-426614174003",
+    "server_type": "dp",
+    "name": "apm-server-01",
+    "hostname": "192.0.2.1",
+    "model": "DP320",
+    "system_version": "APM 1.2-71845",
+    "status": "healthy",
+    "is_updating": false,
+    "serial": "SN001",
+    "storage_total_bytes": 10000000000,
+    "storage_used_bytes": 3000000000,
+    "logical_backup_data_bytes": 8000000000,
+    "physical_backup_data_bytes": 3000000000,
+    "role": "primary",
+    "description": "Head office rack 4",
+    "tiering_plan_name": "30-Day Tiering",
+    "tiering_plan_destination": {
+      "is_remote_storage": true,
+      "identifier": "123e4567-e89b-12d3-a456-426614174002",
+      "name": "DSM-Storage",
+      "endpoint": "192.0.2.20:8444",
+      "vault": "MyVault"
+    },
+    "tiering_status": {
+      "status": "retry",
+      "reason": "destination_disconnected",
+      "pending_version_count": 5,
+      "remaining_bytes": 3221225472
+    },
+    "backup_data_reduction_bytes": 5000000000,
+    "backup_data_reduction_ratio": 62.5,
+    "storage_usage_pct": 30.0
+  },
+  {
+    "backup_server_id": "123e4567-e89b-12d3-a456-426614174004",
+    "namespace": "123e4567-e89b-12d3-a456-426614174005",
+    "server_type": "nas",
+    "name": "nas-server-01",
+    "hostname": "10.0.0.10",
+    "model": "DS720+",
+    "system_version": "APM 1.2-71845",
+    "status": "syncing",
+    "is_updating": true,
+    "serial": "SN002",
+    "storage_total_bytes": null,
+    "storage_used_bytes": null,
+    "logical_backup_data_bytes": null,
+    "physical_backup_data_bytes": null,
+    "role": "secondary",
+    "description": "",
+    "tiering_plan_name": null,
+    "tiering_plan_destination": null,
+    "tiering_status": null,
+    "backup_data_reduction_bytes": null,
+    "backup_data_reduction_ratio": null,
+    "storage_usage_pct": 0.0
+  },
+  {
+    "backup_server_id": "123e4567-e89b-12d3-a456-426614174006",
+    "namespace": "123e4567-e89b-12d3-a456-426614174007",
+    "server_type": "dp",
+    "name": "apm-server-03",
+    "hostname": "192.0.2.3",
+    "model": "DP320",
+    "system_version": "",
+    "status": "warning",
+    "is_updating": false,
+    "serial": "SN003",
+    "storage_total_bytes": 10000000000,
+    "storage_used_bytes": 9500000000,
+    "logical_backup_data_bytes": 0,
+    "physical_backup_data_bytes": 3000000000,
+    "role": null,
+    "description": "",
+    "tiering_plan_name": "Unused Tiering",
+    "tiering_plan_destination": null,
+    "tiering_status": {
+      "status": "not_enabled",
+      "reason": null,
+      "pending_version_count": 0,
+      "remaining_bytes": null
+    },
+    "backup_data_reduction_bytes": 0,
+    "backup_data_reduction_ratio": 0.0,
+    "storage_usage_pct": 95.0
+  }
+]
+
+=== yaml
+$ synology-apm-cli infra server list -o yaml
+exit code: 0
+--- stdout
+- backup_server_id: 123e4567-e89b-12d3-a456-426614174001
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  server_type: dp
+  name: apm-server-01
+  hostname: 192.0.2.1
+  model: DP320
+  system_version: APM 1.2-71845
+  status: healthy
+  is_updating: false
+  serial: SN001
+  storage_total_bytes: 10000000000
+  storage_used_bytes: 3000000000
+  logical_backup_data_bytes: 8000000000
+  physical_backup_data_bytes: 3000000000
+  role: primary
+  description: Head office rack 4
+  tiering_plan_name: 30-Day Tiering
+  tiering_plan_destination:
+    is_remote_storage: true
+    identifier: 123e4567-e89b-12d3-a456-426614174002
+    name: DSM-Storage
+    endpoint: 192.0.2.20:8444
+    vault: MyVault
+  tiering_status:
+    status: retry
+    reason: destination_disconnected
+    pending_version_count: 5
+    remaining_bytes: 3221225472
+  backup_data_reduction_bytes: 5000000000
+  backup_data_reduction_ratio: 62.5
+  storage_usage_pct: 30.0
+- backup_server_id: 123e4567-e89b-12d3-a456-426614174004
+  namespace: 123e4567-e89b-12d3-a456-426614174005
+  server_type: nas
+  name: nas-server-01
+  hostname: 10.0.0.10
+  model: DS720+
+  system_version: APM 1.2-71845
+  status: syncing
+  is_updating: true
+  serial: SN002
+  storage_total_bytes: null
+  storage_used_bytes: null
+  logical_backup_data_bytes: null
+  physical_backup_data_bytes: null
+  role: secondary
+  description: ''
+  tiering_plan_name: null
+  tiering_plan_destination: null
+  tiering_status: null
+  backup_data_reduction_bytes: null
+  backup_data_reduction_ratio: null
+  storage_usage_pct: 0.0
+- backup_server_id: 123e4567-e89b-12d3-a456-426614174006
+  namespace: 123e4567-e89b-12d3-a456-426614174007
+  server_type: dp
+  name: apm-server-03
+  hostname: 192.0.2.3
+  model: DP320
+  system_version: ''
+  status: warning
+  is_updating: false
+  serial: SN003
+  storage_total_bytes: 10000000000
+  storage_used_bytes: 9500000000
+  logical_backup_data_bytes: 0
+  physical_backup_data_bytes: 3000000000
+  role: null
+  description: ''
+  tiering_plan_name: Unused Tiering
+  tiering_plan_destination: null
+  tiering_status:
+    status: not_enabled
+    reason: null
+    pending_version_count: 0
+    remaining_bytes: null
+  backup_data_reduction_bytes: 0
+  backup_data_reduction_ratio: 0.0
+  storage_usage_pct: 95.0
+
+
+=== csv
+$ synology-apm-cli infra server list -o csv
+exit code: 0
+--- stdout
+name,serial,hostname,model,system_version,status,storage_used_bytes,storage_total_bytes,tiering_plan_name,tiering_status,description,backup_server_id,namespace
+apm-server-01,SN001,192.0.2.1,DP320,APM 1.2-71845,healthy,3000000000,10000000000,30-Day Tiering,retry,Head office rack 4,123e4567-e89b-12d3-a456-426614174001,123e4567-e89b-12d3-a456-426614174003
+nas-server-01,SN002,10.0.0.10,DS720+,APM 1.2-71845,syncing,,,,,,123e4567-e89b-12d3-a456-426614174004,123e4567-e89b-12d3-a456-426614174005
+apm-server-03,SN003,192.0.2.3,DP320,,warning,9500000000,10000000000,Unused Tiering,not_enabled,,123e4567-e89b-12d3-a456-426614174006,123e4567-e89b-12d3-a456-426614174007
+
+=== verbose
+$ synology-apm-cli infra server list --verbose
+exit code: 0
+--- stdout
+ Name                      ┃ Serial Number ┃ IP Address     ┃ Model    ┃ System Version   ┃ Status         ┃ Usage                      ┃ Tiering Plan     ┃ Tiering Status      ┃ Description        ┃ Server ID                            ┃ Namespace                            
+━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ apm-server-01 (Primary)   │ SN001         │ 192.0.2.1      │ DP320    │ APM 1.2-71845    │ ● Healthy      │  30% (2.8 GB / 9.3 GB)     │ 30-Day Tiering   │ ⠸ Waiting for retry │ Head office rack 4 │ 123e4567-e89b-12d3-a456-426614174001 │ 123e4567-e89b-12d3-a456-426614174003 
+ nas-server-01 (Secondary) │ SN002         │ 10.0.0.10      │ DS720+   │ Updating...      │ ⟳ Syncing...   │ -                          │ -                │ -                   │ -                  │ 123e4567-e89b-12d3-a456-426614174004 │ 123e4567-e89b-12d3-a456-426614174005 
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ -                   │ -                  │ 123e4567-e89b-12d3-a456-426614174006 │ 123e4567-e89b-12d3-a456-426614174007 
+Showing 3 of 3
+
+=== page-all table
+$ synology-apm-cli infra server list --limit 1 --page-all -o table
+exit code: 0
+--- stdout
+ Name                      ┃ Serial Number ┃ IP Address     ┃ Model    ┃ System Version   ┃ Status         ┃ Usage                      ┃ Tiering Plan     ┃ Tiering Status      
+━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━
+ apm-server-01 (Primary)   │ SN001         │ 192.0.2.1      │ DP320    │ APM 1.2-71845    │ ● Healthy      │  30% (2.8 GB / 9.3 GB)     │ 30-Day Tiering   │ ⠸ Waiting for retry 
+ nas-server-01 (Secondary) │ SN002         │ 10.0.0.10      │ DS720+   │ Updating...      │ ⟳ Syncing...   │ -                          │ -                │ -                   
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ -                   
+Showing 3 of 3
+
+=== page-all json
+$ synology-apm-cli infra server list --limit 1 --page-all -o json
+exit code: 0
+--- stdout
+{"backup_server_id":"123e4567-e89b-12d3-a456-426614174001","namespace":"123e4567-e89b-12d3-a456-426614174003","server_type":"dp","name":"apm-server-01","hostname":"192.0.2.1","model":"DP320","system_version":"APM 1.2-71845","status":"healthy","is_updating":false,"serial":"SN001","storage_total_bytes":10000000000,"storage_used_bytes":3000000000,"logical_backup_data_bytes":8000000000,"physical_backup_data_bytes":3000000000,"role":"primary","description":"Head office rack 4","tiering_plan_name":"30-Day Tiering","tiering_plan_destination":{"is_remote_storage":true,"identifier":"123e4567-e89b-12d3-a456-426614174002","name":"DSM-Storage","endpoint":"192.0.2.20:8444","vault":"MyVault"},"tiering_status":{"status":"retry","reason":"destination_disconnected","pending_version_count":5,"remaining_bytes":3221225472},"backup_data_reduction_bytes":5000000000,"backup_data_reduction_ratio":62.5,"storage_usage_pct":30.0}
+{"backup_server_id":"123e4567-e89b-12d3-a456-426614174004","namespace":"123e4567-e89b-12d3-a456-426614174005","server_type":"nas","name":"nas-server-01","hostname":"10.0.0.10","model":"DS720+","system_version":"APM 1.2-71845","status":"syncing","is_updating":true,"serial":"SN002","storage_total_bytes":null,"storage_used_bytes":null,"logical_backup_data_bytes":null,"physical_backup_data_bytes":null,"role":"secondary","description":"","tiering_plan_name":null,"tiering_plan_destination":null,"tiering_status":null,"backup_data_reduction_bytes":null,"backup_data_reduction_ratio":null,"storage_usage_pct":0.0}
+{"backup_server_id":"123e4567-e89b-12d3-a456-426614174006","namespace":"123e4567-e89b-12d3-a456-426614174007","server_type":"dp","name":"apm-server-03","hostname":"192.0.2.3","model":"DP320","system_version":"","status":"warning","is_updating":false,"serial":"SN003","storage_total_bytes":10000000000,"storage_used_bytes":9500000000,"logical_backup_data_bytes":0,"physical_backup_data_bytes":3000000000,"role":null,"description":"","tiering_plan_name":"Unused Tiering","tiering_plan_destination":null,"tiering_status":{"status":"not_enabled","reason":null,"pending_version_count":0,"remaining_bytes":null},"backup_data_reduction_bytes":0,"backup_data_reduction_ratio":0.0,"storage_usage_pct":95.0}
+
+=== page-all yaml
+$ synology-apm-cli infra server list --limit 1 --page-all -o yaml
+exit code: 0
+--- stdout
+---
+- backup_server_id: 123e4567-e89b-12d3-a456-426614174001
+  namespace: 123e4567-e89b-12d3-a456-426614174003
+  server_type: dp
+  name: apm-server-01
+  hostname: 192.0.2.1
+  model: DP320
+  system_version: APM 1.2-71845
+  status: healthy
+  is_updating: false
+  serial: SN001
+  storage_total_bytes: 10000000000
+  storage_used_bytes: 3000000000
+  logical_backup_data_bytes: 8000000000
+  physical_backup_data_bytes: 3000000000
+  role: primary
+  description: Head office rack 4
+  tiering_plan_name: 30-Day Tiering
+  tiering_plan_destination:
+    is_remote_storage: true
+    identifier: 123e4567-e89b-12d3-a456-426614174002
+    name: DSM-Storage
+    endpoint: 192.0.2.20:8444
+    vault: MyVault
+  tiering_status:
+    status: retry
+    reason: destination_disconnected
+    pending_version_count: 5
+    remaining_bytes: 3221225472
+  backup_data_reduction_bytes: 5000000000
+  backup_data_reduction_ratio: 62.5
+  storage_usage_pct: 30.0
+
+---
+- backup_server_id: 123e4567-e89b-12d3-a456-426614174004
+  namespace: 123e4567-e89b-12d3-a456-426614174005
+  server_type: nas
+  name: nas-server-01
+  hostname: 10.0.0.10
+  model: DS720+
+  system_version: APM 1.2-71845
+  status: syncing
+  is_updating: true
+  serial: SN002
+  storage_total_bytes: null
+  storage_used_bytes: null
+  logical_backup_data_bytes: null
+  physical_backup_data_bytes: null
+  role: secondary
+  description: ''
+  tiering_plan_name: null
+  tiering_plan_destination: null
+  tiering_status: null
+  backup_data_reduction_bytes: null
+  backup_data_reduction_ratio: null
+  storage_usage_pct: 0.0
+
+---
+- backup_server_id: 123e4567-e89b-12d3-a456-426614174006
+  namespace: 123e4567-e89b-12d3-a456-426614174007
+  server_type: dp
+  name: apm-server-03
+  hostname: 192.0.2.3
+  model: DP320
+  system_version: ''
+  status: warning
+  is_updating: false
+  serial: SN003
+  storage_total_bytes: 10000000000
+  storage_used_bytes: 9500000000
+  logical_backup_data_bytes: 0
+  physical_backup_data_bytes: 3000000000
+  role: null
+  description: ''
+  tiering_plan_name: Unused Tiering
+  tiering_plan_destination: null
+  tiering_status:
+    status: not_enabled
+    reason: null
+    pending_version_count: 0
+    remaining_bytes: null
+  backup_data_reduction_bytes: 0
+  backup_data_reduction_ratio: 0.0
+  storage_usage_pct: 95.0
+
+
+=== page-all csv
+$ synology-apm-cli infra server list --limit 1 --page-all -o csv
+exit code: 0
+--- stdout
+name,serial,hostname,model,system_version,status,storage_used_bytes,storage_total_bytes,tiering_plan_name,tiering_status,description,backup_server_id,namespace
+apm-server-01,SN001,192.0.2.1,DP320,APM 1.2-71845,healthy,3000000000,10000000000,30-Day Tiering,retry,Head office rack 4,123e4567-e89b-12d3-a456-426614174001,123e4567-e89b-12d3-a456-426614174003
+nas-server-01,SN002,10.0.0.10,DS720+,APM 1.2-71845,syncing,,,,,,123e4567-e89b-12d3-a456-426614174004,123e4567-e89b-12d3-a456-426614174005
+apm-server-03,SN003,192.0.2.3,DP320,,warning,9500000000,10000000000,Unused Tiering,not_enabled,,123e4567-e89b-12d3-a456-426614174006,123e4567-e89b-12d3-a456-426614174007
+
+=== second page
+$ synology-apm-cli infra server list --limit 1 --offset 1
+exit code: 0
+--- stdout
+ Name                      ┃ Serial Number ┃ IP Address     ┃ Model    ┃ System Version   ┃ Status         ┃ Usage                      ┃ Tiering Plan     ┃ Tiering Status   
+━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━
+ nas-server-01 (Secondary) │ SN002         │ 10.0.0.10      │ DS720+   │ Updating...      │ ⟳ Syncing...   │ -                          │ -                │ -                
+Showing 2–2 of 3
+
+=== no items
+$ synology-apm-cli infra server list
+exit code: 0
+--- stdout
+ Name                 ┃ Serial Number ┃ IP Address     ┃ Model    ┃ System Version   ┃ Status         ┃ Usage                      ┃ Tiering Plan     ┃ Tiering Status   
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━
+Showing 0 of 0
+
+=== every label
+$ synology-apm-cli infra server list --limit 100
+exit code: 0
+--- stdout
+ Name                      ┃ Serial Number ┃ IP Address     ┃ Model    ┃ System Version   ┃ Status         ┃ Usage                      ┃ Tiering Plan     ┃ Tiering Status         
+━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ● Healthy      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ -                      
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ -                      
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ✗ Critical     │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ -                      
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ○ Disconnected │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ -                      
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⟳ Syncing...   │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ -                      
+ apm-server-03 (Primary)   │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ -                      
+ apm-server-03 (Secondary) │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ -                      
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ Completed              
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ -                      
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ ⠸ Copying              
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ ⠸ Waiting              
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ ⠸ Waiting for schedule 
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ ⊘ Skipped              
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ ✗ Unable to perform    
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ ⠸ Waiting for retry    
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │   0% (0 B / 9.3 GB)        │ Unused Tiering   │ -                      
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  85% (7.9 GB / 9.3 GB)     │ Unused Tiering   │ -                      
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │  95% (8.8 GB / 9.3 GB)     │ Unused Tiering   │ -                      
+ apm-server-03             │ SN003         │ 192.0.2.3      │ DP320    │ -                │ ⚠ Warning      │   0% (2.0 TB / 3.0 PB)     │ Unused Tiering   │ -                      
+Showing 19 of 19

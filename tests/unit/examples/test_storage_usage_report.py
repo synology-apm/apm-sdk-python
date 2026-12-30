@@ -44,7 +44,7 @@ from tests.unit.examples._fixtures import (
 
 
 @pytest.mark.parametrize(
-    "a,b,expected",
+    ("a", "b", "expected"),
     [
         (None, None, None),
         (None, 5, 5),
@@ -449,12 +449,12 @@ def test_print_table_workload_row_and_total_line(capsys: pytest.CaptureFixture[s
     assert "1.0 KB" in vm_line   # retired
     assert "3.0 KB" in vm_line   # total
     assert "512.0 B" in vm_line  # protected copy
-    wl_total_line = [ln for ln in lines if ln.startswith("  Total")][0]
+    wl_total_line = next(ln for ln in lines if ln.startswith("  Total"))
     assert "3.0 KB" in wl_total_line
 
 
 @pytest.mark.parametrize(
-    "logical_bytes,physical_bytes,reduction_bytes,reduction_ratio,expected",
+    ("logical_bytes", "physical_bytes", "reduction_bytes", "reduction_ratio", "expected"),
     [
         (2048, 1024, 1024, 50.0, "1.0 KB (50.0%)"),
         (None, None, None, 0.0, "—"),

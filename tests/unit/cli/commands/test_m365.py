@@ -3,6 +3,9 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock
 
+import pytest
+
+from synology_apm.sdk import M365WorkloadType
 from synology_apm.sdk.exceptions import ResourceNotFoundError
 from tests.unit.cli.commands._m365_fixtures import (
     NAMESPACE,
@@ -12,11 +15,23 @@ from tests.unit.cli.commands._m365_fixtures import (
     WORKLOAD_UID,
     make_mock_apm,
 )
-from tests.unit.cli.conftest import invoke_cli
+from tests.unit.cli.conftest import assert_usage_error, invoke_cli
+from tests.unit.client_double import make_mock_client
 
 
 def _m365_error() -> ResourceNotFoundError:
     return ResourceNotFoundError("not found", resource_type="M365Workload", resource_id="x")
+
+
+@pytest.mark.parametrize("workload_type", M365WorkloadType)
+def test_m365_every_workload_type_has_its_commands(mock_apm: AsyncMock, workload_type: M365WorkloadType) -> None:
+    mock_apm.saas.get_m365_tenant.return_value = SAMPLE_TENANT
+    mock_apm.m365.workloads.list.return_value = ([], 0)
+
+    result = invoke_cli(mock_apm, ["m365", workload_type.value, "list", "-t", TENANT_ID])
+
+    assert result.exit_code == 0
+    assert mock_apm.m365.workloads.list.call_args.kwargs["workload_type"] is workload_type
 
 
 def test_m365_exchange_list_sdk_error_exits_1(mock_apm: AsyncMock) -> None:
@@ -57,11 +72,10 @@ def test_m365_exchange_list_yaml_output() -> None:
     assert result.exit_code == 0, result.output
     assert "workload_id" in result.output
 
-def test_m365_exchange_get_namespace_without_id_exits_1() -> None:
-    """m365 exchange get --namespace without --id should print error and exit 1."""
-    result = invoke_cli(AsyncMock(), ["m365", "exchange", "get", "--namespace", NAMESPACE])
+def test_m365_exchange_get_namespace_without_id_exits_2() -> None:
+    result = invoke_cli(make_mock_client(), ["m365", "exchange", "get", "--namespace", NAMESPACE])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "--namespace" in result.output or "requires" in result.output
 
 def test_m365_exchange_list_no_m365_tenant_exits_1() -> None:
@@ -74,35 +88,30 @@ def test_m365_exchange_list_no_m365_tenant_exits_1() -> None:
     assert result.exit_code == 1
     assert "No M365 tenant" in result.output
 
-def test_m365_export_list_workload_id_without_namespace_exits_1() -> None:
-    """export list --workload-id without --namespace should exit 1."""
-    result = invoke_cli(AsyncMock(), [
+def test_m365_export_list_workload_id_without_namespace_exits_2() -> None:
+    result = invoke_cli(make_mock_client(), [
         "m365", "exchange", "export", "list",
         "--workload-id", WORKLOAD_ID,
     ])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "--namespace" in result.output or "requires" in result.output
 
-def test_m365_export_list_name_and_workload_id_conflict_exits_1() -> None:
-    """export list <name> --workload-id X should exit 1."""
-    result = invoke_cli(AsyncMock(), [
+def test_m365_export_list_name_and_workload_id_conflict_exits_2() -> None:
+    result = invoke_cli(make_mock_client(), [
         "m365", "exchange", "export", "list",
         "alice@contoso.com", "--workload-id", WORKLOAD_ID, "--namespace", NAMESPACE,
     ])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "cannot be used" in result.output
 
-def test_m365_export_list_namespace_without_workload_id_exits_1() -> None:
-    """export list --namespace without --workload-id should exit 1."""
-    result = invoke_cli(AsyncMock(), [
+def test_m365_export_list_namespace_without_workload_id_exits_2() -> None:
+    result = invoke_cli(make_mock_client(), [
         "m365", "exchange", "export", "list",
         "--namespace", NAMESPACE,
     ])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "--namespace" in result.output or "requires" in result.output
 
-def test_m365_export_list_no_args_shows_help() -> None:
-    """export list with no arguments should show help and exit 0."""
-    result = invoke_cli(AsyncMock(), ["m365", "exchange", "export", "list"])
-    assert result.exit_code == 0
-    assert "Usage" in result.output or "usage" in result.output.lower()
+def test_m365_export_list_no_args_is_usage_error() -> None:
+    result = invoke_cli(make_mock_client(), ["m365", "exchange", "export", "list"])
+    assert_usage_error(result, "Missing NAME or --workload-id.")

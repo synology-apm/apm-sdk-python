@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import time
 from typing import Any
 
-from synology_apm.sdk._http import WebAPISession
+from synology_apm.sdk._transport import WebAPISession
 from synology_apm.sdk.collections.protection_plans import MachinePlanCollection
 from synology_apm.sdk.enums import RetentionType, ScheduleFrequency, WorkloadCategory
 from synology_apm.sdk.models.protection_plan import (

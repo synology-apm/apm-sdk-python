@@ -1,0 +1,125 @@
+=== table
+$ synology-apm-cli saas list
+exit code: 0
+--- stdout
+ Category   ┃ Name                 ┃ Tenant / Domain            ┃ Protected Size ┃ ID                                   
+━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ M365       │ Contoso              │ contoso.onmicrosoft.com    │ 4.7 GB         │ 123e4567-e89b-12d3-a456-426614174092 
+ GWS        │ gwsdemo.example.com  │ gwsdemo.example.com        │ 4.7 GB         │ gwsdemo.example.com                  
+Showing 2 of 2
+
+=== json
+$ synology-apm-cli saas list -o json
+exit code: 0
+--- stdout
+[
+  {
+    "name": "Contoso",
+    "category": "m365",
+    "protected_data_bytes": 5000000000,
+    "tenant_id": "123e4567-e89b-12d3-a456-426614174092",
+    "domain": "contoso.onmicrosoft.com"
+  },
+  {
+    "name": "gwsdemo.example.com",
+    "category": "gws",
+    "protected_data_bytes": 5000000000,
+    "domain": "gwsdemo.example.com",
+    "domain_admin": "evelyn.test@gwsdemo.example.com"
+  }
+]
+
+=== yaml
+$ synology-apm-cli saas list -o yaml
+exit code: 0
+--- stdout
+- name: Contoso
+  category: m365
+  protected_data_bytes: 5000000000
+  tenant_id: 123e4567-e89b-12d3-a456-426614174092
+  domain: contoso.onmicrosoft.com
+- name: gwsdemo.example.com
+  category: gws
+  protected_data_bytes: 5000000000
+  domain: gwsdemo.example.com
+  domain_admin: evelyn.test@gwsdemo.example.com
+
+
+=== csv
+$ synology-apm-cli saas list -o csv
+exit code: 0
+--- stdout
+name,category,protected_data_bytes,tenant_id,domain,domain_admin
+Contoso,m365,5000000000,123e4567-e89b-12d3-a456-426614174092,contoso.onmicrosoft.com,
+gwsdemo.example.com,gws,5000000000,,gwsdemo.example.com,evelyn.test@gwsdemo.example.com
+
+=== verbose
+$ synology-apm-cli saas list --verbose
+exit code: 0
+--- stdout
+ Category   ┃ Name                 ┃ Tenant / Domain            ┃ Protected Size ┃ ID                                   ┃ Domain Admin                    
+━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ M365       │ Contoso              │ contoso.onmicrosoft.com    │ 4.7 GB         │ 123e4567-e89b-12d3-a456-426614174092 │ -                               
+ GWS        │ gwsdemo.example.com  │ gwsdemo.example.com        │ 4.7 GB         │ gwsdemo.example.com                  │ evelyn.test@gwsdemo.example.com 
+Showing 2 of 2
+
+=== page-all table
+$ synology-apm-cli saas list --limit 1 --page-all -o table
+exit code: 0
+--- stdout
+ Category   ┃ Name                 ┃ Tenant / Domain            ┃ Protected Size ┃ ID                                   
+━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ M365       │ Contoso              │ contoso.onmicrosoft.com    │ 4.7 GB         │ 123e4567-e89b-12d3-a456-426614174092 
+ GWS        │ gwsdemo.example.com  │ gwsdemo.example.com        │ 4.7 GB         │ gwsdemo.example.com                  
+Showing 2 of 2
+
+=== page-all json
+$ synology-apm-cli saas list --limit 1 --page-all -o json
+exit code: 0
+--- stdout
+{"name":"Contoso","category":"m365","protected_data_bytes":5000000000,"tenant_id":"123e4567-e89b-12d3-a456-426614174092","domain":"contoso.onmicrosoft.com"}
+{"name":"gwsdemo.example.com","category":"gws","protected_data_bytes":5000000000,"domain":"gwsdemo.example.com","domain_admin":"evelyn.test@gwsdemo.example.com"}
+
+=== page-all yaml
+$ synology-apm-cli saas list --limit 1 --page-all -o yaml
+exit code: 0
+--- stdout
+---
+- name: Contoso
+  category: m365
+  protected_data_bytes: 5000000000
+  tenant_id: 123e4567-e89b-12d3-a456-426614174092
+  domain: contoso.onmicrosoft.com
+
+---
+- name: gwsdemo.example.com
+  category: gws
+  protected_data_bytes: 5000000000
+  domain: gwsdemo.example.com
+  domain_admin: evelyn.test@gwsdemo.example.com
+
+
+=== page-all csv
+$ synology-apm-cli saas list --limit 1 --page-all -o csv
+exit code: 0
+--- stdout
+name,category,protected_data_bytes,tenant_id,domain,domain_admin
+Contoso,m365,5000000000,123e4567-e89b-12d3-a456-426614174092,contoso.onmicrosoft.com,
+gwsdemo.example.com,gws,5000000000,,gwsdemo.example.com,evelyn.test@gwsdemo.example.com
+
+=== second page
+$ synology-apm-cli saas list --limit 1 --offset 1
+exit code: 0
+--- stdout
+ Category   ┃ Name                 ┃ Tenant / Domain            ┃ Protected Size ┃ ID                                   
+━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ GWS        │ gwsdemo.example.com  │ gwsdemo.example.com        │ 4.7 GB         │ gwsdemo.example.com                  
+Showing 2–2 of 2
+
+=== no items
+$ synology-apm-cli saas list
+exit code: 0
+--- stdout
+ Category   ┃ Name                 ┃ Tenant / Domain            ┃ Protected Size ┃ ID                                   
+━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Showing 0 of 0

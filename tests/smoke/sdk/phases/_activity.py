@@ -181,8 +181,8 @@ async def _run_restore(ctx: SmokeContext, machine_workloads: list[MachineWorkloa
             lambda: apm.activities.restore.list(workload=w0, history=True, limit=10),
         )
 
-        # Both fields invalidated to match the (workload_id, namespace) combination
-        # confirmed live to trigger the API's workload-not-found signal (errorCode 1002).
+        # Both fields are invalid: that combination triggers the API's workload-not-found
+        # signal (errorCode 1002).
         bogus = dataclasses.replace(w0, workload_id=_ZERO_UUID, namespace=_ZERO_UUID)
         bogus_result = await ctx.call(
             DOMAIN, "activity.restore.list[bogus_workload_filter]",

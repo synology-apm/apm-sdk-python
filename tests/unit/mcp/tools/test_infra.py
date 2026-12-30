@@ -12,33 +12,32 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 
 from synology_apm.sdk import (
-    AmazonS3ChinaStorageAddRequest,
-    AmazonS3StorageAddRequest,
-    APVStorageAddRequest,
-    AzureBlobChinaStorageAddRequest,
+    AccessKeyStorageUpdateRequest,
     AzureBlobStorageAddRequest,
-    C2ObjectStorageAddRequest,
+    AzureBlobStorageUpdateRequest,
     GenericS3StorageAddRequest,
-    WasabiCloudStorageAddRequest,
+    RemoteStorage,
+    RemoteStorageAddResult,
+    RemoteStorageType,
 )
-from tests.unit.mcp.conftest import (
-    assert_destructive_preview_then_execute,
-    call_tool,
+from tests.unit.factories import (
     make_backup_server,
     make_hypervisor,
     make_remote_storage,
     make_retirement_plan,
+)
+from tests.unit.mcp.conftest import (
+    assert_destructive_preview_then_execute,
+    audit_entries,
+    call_tool,
+    client_error,
     make_tiering_plan,
+    tool_error,
 )
 
-_STORAGE_CASES = [
-    ("s3_compatible",        GenericS3StorageAddRequest,     True,  True),
-    ("active_protect_vault", APVStorageAddRequest,           True,  False),
-    ("amazon_s3",            AmazonS3StorageAddRequest,      False, True),
-    ("amazon_s3_china",      AmazonS3ChinaStorageAddRequest, False, True),
-    ("c2_object_storage",    C2ObjectStorageAddRequest,      False, True),
-    ("wasabi",               WasabiCloudStorageAddRequest,   False, True),
-]
+_KEYS = {"access_key": "key", "secret_key": "secret"}
+_AZURE = {"tenant_id": "tenant-1", "client_secret": "secret-1"}
+_S3 = {"storage_type": "s3_compatible", **_KEYS, "vault_name": "vault", "endpoint": "ep:8080"}
 
 
 class TestGetSiteInfo:
@@ -80,7 +79,7 @@ _GET_CASES = [
 class TestListInfraResources:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        "tool_name,collection_attr,resource_factory,check_field,check_value",
+        ("tool_name", "collection_attr", "resource_factory", "check_field", "check_value"),
         _LIST_CASES, ids=[c[0] for c in _LIST_CASES],
     )
     async def test_returns_items_and_total(
@@ -129,7 +128,7 @@ class TestListBackupServersFilters:
 class TestGetInfraResource:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        "tool_name,collection_attr,resource_factory,id_kwarg,id_value,check_field,check_value",
+        ("tool_name", "collection_attr", "resource_factory", "id_kwarg", "id_value", "check_field", "check_value"),
         _GET_CASES, ids=[c[0] for c in _GET_CASES],
     )
     async def test_resolves_by_id_and_returns_dict(
@@ -153,7 +152,7 @@ class TestChangeTieringPlan:
         mock_apm.backup_servers.get.return_value = server
         mock_apm.backup_servers.change_tiering_plan.return_value = None
 
-        result = await call_tool(admin_server, "change_backup_server_tiering_plan", mock_ctx, server_id="srv-001")
+        result = await call_tool(admin_server, "change_backup_server_tiering_plan", mock_ctx, server_id="srv-001", tiering_plan_id=None)
 
         assert result["ok"] is True
         assert result["tiering_plan_id"] is None
@@ -195,309 +194,385 @@ class TestChangeTieringPlan:
         assert result["error"] == "not_found"
         mock_apm.backup_servers.change_tiering_plan.assert_not_called()
 
-
-class TestBuildStorageRequest:
-    @pytest.mark.parametrize(
-        "storage_type,cls,has_endpoint,has_vault",
-        _STORAGE_CASES,
-        ids=[c[0] for c in _STORAGE_CASES],
-    )
-    def test_storage_type(self, storage_type: str, cls: type[Any], has_endpoint: bool, has_vault: bool) -> None:
-        from synology_apm.mcp.tools.infra import _build_storage_request
-        req = _build_storage_request(storage_type, "key", "secret", "vault", "ep:8080", False, "", False)
-        assert isinstance(req, cls)
-        assert req.access_key == "key"
-        assert req.secret_key == "secret"
-        if has_vault:
-            assert req.vault_name == "vault"
-        if has_endpoint:
-            assert req.endpoint == "ep:8080"
-
-    def test_unknown_type_raises(self) -> None:
-        from synology_apm.mcp.tools.infra import _build_storage_request
-        with pytest.raises(ValueError, match="Unsupported storage_type"):
-            _build_storage_request("ftp", "key", "secret", "vault", "", False, "", False)
-
-    def test_unmanaged_retirement_plan_defaults_to_none(self) -> None:
-        from synology_apm.mcp.tools.infra import _build_storage_request
-        req = _build_storage_request("s3_compatible", "key", "secret", "vault", "ep:8080", False, "", False)
-        assert req.unmanaged_retirement_plan is None
-
-    def test_unmanaged_retirement_plan_passthrough(self) -> None:
-        from synology_apm.mcp.tools.infra import _build_storage_request
-        plan = make_retirement_plan()
-        req = _build_storage_request(
-            "s3_compatible", "key", "secret", "vault", "ep:8080", False, "", False, plan
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("plan", [{}, {"tiering_plan_id": ""}], ids=["left-out", "empty"])
+    async def test_only_null_removes_the_plan(
+        self, mock_apm: MagicMock, client_server: Callable[[str], FastMCP], plan: dict[str, Any]
+    ) -> None:
+        error = await client_error(
+            client_server("admin"), "change_backup_server_tiering_plan", {"server_id": "srv-001", **plan},
         )
-        assert req.unmanaged_retirement_plan is plan
 
-    def test_azure_blob(self) -> None:
-        from synology_apm.mcp.tools.infra import _build_storage_request
-        req = _build_storage_request(
-            "azure_blob", "", "", "my-container", "", False, "", False,
-            tenant_id="tenant-1", client_id="client-1", azure_secret="secret-1", account_name="acct-1",
-        )
-        assert isinstance(req, AzureBlobStorageAddRequest)
-        assert req.tenant_id == "tenant-1"
-        assert req.client_id == "client-1"
-        assert req.secret == "secret-1"
-        assert req.account_name == "acct-1"
-        assert req.vault_name == "my-container"
-
-    def test_azure_blob_china(self) -> None:
-        from synology_apm.mcp.tools.infra import _build_storage_request
-        req = _build_storage_request(
-            "azure_blob_china", "", "", "my-container", "", False, "", False,
-            tenant_id="tenant-1", client_id="client-1", azure_secret="secret-1", account_name="acct-1",
-        )
-        assert isinstance(req, AzureBlobChinaStorageAddRequest)
-
-    def test_non_azure_missing_access_key_raises(self) -> None:
-        """Only the actually-missing field is named, not both unconditionally."""
-        from synology_apm.mcp.tools.infra import _build_storage_request
-        with pytest.raises(ValueError, match=r"s3_compatible requires: access_key\.$"):
-            _build_storage_request("s3_compatible", "", "secret", "vault", "ep:8080", False, "", False)
-
-    def test_non_azure_missing_secret_key_raises(self) -> None:
-        from synology_apm.mcp.tools.infra import _build_storage_request
-        with pytest.raises(ValueError, match=r"amazon_s3 requires: secret_key\.$"):
-            _build_storage_request("amazon_s3", "key", "", "vault", "", False, "", False)
-
-    def test_non_azure_missing_both_credentials_raises(self) -> None:
-        from synology_apm.mcp.tools.infra import _build_storage_request
-        with pytest.raises(ValueError, match=r"amazon_s3 requires: access_key, secret_key\.$"):
-            _build_storage_request("amazon_s3", "", "", "vault", "", False, "", False)
-
-    def test_azure_blob_missing_fields_raises(self) -> None:
-        from synology_apm.mcp.tools.infra import _build_storage_request
-        with pytest.raises(
-            ValueError,
-            match=r"azure_blob requires: client_id, azure_secret, account_name",
-        ):
-            _build_storage_request(
-                "azure_blob", "", "", "my-container", "", False, "", False,
-                tenant_id="tenant-1",
-            )
+        assert (error["error"], error["argument"]) == ("invalid_argument", "tiering_plan_id")
+        assert mock_apm.mock_calls == []
 
 
 class TestAddRemoteStorage:
     @pytest.mark.asyncio
-    async def test_calls_sdk_and_returns_dict(self, mock_apm: MagicMock, mock_ctx: MagicMock) -> None:
-        from synology_apm.mcp.tools.infra import _add_remote_storage
-        from synology_apm.sdk import RemoteStorageAddResult
-
-        storage = make_remote_storage(storage_id="stor-new")
+    async def test_calls_sdk_and_returns_dict(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP
+    ) -> None:
         mock_apm.remote_storages.add.return_value = RemoteStorageAddResult(
-            storage=storage, encryption_key=None
+            storage=make_remote_storage(storage_id="stor-new"), encryption_key=None,
         )
-        result = await _add_remote_storage(mock_apm, "s3_compatible", "key", "secret", "vault", "endpoint", False, "", False)
+
+        result = await call_tool(admin_server, "add_remote_storage", mock_ctx, storage=_S3)
+
         assert result["storage"]["storage_id"] == "stor-new"
         assert result["encryption_key"] is None
+        mock_apm.remote_storages.add.assert_called_once_with(
+            GenericS3StorageAddRequest(access_key="key", secret_key="secret", vault_name="vault", endpoint="ep:8080"),
+        )
+        mock_apm.retirement_plans.get.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_resolves_retirement_plan_and_forwards_to_request(self, mock_apm: MagicMock, mock_ctx: MagicMock) -> None:
-        from synology_apm.mcp._server import create_server
-        from synology_apm.sdk import RemoteStorageAddResult
-
-        storage = make_remote_storage(storage_id="stor-new")
+    async def test_resolves_retirement_plan_and_forwards_to_request(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP
+    ) -> None:
         plan = make_retirement_plan()
         mock_apm.retirement_plans.get.return_value = plan
         mock_apm.remote_storages.add.return_value = RemoteStorageAddResult(
-            storage=storage, encryption_key=None
+            storage=make_remote_storage(storage_id="stor-new"), encryption_key=None,
         )
 
-        server = create_server(mode="admin")
         await call_tool(
-            server, "add_remote_storage", mock_ctx,
-            storage_type="s3_compatible",
-            access_key="key",
-            secret_key="secret",
-            vault_name="vault",
-            endpoint="ep:8080",
-            retirement_plan_id="ret-001",
+            admin_server, "add_remote_storage", mock_ctx, storage={**_S3, "unmanaged_retirement_plan_id": "ret-001"},
         )
 
         mock_apm.retirement_plans.get.assert_called_once_with("ret-001")
-        mock_apm.remote_storages.add.assert_called_once()
         (request,), _ = mock_apm.remote_storages.add.call_args
         assert request.unmanaged_retirement_plan is plan
 
     @pytest.mark.asyncio
-    async def test_no_retirement_plan_when_not_provided(self, mock_apm: MagicMock, mock_ctx: MagicMock) -> None:
-        from synology_apm.mcp._server import create_server
-        from synology_apm.sdk import RemoteStorageAddResult
-
-        storage = make_remote_storage(storage_id="stor-new")
-        mock_apm.remote_storages.add.return_value = RemoteStorageAddResult(
-            storage=storage, encryption_key=None
+    @pytest.mark.parametrize(("storage_type", "field", "value", "used"), [
+        ("active_protect_vault", "vault_name", "MyVault", "access_key endpoint secret_key trust_self_signed"),
+        ("amazon_s3", "endpoint", "https://s3.example.com:443", "access_key secret_key vault_name"),
+        ("amazon_s3_china", "trust_self_signed", True, "access_key secret_key vault_name"),
+        ("c2_object_storage", "endpoint", "https://s3.example.com:443", "access_key secret_key vault_name"),
+        ("wasabi", "client_secret", "azure-secret-01", "access_key secret_key vault_name"),
+        (
+            "s3_compatible", "account_name", "azurestorage01",
+            "access_key endpoint secret_key trust_self_signed vault_name",
+        ),
+        ("azure_blob", "access_key", "key", "account_name client_id client_secret tenant_id vault_name"),
+        (
+            "azure_blob_china", "endpoint", "https://s3.example.com:443",
+            "account_name client_id client_secret tenant_id vault_name",
+        ),
+    ])
+    async def test_field_the_type_does_not_use_is_rejected_before_any_request(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP,
+        storage_type: str, field: str, value: str | bool, used: str,
+    ) -> None:
+        error = await tool_error(
+            admin_server, "add_remote_storage", mock_ctx,
+            storage={"storage_type": storage_type, "unmanaged_retirement_plan_id": "ret-001", field: value},
         )
 
-        server = create_server(mode="admin")
-        await call_tool(
-            server, "add_remote_storage", mock_ctx,
-            storage_type="s3_compatible",
-            access_key="key",
-            secret_key="secret",
-            vault_name="vault",
-            endpoint="ep:8080",
-        )
-
-        mock_apm.retirement_plans.get.assert_not_called()
-        (request,), _ = mock_apm.remote_storages.add.call_args
-        assert request.unmanaged_retirement_plan is None
+        paths = ", ".join(f"storage.{name}" for name in used.split())
+        assert error == {
+            "error": "invalid_argument", "argument": f"storage.{field}",
+            "message": f"storage.{field}: no effect on {storage_type} storage, which takes {paths}.",
+        }
+        assert mock_apm.mock_calls == []
 
     @pytest.mark.asyncio
-    async def test_audit_log_records_storage_type(self, mock_apm: MagicMock, mock_ctx: MagicMock, tmp_path: Path) -> None:
-        import os
-        from unittest.mock import patch
+    @pytest.mark.parametrize(("storage", "argument"), [
+        ({"storage_type": "unknown", **_KEYS}, "storage.storage_type"),
+        ({"storage_type": "amazon_s3", "vault_name": "vault"}, "storage.access_key"),
+        ({"storage_type": "amazon_s3", **_KEYS}, "storage.vault_name"),
+    ], ids=["unknown-type", "no-credentials", "no-bucket"])
+    async def test_storage_that_cannot_be_added_is_rejected_before_any_request(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP, storage: dict[str, str], argument: str
+    ) -> None:
+        error = await tool_error(
+            admin_server, "add_remote_storage", mock_ctx,
+            storage={**storage, "unmanaged_retirement_plan_id": "ret-001"},
+        )
 
-        from synology_apm.mcp._server import create_server
-        from synology_apm.sdk import RemoteStorageAddResult
+        assert (error["error"], error["argument"]) == ("invalid_argument", argument)
+        assert mock_apm.mock_calls == []
 
-        storage = make_remote_storage(storage_id="stor-new")
-        mock_apm.remote_storages.add.return_value = RemoteStorageAddResult(storage=storage, encryption_key=None)
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("identifying", "secrets"), [
+        (
+            {"storage_type": "s3_compatible", "vault_name": "MyVault", "endpoint": "https://s3.example.com:443"},
+            {"access_key": "hidden-1", "secret_key": "hidden-2", "relink_encryption_key": "hidden-3"},
+        ),
+        (
+            {
+                "storage_type": "azure_blob", "vault_name": "my-container", "account_name": "azurestorage01",
+                "tenant_id": "tenant-1", "client_id": "client-1",
+            },
+            {"client_secret": "hidden-1", "relink_encryption_key": "hidden-2"},
+        ),
+    ])
+    async def test_audit_log_identifies_the_storage_without_its_secrets(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP, audit_log: Path,
+        identifying: dict[str, str], secrets: dict[str, str],
+    ) -> None:
+        mock_apm.remote_storages.add.return_value = RemoteStorageAddResult(
+            storage=make_remote_storage(storage_id="stor-new"), encryption_key="hidden-key",
+        )
 
-        server = create_server(mode="admin")
+        await call_tool(
+            admin_server, "add_remote_storage", mock_ctx,
+            storage={"encryption_enabled": True, **identifying, **secrets},
+        )
 
-        log_file = tmp_path / "audit.jsonl"
-        with patch.dict(os.environ, {"APM_MCP_AUDIT_LOG": str(log_file)}):
-            await call_tool(
-                server, "add_remote_storage", mock_ctx,
-                storage_type="s3_compatible",
-                access_key="key",
-                secret_key="secret",
-                vault_name="vault",
-                endpoint="ep:8080",
-            )
-
-        entry = json.loads(log_file.read_text().strip())
-        assert entry["tool"] == "add_remote_storage"
-        assert entry["params"] == {"storage_type": "s3_compatible"}
-        assert entry["outcome"] == "ok"
+        (entry,) = audit_entries(audit_log)
+        assert (entry["tool"], entry["outcome"]) == ("add_remote_storage", "ok")
+        assert entry["params"] == {"storage": identifying}
+        assert "hidden" not in audit_log.read_text()
 
     @pytest.mark.asyncio
     async def test_azure_storage_builds_azure_add_request(
         self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP
     ) -> None:
-        from synology_apm.sdk import RemoteStorageAddResult
-
-        storage = make_remote_storage(storage_id="stor-new")
-        mock_apm.remote_storages.add.return_value = RemoteStorageAddResult(storage=storage, encryption_key=None)
-
-        await call_tool(
-            admin_server, "add_remote_storage", mock_ctx,
-            storage_type="azure_blob",
-            vault_name="my-container",
-            tenant_id="tenant-1", client_id="client-1", azure_secret="secret-1", account_name="acct-1",
+        mock_apm.remote_storages.add.return_value = RemoteStorageAddResult(
+            storage=make_remote_storage(storage_id="stor-new"), encryption_key=None,
         )
 
-        (request,), _ = mock_apm.remote_storages.add.call_args
-        assert isinstance(request, AzureBlobStorageAddRequest)
-        assert request.tenant_id == "tenant-1"
-        assert request.client_id == "client-1"
-        assert request.secret == "secret-1"
-        assert request.account_name == "acct-1"
-        assert request.vault_name == "my-container"
+        await call_tool(admin_server, "add_remote_storage", mock_ctx, storage={
+            "storage_type": "azure_blob", "vault_name": "my-container", "account_name": "acct-1",
+            "client_id": "client-1", **_AZURE,
+        })
+
+        mock_apm.remote_storages.add.assert_called_once_with(AzureBlobStorageAddRequest(
+            tenant_id="tenant-1", client_id="client-1", secret="secret-1", account_name="acct-1",
+            vault_name="my-container",
+        ))
 
 
 class TestUpdateRemoteStorage:
+    @staticmethod
+    def _current(mock_apm: MagicMock, storage_type: str = "s3_compatible", **fields: Any) -> RemoteStorage:
+        storage = make_remote_storage(storage_type=RemoteStorageType(storage_type), **fields)
+        mock_apm.remote_storages.get.return_value = storage
+        mock_apm.remote_storages.update.return_value = storage
+        return storage
+
     @pytest.mark.asyncio
     async def test_resolves_and_updates(self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP) -> None:
-        storage = make_remote_storage()
-        updated = make_remote_storage(endpoint="new-endpoint:9000")
-        mock_apm.remote_storages.get.return_value = storage
-        mock_apm.remote_storages.update.return_value = updated
+        storage = self._current(mock_apm)
 
         result = await call_tool(
             admin_server, "update_remote_storage", mock_ctx,
-            storage_id="stor-001", access_key="key", secret_key="secret",
-            endpoint="new-endpoint:9000", trust_self_signed=False,
+            storage_id="stor-001", storage={**_KEYS, "endpoint": "new-endpoint:9000", "trust_self_signed": True},
         )
 
         assert result["name"] == "DSM-Storage"
         mock_apm.remote_storages.get.assert_called_once_with("stor-001")
+        mock_apm.remote_storages.update.assert_called_once_with(
+            storage, AccessKeyStorageUpdateRequest("key", "secret", "new-endpoint:9000", True),
+        )
 
     @pytest.mark.asyncio
-    async def test_audit_log_records_storage_id(self, mock_apm: MagicMock, mock_ctx: MagicMock, tmp_path: Path) -> None:
-        import os
-        from unittest.mock import patch
-
-        from synology_apm.mcp._server import create_server
-
-        storage = make_remote_storage()
-        mock_apm.remote_storages.get.return_value = storage
-        mock_apm.remote_storages.update.return_value = storage
-
-        server = create_server(mode="admin")
-
-        log_file = tmp_path / "audit.jsonl"
-        with patch.dict(os.environ, {"APM_MCP_AUDIT_LOG": str(log_file)}):
-            await call_tool(
-                server, "update_remote_storage", mock_ctx,
-                storage_id="stor-001", access_key="key", secret_key="secret",
-                endpoint="new-endpoint:9000", trust_self_signed=False,
-            )
-
-        entry = json.loads(log_file.read_text().strip())
-        assert entry["tool"] == "update_remote_storage"
-        assert entry["params"] == {"storage_id": "stor-001"}
-        assert entry["outcome"] == "ok"
-
-    @pytest.mark.asyncio
-    async def test_azure_storage_builds_azure_update_request(
-        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP
+    async def test_audit_log_identifies_the_storage_without_its_secrets(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP, audit_log: Path
     ) -> None:
-        from synology_apm.sdk import AzureBlobStorageUpdateRequest, RemoteStorageType
+        self._current(mock_apm)
 
-        storage = make_remote_storage(storage_type=RemoteStorageType.AZURE_BLOB)
-        mock_apm.remote_storages.get.return_value = storage
-        mock_apm.remote_storages.update.return_value = storage
+        await call_tool(
+            admin_server, "update_remote_storage", mock_ctx, storage_id="stor-001",
+            storage={
+                "access_key": "hidden-1", "secret_key": "hidden-2", "endpoint": "new-endpoint:9000",
+                "trust_self_signed": False,
+            },
+        )
+
+        (entry,) = audit_entries(audit_log)
+        assert (entry["tool"], entry["outcome"]) == ("update_remote_storage", "ok")
+        assert entry["params"] == {"storage_id": "stor-001", "storage": {"endpoint": "new-endpoint:9000"}}
+        assert "hidden" not in audit_log.read_text()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("given", "client_id"), [({}, "client-1"), ({"client_id": "client-2"}, "client-2")])
+    async def test_azure_storage_keeps_the_client_id_that_is_not_given(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP, given: dict[str, str], client_id: str
+    ) -> None:
+        storage = self._current(mock_apm, "azure_blob", client_id="client-1")
+
+        await call_tool(
+            admin_server, "update_remote_storage", mock_ctx, storage_id="stor-001", storage={**_AZURE, **given},
+        )
+
+        mock_apm.remote_storages.update.assert_called_once_with(
+            storage, AzureBlobStorageUpdateRequest(tenant_id="tenant-1", client_id=client_id, secret="secret-1"),
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("changes", [
+        {}, {"name": "DSM-Storage", "status": "connected"}, {"vault_name": "MyVault"},
+    ], ids=["empty", "read-only", "fixed"])
+    async def test_no_field_to_change_is_rejected_before_any_request(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP, changes: dict[str, Any]
+    ) -> None:
+        error = await tool_error(
+            admin_server, "update_remote_storage", mock_ctx, storage_id="stor-001", storage=changes,
+        )
+
+        assert error == {"error": "invalid_argument", "argument": "storage", "message": "No field to change was given."}
+        assert mock_apm.mock_calls == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("storage_type", "changes", "argument", "message"), [
+        ("s3_compatible", {"storage_id": "stor-002"}, "storage.storage_id",
+         "storage.storage_id is 'stor-002', but this call addresses 'stor-001'."),
+        ("s3_compatible", {"storage_type": "amazon_s3"}, "storage.storage_type",
+         "storage.storage_type is fixed when the storage is created and cannot be changed."),
+        ("s3_compatible", {"vault_name": "OtherVault"}, "storage.vault_name",
+         "storage.vault_name is fixed when the storage is created and cannot be changed."),
+        ("azure_blob", {"account_name": "azurestorage02"}, "storage.account_name",
+         "storage.account_name is fixed when the storage is created and cannot be changed."),
+        ("s3_compatible", {"encryption_enabled": True}, "storage.encryption_enabled",
+         "storage.encryption_enabled is fixed when the storage is created and cannot be changed."),
+        ("s3_compatible", {"relink_encryption_key": "saved-key"}, "storage.relink_encryption_key",
+         "storage.relink_encryption_key applies only when a storage is added."),
+        ("s3_compatible", {"unmanaged_retirement_plan_id": "ret-001"}, "storage.unmanaged_retirement_plan_id",
+         "storage.unmanaged_retirement_plan_id applies only when a storage is added."),
+        ("amazon_s3", {"endpoint": "ep:8080", "client_id": "client-1"}, "storage.endpoint",
+         "storage.endpoint, storage.client_id: no effect on amazon_s3 storage, which takes storage.access_key, "
+         "storage.secret_key."),
+        ("unknown", {"endpoint": "ep:8080"}, "storage.endpoint",
+         "storage.endpoint: no effect on unknown storage, which takes storage.access_key, storage.secret_key."),
+        ("azure_blob", {"trust_self_signed": True}, "storage.access_key",
+         "storage.access_key, storage.secret_key, storage.trust_self_signed: no effect on azure_blob storage, "
+         "which takes storage.client_id, storage.client_secret, storage.tenant_id."),
+        ("s3_compatible", {"access_key": "", "trust_self_signed": False}, "storage.access_key",
+         "Updating s3_compatible storage requires: storage.access_key. Credentials cannot be read back, so they "
+         "are given on every update."),
+        ("azure_blob", {"access_key": "", "secret_key": "", "tenant_id": "tenant-1"}, "storage.client_id",
+         "Updating azure_blob storage requires: storage.client_id, storage.client_secret. Credentials cannot be "
+         "read back, so they are given on every update."),
+        *(
+            (kind, {"endpoint": endpoint, "trust_self_signed": False}, "storage.endpoint",
+             f"Updating {kind} storage requires: storage.endpoint. Omit endpoint to keep the current one.")
+            for kind in ("s3_compatible", "active_protect_vault") for endpoint in ("", " ")
+        ),
+    ])
+    async def test_change_that_cannot_be_made_is_rejected(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP,
+        storage_type: str, changes: dict[str, Any], argument: str, message: str,
+    ) -> None:
+        self._current(mock_apm, storage_type)
+
+        error = await tool_error(
+            admin_server, "update_remote_storage", mock_ctx, storage_id="stor-001", storage={**_KEYS, **changes},
+        )
+
+        assert error == {"error": "invalid_argument", "argument": argument, "message": message}
+        mock_apm.remote_storages.update.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("storage_type", ["s3_compatible", "active_protect_vault"])
+    @pytest.mark.parametrize("given", [{}, {"endpoint": ""}], ids=["omitted", "empty"])
+    async def test_endpoint_is_required_when_the_storage_has_none(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP, storage_type: str, given: dict[str, str]
+    ) -> None:
+        self._current(mock_apm, storage_type, endpoint="")
+
+        error = await tool_error(
+            admin_server, "update_remote_storage", mock_ctx,
+            storage_id="stor-001", storage={**_KEYS, "trust_self_signed": False, **given},
+        )
+
+        assert error == {
+            "error": "invalid_argument", "argument": "storage.endpoint",
+            "message": f"Updating {storage_type} storage requires: storage.endpoint. The storage has no current endpoint.",
+        }
+        mock_apm.remote_storages.update.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("storage_type", "credentials", "current"), [
+        ("amazon_s3", _KEYS, {"endpoint": "s3.example.com:443"}),
+        ("azure_blob", _AZURE, {"endpoint": "azurestorage01.example.com:443", "client_id": "client-1"}),
+        ("s3_compatible", {**_KEYS, "trust_self_signed": False}, {"client_id": "client-1"}),
+    ], ids=["amazon_s3-endpoint", "azure_blob-endpoint", "s3_compatible-client_id"])
+    async def test_current_value_of_a_field_the_type_does_not_use_is_accepted_and_not_sent(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP,
+        storage_type: str, credentials: dict[str, Any], current: dict[str, str],
+    ) -> None:
+        self._current(mock_apm, storage_type, **current)
+
+        for storage in (credentials, {**credentials, **current}):
+            await call_tool(admin_server, "update_remote_storage", mock_ctx, storage_id="stor-001", storage=storage)
+
+        without, with_current = [call.args[1] for call in mock_apm.remote_storages.update.call_args_list]
+        assert with_current == without
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("storage_type", [kind.value for kind in RemoteStorageType])
+    async def test_a_get_result_with_credentials_is_accepted_for_every_type(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP, storage_type: str
+    ) -> None:
+        """trust_self_signed=false is accepted for every type, also for those that do not use it."""
+        is_azure = storage_type.startswith("azure")
+        credentials = _AZURE if is_azure else _KEYS
+        storage = self._current(mock_apm, storage_type, client_id="client-1" if is_azure else "")
 
         await call_tool(
             admin_server, "update_remote_storage", mock_ctx,
-            storage_id="stor-001", tenant_id="tenant-1", client_id="client-1", azure_secret="secret-1",
+            storage_id="stor-001", storage={**storage.to_dict(), **credentials, "trust_self_signed": False},
         )
 
-        (_, request), _ = mock_apm.remote_storages.update.call_args
-        assert isinstance(request, AzureBlobStorageUpdateRequest)
-        assert request.tenant_id == "tenant-1"
-        assert request.client_id == "client-1"
-        assert request.secret == "secret-1"
+        mock_apm.remote_storages.update.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_non_azure_missing_credentials_raises(
-        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP
+    @pytest.mark.parametrize("storage_type", ["s3_compatible", "active_protect_vault"])
+    async def test_trust_self_signed_is_required_for_a_type_with_an_endpoint(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP, storage_type: str
     ) -> None:
-        """Omitting access_key/secret_key for a non-Azure storage must fail loudly rather
-        than silently wiping its live credentials with empty strings."""
-        storage = make_remote_storage()
-        mock_apm.remote_storages.get.return_value = storage
+        self._current(mock_apm, storage_type)
 
-        with pytest.raises(ToolError) as exc_info:
-            await call_tool(admin_server, "update_remote_storage", mock_ctx, storage_id="stor-001")
+        error = await tool_error(
+            admin_server, "update_remote_storage", mock_ctx, storage_id="stor-001", storage=_KEYS,
+        )
 
-        parsed = json.loads(str(exc_info.value))
-        assert parsed["error"] == "invalid_argument"
+        assert error == {
+            "error": "invalid_argument", "argument": "storage.trust_self_signed",
+            "message": f"Updating {storage_type} storage requires: storage.trust_self_signed. "
+                       "trust_self_signed cannot be read back, so it is given on every update: true if the "
+                       "endpoint's certificate is self-signed, else false.",
+        }
         mock_apm.remote_storages.update.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_azure_storage_missing_fields_raises(
-        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP
+    @pytest.mark.parametrize("storage_type", ["s3_compatible", "active_protect_vault"])
+    async def test_every_missing_field_is_named_at_once(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP, storage_type: str
     ) -> None:
-        from synology_apm.sdk import RemoteStorageType
+        self._current(mock_apm, storage_type)
 
-        storage = make_remote_storage(storage_type=RemoteStorageType.AZURE_BLOB)
-        mock_apm.remote_storages.get.return_value = storage
+        error = await tool_error(
+            admin_server, "update_remote_storage", mock_ctx,
+            storage_id="stor-001", storage={"access_key": "key", "endpoint": ""},
+        )
 
-        with pytest.raises(ToolError) as exc_info:
-            await call_tool(
-                admin_server, "update_remote_storage", mock_ctx,
-                storage_id="stor-001", tenant_id="tenant-1",
-            )
-
-        parsed = json.loads(str(exc_info.value))
-        assert parsed["error"] == "invalid_argument"
+        assert error == {
+            "error": "invalid_argument", "argument": "storage.secret_key",
+            "message": f"Updating {storage_type} storage requires: storage.secret_key, storage.endpoint, "
+                       "storage.trust_self_signed. Credentials cannot be read back, so they are given on every "
+                       "update. Omit endpoint to keep the current one. trust_self_signed cannot be read back, so it "
+                       "is given on every update: true if the endpoint's certificate is self-signed, else false.",
+        }
         mock_apm.remote_storages.update.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("trust", [True, False])
+    async def test_given_trust_self_signed_is_sent(
+        self, mock_apm: MagicMock, mock_ctx: MagicMock, admin_server: FastMCP, trust: bool
+    ) -> None:
+        storage = self._current(mock_apm)
+
+        await call_tool(
+            admin_server, "update_remote_storage", mock_ctx,
+            storage_id="stor-001", storage={**_KEYS, "trust_self_signed": trust},
+        )
+
+        mock_apm.remote_storages.update.assert_called_once_with(
+            storage, AccessKeyStorageUpdateRequest("key", "secret", storage.endpoint, trust),
+        )
 
 
 class TestDeleteRemoteStorage:

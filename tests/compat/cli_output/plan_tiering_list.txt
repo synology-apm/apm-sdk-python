@@ -1,0 +1,266 @@
+=== table
+$ synology-apm-cli plan tiering list
+exit code: 0
+--- stdout
+                      ┃                                ┃              ┃                       ┃                   ┃ Included   ┃                     
+ Name                 ┃ Description                    ┃ Tier After   ┃ Destination           ┃ Daily Check Time  ┃ Servers    ┃ Tiering Status      
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━
+ 30-Day Tiering       │ Move old versions to the vault │ 30 days      │ DSM-Storage (MyVault) │ 01:30             │ 2          │ ⠸ Waiting for retry 
+ Unused Tiering       │ -                              │ 90 days      │ -                     │ 20:00             │ 0          │ -                   
+ Quiet Tiering        │ -                              │ 7 days       │ apm-server-01         │ 00:00             │ 1          │ No versions to copy 
+Showing 3 of 3
+
+=== json
+$ synology-apm-cli plan tiering list -o json
+exit code: 0
+--- stdout
+[
+  {
+    "plan_id": "123e4567-e89b-12d3-a456-426614174020",
+    "name": "30-Day Tiering",
+    "description": "Move old versions to the vault",
+    "tiering_after_days": 30,
+    "destination": {
+      "is_remote_storage": true,
+      "identifier": "123e4567-e89b-12d3-a456-426614174002",
+      "name": "DSM-Storage",
+      "endpoint": "192.0.2.20:8444",
+      "vault": "MyVault"
+    },
+    "server_count": 2,
+    "tiering_status": {
+      "status": "retry",
+      "reason": "destination_disconnected",
+      "pending_version_count": 5,
+      "remaining_bytes": 3221225472
+    },
+    "run_schedule_by_controller_time": true,
+    "daily_check_time": "01:30"
+  },
+  {
+    "plan_id": "123e4567-e89b-12d3-a456-426614174021",
+    "name": "Unused Tiering",
+    "description": "",
+    "tiering_after_days": 90,
+    "destination": null,
+    "server_count": 0,
+    "tiering_status": null,
+    "run_schedule_by_controller_time": false,
+    "daily_check_time": "20:00"
+  },
+  {
+    "plan_id": "123e4567-e89b-12d3-a456-426614174022",
+    "name": "Quiet Tiering",
+    "description": "",
+    "tiering_after_days": 7,
+    "destination": {
+      "is_remote_storage": false,
+      "identifier": "123e4567-e89b-12d3-a456-426614174001",
+      "name": "apm-server-01",
+      "endpoint": "192.0.2.1",
+      "vault": null
+    },
+    "server_count": 1,
+    "tiering_status": {
+      "status": "completed",
+      "reason": "no_versions_to_copy",
+      "pending_version_count": 0,
+      "remaining_bytes": null
+    },
+    "run_schedule_by_controller_time": false,
+    "daily_check_time": "00:00"
+  }
+]
+
+=== yaml
+$ synology-apm-cli plan tiering list -o yaml
+exit code: 0
+--- stdout
+- plan_id: 123e4567-e89b-12d3-a456-426614174020
+  name: 30-Day Tiering
+  description: Move old versions to the vault
+  tiering_after_days: 30
+  destination:
+    is_remote_storage: true
+    identifier: 123e4567-e89b-12d3-a456-426614174002
+    name: DSM-Storage
+    endpoint: 192.0.2.20:8444
+    vault: MyVault
+  server_count: 2
+  tiering_status:
+    status: retry
+    reason: destination_disconnected
+    pending_version_count: 5
+    remaining_bytes: 3221225472
+  run_schedule_by_controller_time: true
+  daily_check_time: 01:30
+- plan_id: 123e4567-e89b-12d3-a456-426614174021
+  name: Unused Tiering
+  description: ''
+  tiering_after_days: 90
+  destination: null
+  server_count: 0
+  tiering_status: null
+  run_schedule_by_controller_time: false
+  daily_check_time: '20:00'
+- plan_id: 123e4567-e89b-12d3-a456-426614174022
+  name: Quiet Tiering
+  description: ''
+  tiering_after_days: 7
+  destination:
+    is_remote_storage: false
+    identifier: 123e4567-e89b-12d3-a456-426614174001
+    name: apm-server-01
+    endpoint: 192.0.2.1
+    vault: null
+  server_count: 1
+  tiering_status:
+    status: completed
+    reason: no_versions_to_copy
+    pending_version_count: 0
+    remaining_bytes: null
+  run_schedule_by_controller_time: false
+  daily_check_time: 00:00
+
+
+=== csv
+$ synology-apm-cli plan tiering list -o csv
+exit code: 0
+--- stdout
+plan_id,name,description,tiering_after_days,daily_check_time,destination_name,destination_vault,server_count,tiering_status
+123e4567-e89b-12d3-a456-426614174020,30-Day Tiering,Move old versions to the vault,30,01:30,DSM-Storage,MyVault,2,retry
+123e4567-e89b-12d3-a456-426614174021,Unused Tiering,,90,20:00,,,0,
+123e4567-e89b-12d3-a456-426614174022,Quiet Tiering,,7,00:00,apm-server-01,,1,completed
+
+=== verbose
+$ synology-apm-cli plan tiering list --verbose
+exit code: 0
+--- stdout
+                      ┃                                ┃              ┃                       ┃                   ┃ Included   ┃                     ┃                                      
+ Name                 ┃ Description                    ┃ Tier After   ┃ Destination           ┃ Daily Check Time  ┃ Servers    ┃ Tiering Status      ┃ Plan ID                              
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ 30-Day Tiering       │ Move old versions to the vault │ 30 days      │ DSM-Storage (MyVault) │ 01:30             │ 2          │ ⠸ Waiting for retry │ 123e4567-e89b-12d3-a456-426614174020 
+ Unused Tiering       │ -                              │ 90 days      │ -                     │ 20:00             │ 0          │ -                   │ 123e4567-e89b-12d3-a456-426614174021 
+ Quiet Tiering        │ -                              │ 7 days       │ apm-server-01         │ 00:00             │ 1          │ No versions to copy │ 123e4567-e89b-12d3-a456-426614174022 
+Showing 3 of 3
+
+=== page-all table
+$ synology-apm-cli plan tiering list --limit 1 --page-all -o table
+exit code: 0
+--- stdout
+                      ┃                                ┃              ┃                       ┃                   ┃ Included   ┃                     
+ Name                 ┃ Description                    ┃ Tier After   ┃ Destination           ┃ Daily Check Time  ┃ Servers    ┃ Tiering Status      
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━
+ 30-Day Tiering       │ Move old versions to the vault │ 30 days      │ DSM-Storage (MyVault) │ 01:30             │ 2          │ ⠸ Waiting for retry 
+ Unused Tiering       │ -                              │ 90 days      │ -                     │ 20:00             │ 0          │ -                   
+ Quiet Tiering        │ -                              │ 7 days       │ apm-server-01         │ 00:00             │ 1          │ No versions to copy 
+Showing 3 of 3
+
+=== page-all json
+$ synology-apm-cli plan tiering list --limit 1 --page-all -o json
+exit code: 0
+--- stdout
+{"plan_id":"123e4567-e89b-12d3-a456-426614174020","name":"30-Day Tiering","description":"Move old versions to the vault","tiering_after_days":30,"destination":{"is_remote_storage":true,"identifier":"123e4567-e89b-12d3-a456-426614174002","name":"DSM-Storage","endpoint":"192.0.2.20:8444","vault":"MyVault"},"server_count":2,"tiering_status":{"status":"retry","reason":"destination_disconnected","pending_version_count":5,"remaining_bytes":3221225472},"run_schedule_by_controller_time":true,"daily_check_time":"01:30"}
+{"plan_id":"123e4567-e89b-12d3-a456-426614174021","name":"Unused Tiering","description":"","tiering_after_days":90,"destination":null,"server_count":0,"tiering_status":null,"run_schedule_by_controller_time":false,"daily_check_time":"20:00"}
+{"plan_id":"123e4567-e89b-12d3-a456-426614174022","name":"Quiet Tiering","description":"","tiering_after_days":7,"destination":{"is_remote_storage":false,"identifier":"123e4567-e89b-12d3-a456-426614174001","name":"apm-server-01","endpoint":"192.0.2.1","vault":null},"server_count":1,"tiering_status":{"status":"completed","reason":"no_versions_to_copy","pending_version_count":0,"remaining_bytes":null},"run_schedule_by_controller_time":false,"daily_check_time":"00:00"}
+
+=== page-all yaml
+$ synology-apm-cli plan tiering list --limit 1 --page-all -o yaml
+exit code: 0
+--- stdout
+---
+- plan_id: 123e4567-e89b-12d3-a456-426614174020
+  name: 30-Day Tiering
+  description: Move old versions to the vault
+  tiering_after_days: 30
+  destination:
+    is_remote_storage: true
+    identifier: 123e4567-e89b-12d3-a456-426614174002
+    name: DSM-Storage
+    endpoint: 192.0.2.20:8444
+    vault: MyVault
+  server_count: 2
+  tiering_status:
+    status: retry
+    reason: destination_disconnected
+    pending_version_count: 5
+    remaining_bytes: 3221225472
+  run_schedule_by_controller_time: true
+  daily_check_time: 01:30
+
+---
+- plan_id: 123e4567-e89b-12d3-a456-426614174021
+  name: Unused Tiering
+  description: ''
+  tiering_after_days: 90
+  destination: null
+  server_count: 0
+  tiering_status: null
+  run_schedule_by_controller_time: false
+  daily_check_time: '20:00'
+
+---
+- plan_id: 123e4567-e89b-12d3-a456-426614174022
+  name: Quiet Tiering
+  description: ''
+  tiering_after_days: 7
+  destination:
+    is_remote_storage: false
+    identifier: 123e4567-e89b-12d3-a456-426614174001
+    name: apm-server-01
+    endpoint: 192.0.2.1
+    vault: null
+  server_count: 1
+  tiering_status:
+    status: completed
+    reason: no_versions_to_copy
+    pending_version_count: 0
+    remaining_bytes: null
+  run_schedule_by_controller_time: false
+  daily_check_time: 00:00
+
+
+=== page-all csv
+$ synology-apm-cli plan tiering list --limit 1 --page-all -o csv
+exit code: 0
+--- stdout
+plan_id,name,description,tiering_after_days,daily_check_time,destination_name,destination_vault,server_count,tiering_status
+123e4567-e89b-12d3-a456-426614174020,30-Day Tiering,Move old versions to the vault,30,01:30,DSM-Storage,MyVault,2,retry
+123e4567-e89b-12d3-a456-426614174021,Unused Tiering,,90,20:00,,,0,
+123e4567-e89b-12d3-a456-426614174022,Quiet Tiering,,7,00:00,apm-server-01,,1,completed
+
+=== second page
+$ synology-apm-cli plan tiering list --limit 1 --offset 1
+exit code: 0
+--- stdout
+                      ┃                  ┃              ┃                  ┃                   ┃ Included   ┃                  
+ Name                 ┃ Description      ┃ Tier After   ┃ Destination      ┃ Daily Check Time  ┃ Servers    ┃ Tiering Status   
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━
+ Unused Tiering       │ -                │ 90 days      │ -                │ 20:00             │ 0          │ -                
+Showing 2–2 of 3
+
+=== no items
+$ synology-apm-cli plan tiering list
+exit code: 0
+--- stdout
+                      ┃                  ┃              ┃                  ┃                   ┃ Included   ┃                  
+ Name                 ┃ Description      ┃ Tier After   ┃ Destination      ┃ Daily Check Time  ┃ Servers    ┃ Tiering Status   
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━
+Showing 0 of 0
+
+=== every label
+$ synology-apm-cli plan tiering list --limit 100
+exit code: 0
+--- stdout
+                      ┃                                ┃              ┃                       ┃                   ┃ Included   ┃                        
+ Name                 ┃ Description                    ┃ Tier After   ┃ Destination           ┃ Daily Check Time  ┃ Servers    ┃ Tiering Status         
+━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━
+ 30-Day Tiering       │ Move old versions to the vault │ 30 days      │ DSM-Storage (MyVault) │ 01:30             │ 2          │ Completed              
+ 30-Day Tiering       │ Move old versions to the vault │ 30 days      │ DSM-Storage (MyVault) │ 01:30             │ 2          │ -                      
+ 30-Day Tiering       │ Move old versions to the vault │ 30 days      │ DSM-Storage (MyVault) │ 01:30             │ 2          │ ⠸ Copying              
+ 30-Day Tiering       │ Move old versions to the vault │ 30 days      │ DSM-Storage (MyVault) │ 01:30             │ 2          │ ⠸ Waiting              
+ 30-Day Tiering       │ Move old versions to the vault │ 30 days      │ DSM-Storage (MyVault) │ 01:30             │ 2          │ ⠸ Waiting for schedule 
+ 30-Day Tiering       │ Move old versions to the vault │ 30 days      │ DSM-Storage (MyVault) │ 01:30             │ 2          │ ⊘ Skipped              
+ 30-Day Tiering       │ Move old versions to the vault │ 30 days      │ DSM-Storage (MyVault) │ 01:30             │ 2          │ ✗ Unable to perform    
+ 30-Day Tiering       │ Move old versions to the vault │ 30 days      │ DSM-Storage (MyVault) │ 01:30             │ 2          │ ⠸ Waiting for retry    
+Showing 8 of 8

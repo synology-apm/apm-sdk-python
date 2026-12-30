@@ -7,20 +7,22 @@ from datetime import time
 from pathlib import Path
 from typing import Any
 
-import apm_import_export as ie
 import pytest
 import yaml
+from _apm_import_export import (
+    backup_servers,
+    credentials,
+    document,
+    file_servers,
+    plans,
+    protection_plans,
+    remote_storages,
+)
 
 from synology_apm.sdk import (
     BackupCopyPolicy,
     DbActionOnError,
     GFSRetention,
-    GWSAutoBackupRule,
-    GWSAutoBackupRuleListResult,
-    GWSSharedDriveSetting,
-    M365AutoBackupRule,
-    M365AutoBackupRuleListResult,
-    M365CollabServiceSetting,
     MachineBackupWindow,
     MachineDbConfig,
     MachineOsType,
@@ -41,15 +43,13 @@ from synology_apm.sdk import (
 from tests.unit.examples._fixtures import (
     make_backup_server,
     make_file_server_config,
-    make_gws_domain_info,
     make_location_info,
-    make_m365_tenant_info,
     make_machine_workload,
     make_protection_plan,
     make_remote_storage,
 )
 
-# ── _yaml_scalar ──────────────────────────────────────────────────────────────
+# ── yaml_scalar ──────────────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
@@ -66,31 +66,30 @@ from tests.unit.examples._fixtures import (
     ids=["simple", "colon", "yes", "true", "float", "colon-spaces", "empty"],
 )
 def test_yaml_scalar_round_trips(s: str) -> None:
-    """yaml.safe_load(_yaml_scalar(s)) == s for strings that would be mis-parsed as bare scalars."""
-    assert yaml.safe_load(ie._yaml_scalar(s)) == s
+    """yaml.safe_load(yaml_scalar(s)) == s for strings that would be mis-parsed as bare scalars."""
+    assert yaml.safe_load(document.yaml_scalar(s)) == s
 
 
-# ── _ser_time ─────────────────────────────────────────────────────────────────
+# ── format_time ─────────────────────────────────────────────────────────────────
 
 
 def test_ser_time_formats_as_hhmm() -> None:
-    """_ser_time formats a time object as HH:MM."""
-    assert ie._ser_time(time(14, 30)) == "14:30"
+    """format_time formats a time object as HH:MM."""
+    assert plans.format_time(time(14, 30)) == "14:30"
 
 
 def test_ser_time_none_returns_none() -> None:
-    """_ser_time returns None when given None."""
-    assert ie._ser_time(None) is None
+    assert plans.format_time(None) is None
 
 
-# ── _ser_backup_server ────────────────────────────────────────────────────────
+# ── serialize_backup_server ────────────────────────────────────────────────────────
 
 
 def test_ser_backup_server_with_description() -> None:
     """The entry carries ref_key + display name; the comment lists id, name, hostname, type, description."""
     bs = make_backup_server(description="Primary appliance")
 
-    result = ie._ser_backup_server(bs, "server-1")
+    result = backup_servers.serialize_backup_server(bs, "server-1")
 
     assert result == {
         "ref_key": "server-1",
@@ -107,7 +106,7 @@ def test_ser_backup_server_without_description_omits_description_part() -> None:
     """An empty description does not add a 'description:' segment to the comment."""
     bs = make_backup_server(description="")
 
-    result = ie._ser_backup_server(bs, "server-2")
+    result = backup_servers.serialize_backup_server(bs, "server-2")
 
     assert result["_comment"] == (
         "name_or_id: 123e4567-e89b-12d3-a456-426614174020 | "
@@ -115,39 +114,7 @@ def test_ser_backup_server_without_description_omits_description_part() -> None:
     )
 
 
-# ── _ser_saas_tenant ──────────────────────────────────────────────────────────
-
-
-def test_ser_saas_tenant_entry_and_comment() -> None:
-    """The entry carries ref_key + tenant_id; the comment lists name and domain."""
-    tenant = make_m365_tenant_info()
-
-    result = ie._ser_saas_tenant(tenant, "tenant-1")
-
-    assert result == {
-        "ref_key": "tenant-1",
-        "tenant_id": "123e4567-e89b-12d3-a456-426614174060",
-        "_comment": "name: Contoso | domain: contoso.onmicrosoft.com",
-    }
-
-
-# ── _ser_gws_domain ────────────────────────────────────────────────────────────
-
-
-def test_ser_gws_domain_entry_and_comment() -> None:
-    """The entry carries ref_key + domain; the comment lists the display name."""
-    domain = make_gws_domain_info()
-
-    result = ie._ser_gws_domain(domain, "domain-1")
-
-    assert result == {
-        "ref_key": "domain-1",
-        "domain": "gwsdemo.example.com",
-        "_comment": "name: gwsdemo.example.com",
-    }
-
-
-# ── _ser_remote_storage — three branches ──────────────────────────────────────
+# ── serialize_remote_storage — three branches ──────────────────────────────────────
 
 
 def test_ser_remote_storage_not_importable_type_full_entry() -> None:
@@ -155,7 +122,7 @@ def test_ser_remote_storage_not_importable_type_full_entry() -> None:
     and an import-not-supported comment."""
     rs = make_remote_storage(storage_type=RemoteStorageType.UNKNOWN)
 
-    result = ie._ser_remote_storage(rs, "ref-1")
+    result = remote_storages.serialize_remote_storage(rs, "ref-1")
 
     assert result == {
         "ref_key": "ref-1",
@@ -178,7 +145,7 @@ def test_ser_remote_storage_azure_full_entry() -> None:
     application credential requirement."""
     rs = make_remote_storage(storage_type=RemoteStorageType.AZURE_BLOB, account_name="acct-1")
 
-    result = ie._ser_remote_storage(rs, "ref-3")
+    result = remote_storages.serialize_remote_storage(rs, "ref-3")
 
     assert result == {
         "ref_key": "ref-3",
@@ -201,7 +168,7 @@ def test_ser_remote_storage_importable_endpoint_free_full_entry() -> None:
     the comment notes the native endpoint-free import path."""
     rs = make_remote_storage(storage_type=RemoteStorageType.AMAZON_S3, encryption_enabled=True)
 
-    result = ie._ser_remote_storage(rs, "ref-2")
+    result = remote_storages.serialize_remote_storage(rs, "ref-2")
 
     assert result == {
         "ref_key": "ref-2",
@@ -223,7 +190,7 @@ def test_ser_remote_storage_importable_endpoint_required_full_entry() -> None:
     trust_self_signed=True, plain informational comment."""
     rs = make_remote_storage(storage_type=RemoteStorageType.S3_COMPATIBLE)
 
-    result = ie._ser_remote_storage(rs, "ref-3")
+    result = remote_storages.serialize_remote_storage(rs, "ref-3")
 
     assert result == {
         "ref_key": "ref-3",
@@ -241,22 +208,7 @@ def test_ser_remote_storage_importable_endpoint_required_full_entry() -> None:
     }
 
 
-# ── _rs_cred_endpoint ──────────────────────────────────────────────────────────
-
-
-def test_rs_cred_endpoint_returns_endpoint_for_endpoint_required_type() -> None:
-    rs = make_remote_storage(storage_type=RemoteStorageType.S3_COMPATIBLE)
-    assert ie._rs_cred_endpoint(rs) == "https://s3.example.com:443"
-
-
-def test_rs_cred_endpoint_returns_empty_for_non_endpoint_required_type() -> None:
-    """A storage type outside _ENDPOINT_REQUIRED_TYPES (e.g. AMAZON_S3, which connects to a
-    fixed service endpoint) has no credential-CSV endpoint key to look up."""
-    rs = make_remote_storage(storage_type=RemoteStorageType.AMAZON_S3)
-    assert ie._rs_cred_endpoint(rs) == ""
-
-
-# ── _ser_retention ────────────────────────────────────────────────────────────
+# ── serialize_retention ────────────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
@@ -305,10 +257,10 @@ def test_ser_retention(
     retention: ProtectionRetentionPolicy, expected: dict[str, Any]
 ) -> None:
     """Each retention type serializes to exactly its documented key set and values."""
-    assert ie._ser_retention(retention) == expected
+    assert protection_plans.serialize_retention(retention) == expected
 
 
-# ── _write_commented_section ──────────────────────────────────────────────────
+# ── write_commented_entries ──────────────────────────────────────────────────
 
 
 def test_write_commented_section_yaml_round_trip() -> None:
@@ -316,7 +268,7 @@ def test_write_commented_section_yaml_round_trip() -> None:
     fh = io.StringIO()
     entries: list[dict[str, Any]] = [{"name": "test", "value": 42, "_comment": "a comment"}]
 
-    ie._write_commented_section(fh, "test_section", entries)
+    document.write_commented_entries(fh, "test_section", entries)
     raw = fh.getvalue()
 
     parsed: dict[str, Any] = yaml.safe_load(raw)
@@ -332,12 +284,12 @@ def test_write_commented_section_empty_list_writes_empty_section() -> None:
     """An empty entries list writes the section as an inline empty-list scalar."""
     fh = io.StringIO()
 
-    ie._write_commented_section(fh, "my_section", [])
+    document.write_commented_entries(fh, "my_section", [])
 
     assert fh.getvalue() == "my_section: []\n"
 
 
-# ── _write_ref_section ────────────────────────────────────────────────────────
+# ── write_ref_table ────────────────────────────────────────────────────────
 
 
 def test_write_ref_section_includes_ref_key_name_and_comment_line() -> None:
@@ -347,7 +299,7 @@ def test_write_ref_section_includes_ref_key_name_and_comment_line() -> None:
         {"ref_key": "server-1", "name_or_id": "apm-server-01", "_comment": "some info"}
     ]
 
-    ie._write_ref_section(fh, "backup_servers", entries)
+    document.write_ref_table(fh, "backup_servers", entries)
     raw = fh.getvalue()
 
     assert "server-1" in raw
@@ -355,19 +307,16 @@ def test_write_ref_section_includes_ref_key_name_and_comment_line() -> None:
     assert "  # some info" in raw
 
 
-# ── _write_saas_tenants_section ───────────────────────────────────────────────
-
-
-def test_write_saas_tenants_section_empty_list_writes_empty_section() -> None:
+def test_write_ref_section_empty_list_writes_empty_section() -> None:
     """An empty entries list writes the section as an inline empty-list scalar."""
     fh = io.StringIO()
 
-    ie._write_saas_tenants_section(fh, [])
+    document.write_ref_table(fh, "saas_tenants", [])
 
     assert fh.getvalue() == "saas_tenants: []\n"
 
 
-def test_write_saas_tenants_section_entries_round_trip_with_comment() -> None:
+def test_write_ref_section_entries_round_trip_with_comment() -> None:
     """Entries parse back with ref_key + tenant_id; _comment becomes a raw comment line."""
     fh = io.StringIO()
     entries: list[dict[str, Any]] = [
@@ -378,7 +327,7 @@ def test_write_saas_tenants_section_entries_round_trip_with_comment() -> None:
         }
     ]
 
-    ie._write_saas_tenants_section(fh, entries)
+    document.write_ref_table(fh, "saas_tenants", entries)
     raw = fh.getvalue()
 
     assert yaml.safe_load(raw) == {
@@ -389,7 +338,7 @@ def test_write_saas_tenants_section_entries_round_trip_with_comment() -> None:
     assert "  # name: Contoso | domain: contoso.onmicrosoft.com" in raw.splitlines()
 
 
-# ── _ser_protection_plan fallbacks ────────────────────────────────────────────
+# ── serialize_protection_plan fallbacks ────────────────────────────────────────────
 
 
 def test_ser_protection_plan_policy_none_uses_keep_all_and_manual_schedule() -> None:
@@ -401,7 +350,7 @@ def test_ser_protection_plan_policy_none_uses_keep_all_and_manual_schedule() -> 
         policy=None,
     )
 
-    result = ie._ser_protection_plan(plan, {}, {}, "ref-np")
+    result = protection_plans.serialize_protection_plan(plan, {}, {}, "ref-np")
 
     assert result["retention"] == {"type": "keep_all"}
     assert result["schedule"]["frequency"] == "manual"
@@ -430,7 +379,7 @@ def test_ser_protection_plan_unknown_rs_ref_falls_back_to_raw_name() -> None:
     )
 
     # Pass an empty rs_ref_keys so "DSM-Storage" is not in the mapping
-    result = ie._ser_protection_plan(plan, {}, {}, "ref-plan")
+    result = protection_plans.serialize_protection_plan(plan, {}, {}, "ref-plan")
 
     assert result["backup_copy"] is not None
     assert result["backup_copy"]["destination_ref"] == "DSM-Storage"
@@ -452,13 +401,13 @@ def test_ser_protection_plan_unknown_bs_ref_falls_back_to_raw_name() -> None:
     )
 
     # Empty bs_ref_keys → falls back to raw location name
-    result = ie._ser_protection_plan(plan, {}, {}, "ref-plan")
+    result = protection_plans.serialize_protection_plan(plan, {}, {}, "ref-plan")
 
     assert result["backup_copy"] is not None
     assert result["backup_copy"]["destination_ref"] == "apm-server-01"
 
 
-# ── _ser_protection_plan machine-only blocks ─────────────────────────────────
+# ── serialize_protection_plan machine-only blocks ─────────────────────────────────
 
 
 def test_ser_protection_plan_db_config_block() -> None:
@@ -471,7 +420,7 @@ def test_ser_protection_plan_db_config_block() -> None:
         ),
     )
 
-    result = ie._ser_protection_plan(plan, {}, {}, "plan-1")
+    result = protection_plans.serialize_protection_plan(plan, {}, {}, "plan-1")
 
     assert result["db_config"] == {
         "action_on_error": "stop",
@@ -484,7 +433,7 @@ def test_ser_protection_plan_machine_none_configs_serialize_as_none() -> None:
     """A machine plan with no per-type configs writes explicit nulls for each block."""
     plan = make_protection_plan()
 
-    result = ie._ser_protection_plan(plan, {}, {}, "plan-1")
+    result = protection_plans.serialize_protection_plan(plan, {}, {}, "plan-1")
 
     assert result["vm_config"] is None
     assert result["pc_config"] is None
@@ -506,7 +455,7 @@ def test_ser_protection_plan_backup_window_allowed_hours_mapping() -> None:
         ),
     )
 
-    result = ie._ser_protection_plan(plan, {}, {}, "plan-1")
+    result = protection_plans.serialize_protection_plan(plan, {}, {}, "plan-1")
 
     assert result["backup_window"] == {
         "enabled": True,
@@ -528,7 +477,7 @@ def test_ser_protection_plan_tasks_list() -> None:
     )
     plan = make_protection_plan(tasks=(task,))
 
-    result = ie._ser_protection_plan(plan, {}, {}, "plan-1")
+    result = protection_plans.serialize_protection_plan(plan, {}, {}, "plan-1")
 
     assert result["tasks"] == [
         {
@@ -544,7 +493,7 @@ def test_ser_protection_plan_tasks_list() -> None:
     ]
 
 
-# ── _ser_file_server empty-dict cases ─────────────────────────────────────────
+# ── serialize_file_server empty-dict cases ─────────────────────────────────────────
 
 
 def test_ser_file_server_retired_workload_returns_empty_dict() -> None:
@@ -555,7 +504,7 @@ def test_ser_file_server_retired_workload_returns_empty_dict() -> None:
         fs_config=make_file_server_config(),
     )
 
-    result = ie._ser_file_server(wl, {}, {})
+    result = file_servers.serialize_file_server(wl, {}, {})
 
     assert result == {}
 
@@ -568,7 +517,7 @@ def test_ser_file_server_no_fs_config_returns_empty_dict() -> None:
         fs_config=None,
     )
 
-    result = ie._ser_file_server(wl, {}, {})
+    result = file_servers.serialize_file_server(wl, {}, {})
 
     assert result == {}
 
@@ -584,243 +533,18 @@ def test_ser_file_server_falls_back_to_namespace_when_backup_server_is_none() ->
         backup_server=None,
     )
 
-    result = ie._ser_file_server(wl, {}, {})
+    result = file_servers.serialize_file_server(wl, {}, {})
 
     assert result["backup_server_ref"] == "ns-apm-server-01"
 
 
-# ── _ser_m365_auto_backup_rules_block ─────────────────────────────────────────
+# ── write_template ──────────────
 
 
-def test_ser_m365_auto_backup_rules_block_all_disabled_returns_none() -> None:
-    """Returns None when there are no user rules and all collab services are disabled."""
-    disabled = M365CollabServiceSetting(plan_id="", namespace="")
-    result_obj = M365AutoBackupRuleListResult(
-        rules=(),
-        group_exchange=disabled,
-        mysite=disabled,
-        sharepoint=disabled,
-        teams=disabled,
-    )
-    tenant = make_m365_tenant_info()
-
-    result = ie._ser_m365_auto_backup_rules_block(tenant, result_obj, {}, {}, "ref-tenant")
-
-    assert result is None
-
-
-def test_ser_m365_auto_backup_rules_block_maps_refs_and_omits_disabled_services() -> None:
-    """The enabled service maps plan_id/namespace to their ref keys; disabled services are
-    absent; user_rules is empty when there are no user rules; tenant_ref is carried over."""
-    disabled = M365CollabServiceSetting(plan_id="", namespace="")
-    enabled = M365CollabServiceSetting(
-        plan_id="123e4567-e89b-12d3-a456-426614174001",
-        namespace="ns-apm-server-01",
-    )
-    result_obj = M365AutoBackupRuleListResult(
-        rules=(),
-        group_exchange=enabled,
-        mysite=disabled,
-        sharepoint=disabled,
-        teams=disabled,
-    )
-    tenant = make_m365_tenant_info()
-    plan_id_to_ref = {"123e4567-e89b-12d3-a456-426614174001": "plan-1"}
-    bs_ns_to_ref = {"ns-apm-server-01": "server-1"}
-
-    result = ie._ser_m365_auto_backup_rules_block(
-        tenant, result_obj, plan_id_to_ref, bs_ns_to_ref, "tenant-1"
-    )
-
-    assert result == {
-        "tenant_ref": "tenant-1",
-        "user_rules": [],
-        "collab_services": {
-            "group_exchange": {"backup_server_ref": "server-1", "plan_ref": "plan-1"},
-        },
-    }
-
-
-def test_ser_m365_auto_backup_rules_block_serializes_user_rules() -> None:
-    """User rules map namespace/plan_id to ref keys and carry all three group ID lists."""
-    disabled = M365CollabServiceSetting(plan_id="", namespace="")
-    rule = M365AutoBackupRule(
-        uid="123e4567-e89b-12d3-a456-426614174011",
-        namespace="ns-apm-server-01",
-        tenant_id="123e4567-e89b-12d3-a456-426614174060",
-        plan_id="123e4567-e89b-12d3-a456-426614174001",
-        exchange_group_ids=("123e4567-e89b-12d3-a456-426614174012",),
-        onedrive_group_ids=(),
-        chat_group_ids=("123e4567-e89b-12d3-a456-426614174013",),
-    )
-    result_obj = M365AutoBackupRuleListResult(
-        rules=(rule,),
-        group_exchange=disabled,
-        mysite=disabled,
-        sharepoint=disabled,
-        teams=disabled,
-    )
-    tenant = make_m365_tenant_info()
-    plan_id_to_ref = {"123e4567-e89b-12d3-a456-426614174001": "plan-1"}
-    bs_ns_to_ref = {"ns-apm-server-01": "server-1"}
-
-    result = ie._ser_m365_auto_backup_rules_block(
-        tenant, result_obj, plan_id_to_ref, bs_ns_to_ref, "tenant-1"
-    )
-
-    assert result == {
-        "tenant_ref": "tenant-1",
-        "user_rules": [
-            {
-                "backup_server_ref": "server-1",
-                "plan_ref": "plan-1",
-                "exchange_groups": ["123e4567-e89b-12d3-a456-426614174012"],
-                "onedrive_groups": [],
-                "chat_groups": ["123e4567-e89b-12d3-a456-426614174013"],
-            }
-        ],
-        "collab_services": {},
-    }
-
-
-# ── _ser_gws_auto_backup_rules_block ──────────────────────────────────────────
-
-
-def test_ser_gws_auto_backup_rules_block_all_disabled_returns_none() -> None:
-    """Returns None when there are no user rules, shared_drive is disabled, and both
-    protected-account-type flags are false."""
-    result_obj = GWSAutoBackupRuleListResult(
-        rules=(),
-        shared_drive_setting=None,
-        include_unlicensed_accounts=False,
-        include_archived_accounts=False,
-    )
-
-    result = ie._ser_gws_auto_backup_rules_block(result_obj, {}, {}, "domain-1")
-
-    assert result is None
-
-
-def test_ser_gws_auto_backup_rules_block_maps_refs_and_includes_account_types() -> None:
-    """The enabled shared_drive setting maps plan_id/namespace to their ref keys;
-    protected_account_types is always present; user_rules is empty when there are none."""
-    shared_drive = GWSSharedDriveSetting(
-        plan_id="123e4567-e89b-12d3-a456-426614174001",
-        namespace="ns-apm-server-01",
-        backup_user_id="",
-    )
-    result_obj = GWSAutoBackupRuleListResult(
-        rules=(),
-        shared_drive_setting=shared_drive,
-        include_unlicensed_accounts=True,
-        include_archived_accounts=False,
-    )
-    plan_id_to_ref = {"123e4567-e89b-12d3-a456-426614174001": "plan-1"}
-    bs_ns_to_ref = {"ns-apm-server-01": "server-1"}
-
-    result = ie._ser_gws_auto_backup_rules_block(
-        result_obj, plan_id_to_ref, bs_ns_to_ref, "domain-1"
-    )
-
-    assert result == {
-        "domain_ref": "domain-1",
-        "user_rules": [],
-        "collab_services": {
-            "shared_drive": {"backup_server_ref": "server-1", "plan_ref": "plan-1"},
-        },
-        "protected_account_types": {
-            "include_unlicensed_accounts": True,
-            "include_archived_accounts": False,
-        },
-    }
-
-
-def test_ser_gws_auto_backup_rules_block_serializes_user_rules() -> None:
-    """User rules map namespace/plan_id to ref keys and carry all four group ID lists."""
-    rule = GWSAutoBackupRule(
-        uid="123e4567-e89b-12d3-a456-426614174011",
-        namespace="ns-apm-server-01",
-        domain="gwsdemo.example.com",
-        plan_id="123e4567-e89b-12d3-a456-426614174001",
-        mail_group_ids=("123e4567-e89b-12d3-a456-426614174012",),
-        calendar_group_ids=(),
-        contact_group_ids=("123e4567-e89b-12d3-a456-426614174013",),
-        drive_group_ids=(),
-    )
-    result_obj = GWSAutoBackupRuleListResult(
-        rules=(rule,),
-        shared_drive_setting=None,
-        include_unlicensed_accounts=False,
-        include_archived_accounts=False,
-    )
-    plan_id_to_ref = {"123e4567-e89b-12d3-a456-426614174001": "plan-1"}
-    bs_ns_to_ref = {"ns-apm-server-01": "server-1"}
-
-    result = ie._ser_gws_auto_backup_rules_block(
-        result_obj, plan_id_to_ref, bs_ns_to_ref, "domain-1"
-    )
-
-    assert result == {
-        "domain_ref": "domain-1",
-        "user_rules": [
-            {
-                "backup_server_ref": "server-1",
-                "plan_ref": "plan-1",
-                "mail_groups": ["123e4567-e89b-12d3-a456-426614174012"],
-                "calendar_groups": [],
-                "contact_groups": ["123e4567-e89b-12d3-a456-426614174013"],
-                "drive_groups": [],
-            }
-        ],
-        "collab_services": {},
-        "protected_account_types": {
-            "include_unlicensed_accounts": False,
-            "include_archived_accounts": False,
-        },
-    }
-
-
-# ── _write_export_yaml ───────────────────────────────────────────────────────
-
-
-def test_write_export_yaml_writes_each_section_under_correct_key(tmp_path: Path) -> None:
-    """Each data list lands under its own top-level YAML key, not a neighboring one."""
-    output = str(tmp_path / "export.yaml")
-
-    ie._write_export_yaml(
-        output,
-        bs_data=[{"ref_key": "server-1", "name_or_id": "apm-server-01"}],
-        rs_data=[{"ref_key": "remote-1", "name_or_id": "tiering-remote"}],
-        protection_data=[{"ref_key": "plan-1", "name_or_id": "Daily Backup"}],
-        retirement_data=[{"ref_key": "plan-2", "name_or_id": "Compliance Retention"}],
-        tiering_data=[{"ref_key": "plan-3", "name_or_id": "Tiering Plan"}],
-        fs_data=[{"backup_server_ref": "server-1", "name": "Corp Share"}],
-        saas_data=[{"ref_key": "tenant-1", "tenant_id": "123e4567-e89b-12d3-a456-426614174060"}],
-        m365_auto_bkp_data=[{"tenant_ref": "tenant-1", "user_rules": [], "collab_services": {}}],
-        gws_domains_data=[{"ref_key": "domain-1", "domain": "gwsdemo.example.com"}],
-        gws_auto_bkp_data=[{"domain_ref": "domain-1", "user_rules": [], "collab_services": {}}],
-    )
-
-    parsed: dict[str, Any] = yaml.safe_load(Path(output).read_text(encoding="utf-8"))
-    assert parsed["backup_servers"][0]["name_or_id"] == "apm-server-01"
-    assert parsed["remote_storages"][0]["name_or_id"] == "tiering-remote"
-    assert parsed["protection_plans"][0]["name_or_id"] == "Daily Backup"
-    assert parsed["retirement_plans"][0]["name_or_id"] == "Compliance Retention"
-    assert parsed["tiering_plans"][0]["name_or_id"] == "Tiering Plan"
-    assert parsed["file_servers"][0]["name"] == "Corp Share"
-    assert parsed["saas_tenants"][0]["tenant_id"] == "123e4567-e89b-12d3-a456-426614174060"
-    assert parsed["m365_auto_backup_rules"][0]["tenant_ref"] == "tenant-1"
-    assert parsed["gws_domains"][0]["domain"] == "gwsdemo.example.com"
-    assert parsed["gws_auto_backup_rules"][0]["domain_ref"] == "domain-1"
-
-
-# ── _write_fs_credentials_csv / _write_storage_credentials_csv ──────────────
-
-
-def test_write_fs_credentials_csv_writes_expected_rows(tmp_path: Path) -> None:
+def test_write_template_file_servers_writes_expected_rows(tmp_path: Path) -> None:
     path = str(tmp_path / "fs-credentials.csv")
 
-    ie._write_fs_credentials_csv(path, [("192.0.2.1", "admin"), ("192.0.2.2", "root")])
+    credentials.write_template(credentials.FILE_SERVER_CREDENTIALS, path, [("192.0.2.1", "admin"), ("192.0.2.2", "root")])
 
     with open(path, newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
@@ -830,11 +554,11 @@ def test_write_fs_credentials_csv_writes_expected_rows(tmp_path: Path) -> None:
     ]
 
 
-def test_write_storage_credentials_csv_writes_expected_rows(tmp_path: Path) -> None:
+def test_write_template_storages_writes_expected_rows(tmp_path: Path) -> None:
     path = str(tmp_path / "storage-credentials.csv")
 
-    ie._write_storage_credentials_csv(
-        path, [("s3_compatible", "https://s3.example.com:443", "my-bucket")]
+    credentials.write_template(
+        credentials.STORAGE_CREDENTIALS, path, [("s3_compatible", "https://s3.example.com:443", "my-bucket")]
     )
 
     with open(path, newline="", encoding="utf-8") as fh:

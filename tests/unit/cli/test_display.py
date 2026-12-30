@@ -1,51 +1,21 @@
-"""Enum exhaustiveness tests for synology_apm.cli._display module-level constants.
-
-Each test asserts that the display dict covers exactly the set of values in the
-corresponding enum — no missing keys, no extra keys.
-"""
+"""Unit tests for the label tables of synology_apm.cli._labels and the formatters of _display."""
 from __future__ import annotations
 
+import ast
 from datetime import time
 from enum import Enum
+from pathlib import Path
+from typing import get_args, get_type_hints
 
 import pytest
 
+import synology_apm.cli
+import synology_apm.sdk
+from synology_apm.cli import _labels
 from synology_apm.cli._display import (
-    _ACTIVITY_LOG_TYPE_DISPLAY,
-    _BACKUP_ACTIVITY_STATUS_DISPLAY,
-    _COPY_REASON_MESSAGES,
-    _EXPORT_STATUS_DISPLAY,
-    _FILE_SERVER_TYPE_DISPLAY,
-    _GWS_INFO_COL_LABELS,
-    _GWS_WORKLOAD_TYPE_DISPLAY,
-    _HYPERVISOR_TYPE_DISPLAY,
-    _LOG_LEVEL_DISPLAY,
-    _M365_INFO_COL_LABELS,
-    _M365_WORKLOAD_TYPE_DISPLAY,
-    _OS_TYPE_DISPLAY,
-    _PLAN_CATEGORY_DISPLAY,
-    _REMOTE_STORAGE_STATUS_DISPLAY,
-    _REMOTE_STORAGE_TYPE_DISPLAY,
-    _RESTORE_ACTIVITY_STATUS_DISPLAY,
-    _RESTORE_TYPE_DISPLAY,
-    _SANDBOX_ADAPTER_MODEL_DISPLAY,
-    _SANDBOX_DISK_CONTROLLER_DISPLAY,
-    _SANDBOX_MACHINE_TYPE_DISPLAY,
-    _SANDBOX_VIDEO_CARD_DISPLAY,
-    _SCHEDULE_FREQUENCY_LABELS,
-    _SCOPE_DISPLAY,
-    _SERVER_LOG_LEVEL_DISPLAY,
-    _SERVER_STATUS_DISPLAY,
-    _VERIFY_STATUS_DISPLAY,
-    _VERSION_COPY_STATUS_DISPLAY,
-    _VERSION_STATUS_DISPLAY,
-    _WEEKDAY_LABELS,
-    _WORKLOAD_STAT_LABEL,
-    _WORKLOAD_STATUS_DISPLAY,
-    _WORKLOAD_TYPE_DISPLAY,
-    BACKUP_SCOPE_LABELS,
     fmt_activity_log_type,
     fmt_advanced_rules,
+    fmt_count,
     fmt_encryption_enabled,
     fmt_export_status,
     fmt_hour_ranges,
@@ -67,24 +37,14 @@ from synology_apm.cli._display import (
 )
 from synology_apm.sdk import (
     APMActivityLogType,
-    BackupActivityStatus,
-    BackupScope,
     CopyReason,
-    FileServerType,
     GFSRetention,
-    GWSWorkloadType,
     HypervisorType,
     LogLevel,
     M365ExportStatus,
-    M365WorkloadType,
-    MachineOsType,
-    MachineTaskScope,
-    MachineWorkloadType,
     ProtectionRetentionPolicy,
     ProtectionSchedule,
-    RemoteStorageStatus,
     RemoteStorageType,
-    RestoreActivityStatus,
     RestoreType,
     RetentionType,
     SandboxAdapterModel,
@@ -92,109 +52,55 @@ from synology_apm.sdk import (
     SandboxMachineType,
     SandboxVideoCard,
     ScheduleFrequency,
-    ServerStatus,
-    VerifyStatus,
-    VersionCopyStatus,
-    VersionStatus,
     WeekDay,
     WorkloadCategory,
-    WorkloadStatType,
     WorkloadStatus,
 )
 from synology_apm.sdk.models.retirement_plan import RetirementRetentionPolicy
 
+# Members without a string of their own, with the reason.
+_WITHOUT_LABEL: dict[str, set[Enum]] = {
+    # fmt_copy_reason() returns None for it: an informational override in fmt_copy_status(), not an
+    # error message.
+    "_COPY_REASON_MESSAGES": {CopyReason.NO_VERSIONS_TO_COPY},
+    # Machine workloads belong to no tenant or domain.
+    "_NO_SAAS_TENANT_MESSAGE": {WorkloadCategory.MACHINE},
+}
 
-def test_version_status_display_covers_all_enum_values() -> None:
-    assert set(VersionStatus) == set(_VERSION_STATUS_DISPLAY)
-
-
-def test_verify_status_display_covers_all_enum_values() -> None:
-    assert set(VerifyStatus) == set(_VERIFY_STATUS_DISPLAY)
-
-
-def test_version_copy_status_display_covers_all_enum_values() -> None:
-    assert set(VersionCopyStatus) == set(_VERSION_COPY_STATUS_DISPLAY)
-
-
-def test_workload_status_display_covers_all_enum_values() -> None:
-    assert set(WorkloadStatus) == set(_WORKLOAD_STATUS_DISPLAY)
+_TABLES = {name: value for name, value in vars(_labels).items() if isinstance(value, dict) and name[:2] != "__"}
 
 
-def test_backup_activity_status_display_covers_all_enum_values() -> None:
-    assert set(BackupActivityStatus) == set(_BACKUP_ACTIVITY_STATUS_DISPLAY)
+@pytest.mark.parametrize("name", _TABLES)
+def test_label_table_covers_its_enum(name: str) -> None:
+    """A table has exactly the members of the enum it is annotated with, and a string for each."""
+    enum, label = get_args(get_type_hints(_labels)[name])
+    table = _TABLES[name]
+
+    assert issubclass(enum, Enum)
+    assert label is str
+    assert set(table) == set(enum) - _WITHOUT_LABEL.get(name, set())
+    assert all(isinstance(text, str) and text for text in table.values())
 
 
-def test_restore_activity_status_display_covers_all_enum_values() -> None:
-    assert set(RestoreActivityStatus) == set(_RESTORE_ACTIVITY_STATUS_DISPLAY)
+def test_label_tables_are_all_in_the_labels_module() -> None:
+    """No other module of the CLI has a dict from members of an SDK enum to strings."""
+    enums = {
+        name for name in synology_apm.sdk.__all__
+        if isinstance(value := getattr(synology_apm.sdk, name), type) and issubclass(value, Enum)
+    }
+    root = Path(synology_apm.cli.__file__).parent
+    tables: dict[str, int] = {}
+    for path in root.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Dict) and any(
+                isinstance(key, ast.Attribute) and isinstance(key.value, ast.Name) and key.value.id in enums
+                and isinstance(value, (ast.Constant, ast.JoinedStr))
+                for key, value in zip(node.keys, node.values, strict=True)
+            ):
+                module = str(path.relative_to(root))
+                tables[module] = tables.get(module, 0) + 1
 
-
-def test_log_level_display_covers_all_enum_values() -> None:
-    assert set(LogLevel) == set(_LOG_LEVEL_DISPLAY)
-
-
-def test_backup_scope_labels_covers_all_enum_values() -> None:
-    assert set(BackupScope) == set(BACKUP_SCOPE_LABELS)
-
-
-def test_copy_reason_messages_covers_all_enum_values() -> None:
-    # NO_VERSIONS_TO_COPY is intentionally absent: fmt_copy_reason() returns None for it
-    # (handled as an informational override in fmt_copy_status, not an error message).
-    excluded = {CopyReason.NO_VERSIONS_TO_COPY}
-    assert set(CopyReason) - excluded == set(_COPY_REASON_MESSAGES)
-
-
-def test_server_status_display_covers_all_enum_values() -> None:
-    assert set(ServerStatus) == set(_SERVER_STATUS_DISPLAY)
-
-
-def test_remote_storage_status_display_covers_all_enum_values() -> None:
-    assert set(RemoteStorageStatus) == set(_REMOTE_STORAGE_STATUS_DISPLAY)
-
-
-def test_remote_storage_type_display_covers_all_enum_values() -> None:
-    assert set(RemoteStorageType) == set(_REMOTE_STORAGE_TYPE_DISPLAY)
-
-
-def test_hypervisor_type_display_covers_all_enum_values() -> None:
-    assert set(HypervisorType) == set(_HYPERVISOR_TYPE_DISPLAY)
-
-
-def test_workload_stat_label_covers_all_enum_values() -> None:
-    assert set(WorkloadStatType) == set(_WORKLOAD_STAT_LABEL)
-
-
-def test_machine_workload_type_display_covers_all_enum_values() -> None:
-    assert set(MachineWorkloadType) == set(_WORKLOAD_TYPE_DISPLAY)
-
-
-def test_machine_os_type_display_covers_all_enum_values() -> None:
-    assert set(MachineOsType) == set(_OS_TYPE_DISPLAY)
-
-
-def test_machine_task_scope_display_covers_all_enum_values() -> None:
-    assert set(MachineTaskScope) == set(_SCOPE_DISPLAY)
-
-
-def test_weekday_labels_covers_all_enum_values() -> None:
-    assert set(WeekDay) == set(_WEEKDAY_LABELS)
-
-
-def test_schedule_frequency_labels_covers_all_enum_values() -> None:
-    assert set(ScheduleFrequency) == set(_SCHEDULE_FREQUENCY_LABELS)
-
-
-def test_restore_type_display_covers_all_enum_values() -> None:
-    assert set(RestoreType) == set(_RESTORE_TYPE_DISPLAY)
-
-
-@pytest.mark.parametrize(("enum_cls", "display"), [
-    (SandboxVideoCard, _SANDBOX_VIDEO_CARD_DISPLAY),
-    (SandboxMachineType, _SANDBOX_MACHINE_TYPE_DISPLAY),
-    (SandboxAdapterModel, _SANDBOX_ADAPTER_MODEL_DISPLAY),
-    (SandboxDiskController, _SANDBOX_DISK_CONTROLLER_DISPLAY),
-], ids=lambda v: getattr(v, "__name__", ""))
-def test_sandbox_display_covers_all_enum_values(enum_cls: type[Enum], display: dict[object, str]) -> None:
-    assert set(enum_cls) == set(display)
+    assert tables == {"_labels.py": len(_TABLES)}
 
 
 def test_fmt_sandbox_labels() -> None:
@@ -202,38 +108,6 @@ def test_fmt_sandbox_labels() -> None:
     assert fmt_sandbox_machine_type(SandboxMachineType.Q35) == "Q35"
     assert fmt_sandbox_adapter_model(SandboxAdapterModel.VIRTIO) == "VirtIO"
     assert fmt_sandbox_disk_controller(SandboxDiskController.SATA) == "SATA controller"
-
-
-def test_file_server_type_display_covers_all_enum_values() -> None:
-    assert set(FileServerType) == set(_FILE_SERVER_TYPE_DISPLAY)
-
-
-def test_m365_workload_type_display_covers_all_enum_values() -> None:
-    assert set(M365WorkloadType) == set(_M365_WORKLOAD_TYPE_DISPLAY)
-
-
-def test_gws_workload_type_display_covers_all_enum_values() -> None:
-    assert set(GWSWorkloadType) == set(_GWS_WORKLOAD_TYPE_DISPLAY)
-
-
-def test_m365_info_col_labels_covers_all_enum_values() -> None:
-    assert set(M365WorkloadType) == set(_M365_INFO_COL_LABELS)
-
-
-def test_gws_info_col_labels_covers_all_enum_values() -> None:
-    assert set(GWSWorkloadType) == set(_GWS_INFO_COL_LABELS)
-
-
-def test_plan_category_display_covers_all_enum_values() -> None:
-    assert set(WorkloadCategory) == set(_PLAN_CATEGORY_DISPLAY)
-
-
-def test_server_log_level_display_covers_all_enum_values() -> None:
-    assert set(LogLevel) == set(_SERVER_LOG_LEVEL_DISPLAY)
-
-
-def test_activity_log_type_display_covers_all_enum_values() -> None:
-    assert set(APMActivityLogType) == set(_ACTIVITY_LOG_TYPE_DISPLAY)
 
 
 def test_fmt_server_log_level_values() -> None:
@@ -247,10 +121,6 @@ def test_fmt_activity_log_type_values() -> None:
     assert fmt_activity_log_type(APMActivityLogType.SYSTEM) == "System management"
     assert fmt_activity_log_type(APMActivityLogType.DATA_ACCESS) == "Data access"
     assert fmt_activity_log_type(None) == "-"
-
-
-def test_export_status_display_covers_all_enum_values() -> None:
-    assert set(M365ExportStatus) == set(_EXPORT_STATUS_DISPLAY)
 
 
 def test_fmt_export_status_values() -> None:
@@ -299,6 +169,11 @@ def test_fmt_hour_ranges() -> None:
     assert fmt_hour_ranges(frozenset({1, 2, 22, 23})) == "01:00–03:00, 22:00–24:00"
 
 
+@pytest.mark.parametrize(("n", "expected"), [(0, "0 versions"), (1, "1 version"), (2, "2 versions")])
+def test_fmt_count_agrees_in_number(n: int, expected: str) -> None:
+    assert fmt_count(n, "version") == expected
+
+
 def test_fmt_advanced_rules_lines() -> None:
     retention = ProtectionRetentionPolicy(
         retention_type=RetentionType.KEEP_ADVANCED,
@@ -310,7 +185,7 @@ def test_fmt_advanced_rules_lines() -> None:
     assert "Keep all versions for 1 day" in lines
     assert "Keep the latest version of the day for 7 days" in lines
     assert "Keep the latest version of the month for 12 months" in lines
-    assert "Number of latest version to keep: 5 versions" in lines
+    assert "Number of latest versions to keep: 5" in lines
     assert not any("week" in line and "weeks" in line for line in lines if "week for" in line)
 
 
@@ -329,7 +204,7 @@ def test_fmt_hypervisor_type_all_values() -> None:
     assert fmt_hypervisor_type(HypervisorType.UNKNOWN)                 == "Unknown"
 
 
-@pytest.mark.parametrize("used,avail,expected", [
+@pytest.mark.parametrize(("used", "avail", "expected"), [
     (453378, 366960877568, "442.8 KB (341.8 GB left)"),
     (453378, None, "442.8 KB"),
 ], ids=["both_values", "only_used"])

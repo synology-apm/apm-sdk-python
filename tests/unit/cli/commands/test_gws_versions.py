@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock
 
 from synology_apm.sdk.enums import (
     ActivityWorkloadType,
@@ -23,7 +22,8 @@ from tests.unit.cli.commands._gws_fixtures import (
     WORKLOAD_UID,
     make_mock_apm,
 )
-from tests.unit.cli.conftest import invoke_cli
+from tests.unit.cli.conftest import assert_usage_error, invoke_cli
+from tests.unit.client_double import make_mock_client
 
 SAMPLE_VERSION = WorkloadVersion(
     version_id="ver-gws-001",
@@ -86,7 +86,6 @@ def test_gws_mail_version_list_passes_offset_to_sdk() -> None:
     assert "26–26 of 26" in result.output  # footer shows correct range
 
 def test_gws_mail_version_list_status_filter_passed_to_sdk() -> None:
-    """version list --status forwards the statuses to list_versions."""
     mock_apm = make_mock_apm()
     mock_apm.gws.workloads.list_versions.return_value = ([SAMPLE_VERSION], 1)
 
@@ -148,11 +147,10 @@ def test_gws_mail_version_list_search_mode() -> None:
     mock_apm.gws.workloads.get_by_name.assert_called_once()
     mock_apm.gws.workloads.list_versions.assert_called_once()
 
-def test_gws_mail_version_list_no_args_shows_help() -> None:
-    result = invoke_cli(AsyncMock(), ["gws", "mail", "version", "list"])
+def test_gws_mail_version_list_no_args_is_usage_error() -> None:
+    result = invoke_cli(make_mock_client(), ["gws", "mail", "version", "list"])
 
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing NAME or --workload-id.")
 
 def test_gws_mail_version_get_direct_mode() -> None:
     """version get --workload-id --namespace --id (direct mode)."""
@@ -222,14 +220,12 @@ def test_gws_mail_version_get_not_found_exits_1() -> None:
 
     assert result.exit_code == 1
 
-def test_gws_mail_version_get_no_args_shows_help() -> None:
-    result = invoke_cli(AsyncMock(), ["gws", "mail", "version", "get"])
+def test_gws_mail_version_get_no_args_is_usage_error() -> None:
+    result = invoke_cli(make_mock_client(), ["gws", "mail", "version", "get"])
 
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing NAME or --workload-id.")
 
 def test_gws_mail_version_get_latest_search_mode() -> None:
-    """version get without --id (search mode) should call get_latest_version()."""
     mock_apm = make_mock_apm()
     mock_apm.gws.workloads.get_latest_version.return_value = SAMPLE_VERSION
     mock_apm.activities.backup.get_by_version.return_value = SAMPLE_ACT
@@ -245,7 +241,6 @@ def test_gws_mail_version_get_latest_search_mode() -> None:
     mock_apm.gws.workloads.list_versions.assert_not_called()
 
 def test_gws_mail_version_get_latest_direct_mode() -> None:
-    """version get without --id (direct mode) should call get_latest_version()."""
     mock_apm = make_mock_apm()
     mock_apm.gws.workloads.get_latest_version.return_value = SAMPLE_VERSION
     mock_apm.activities.backup.get_by_version.return_value = SAMPLE_ACT
@@ -293,10 +288,8 @@ def test_gws_version_get_shows_processed_items() -> None:
     ])
 
     assert result.exit_code == 0, result.output
-    assert "Processed items" in result.output
-    assert "5 succeeded" in result.output
-    assert "2 warning" in result.output
-    assert "0 error" in result.output
+    assert "Processed items:        5 succeeded, 2 warnings, 0 errors" in result.output.splitlines()
+    assert "Actual Capacity Used:   -" in result.output.splitlines()
 
 def test_gws_mail_version_lock_direct_mode() -> None:
     """version lock --workload-id --namespace --id should fetch workload, look up the version, then call lock_version."""
@@ -332,12 +325,10 @@ def test_gws_mail_version_lock_search_mode() -> None:
     mock_apm.gws.workloads.get_version.assert_called_once_with(SAMPLE_WL, "ver-gws-001")
     mock_apm.gws.workloads.lock_version.assert_called_once_with(SAMPLE_VERSION)
 
-def test_gws_mail_version_lock_no_id_shows_help() -> None:
-    """version lock without --id should show help and exit 0."""
-    result = invoke_cli(AsyncMock(), ["gws", "mail", "version", "lock", "alice@gwsdemo.example.com", "-d", DOMAIN_ID])
+def test_gws_mail_version_lock_no_id_is_usage_error() -> None:
+    result = invoke_cli(make_mock_client(), ["gws", "mail", "version", "lock", "alice@gwsdemo.example.com", "-d", DOMAIN_ID])
 
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing --id.")
 
 def test_gws_mail_version_unlock_direct_mode() -> None:
     """version unlock in direct mode should fetch workload, look up the version, then call unlock_version."""
@@ -358,24 +349,22 @@ def test_gws_mail_version_unlock_direct_mode() -> None:
     mock_apm.gws.workloads.get_version.assert_called_once_with(SAMPLE_WL, "ver-gws-001")
     mock_apm.gws.workloads.unlock_version.assert_called_once_with(SAMPLE_VERSION)
 
-def test_gws_mail_version_get_name_and_workload_id_conflict_exits_1() -> None:
-    """version get NAME --workload-id X should print error and exit 1."""
-    result = invoke_cli(AsyncMock(), [
+def test_gws_mail_version_get_name_and_workload_id_conflict_exits_2() -> None:
+    result = invoke_cli(make_mock_client(), [
         "gws", "mail", "version", "get",
         "alice@gwsdemo.example.com", "--workload-id", WORKLOAD_ID,
     ])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "cannot be used" in result.output
 
-def test_gws_mail_version_get_workload_id_without_namespace_exits_1() -> None:
-    """version get --workload-id X (no --namespace) should print error and exit 1."""
-    result = invoke_cli(AsyncMock(), [
+def test_gws_mail_version_get_workload_id_without_namespace_exits_2() -> None:
+    result = invoke_cli(make_mock_client(), [
         "gws", "mail", "version", "get",
         "--workload-id", WORKLOAD_ID,
     ])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "--namespace" in result.output or "requires" in result.output
 
 def test_gws_mail_version_get_shows_log_entries() -> None:
@@ -420,24 +409,22 @@ def test_gws_mail_version_get_shows_log_entries() -> None:
     assert "Logs" in result.output
     assert "Mailbox quota approaching limit" in result.output
 
-def test_gws_mail_version_lock_name_and_workload_id_conflict_exits_1() -> None:
-    """version lock NAME --workload-id X should print error and exit 1."""
-    result = invoke_cli(AsyncMock(), [
+def test_gws_mail_version_lock_name_and_workload_id_conflict_exits_2() -> None:
+    result = invoke_cli(make_mock_client(), [
         "gws", "mail", "version", "lock",
         "alice@gwsdemo.example.com", "--workload-id", WORKLOAD_ID, "--id", "ver-gws-001",
     ])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "cannot be used" in result.output
 
-def test_gws_mail_version_lock_workload_id_without_namespace_exits_1() -> None:
-    """version lock --workload-id X --id V (no --namespace) should print error and exit 1."""
-    result = invoke_cli(AsyncMock(), [
+def test_gws_mail_version_lock_workload_id_without_namespace_exits_2() -> None:
+    result = invoke_cli(make_mock_client(), [
         "gws", "mail", "version", "lock",
         "--workload-id", WORKLOAD_ID, "--id", "ver-gws-001",
     ])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "--namespace" in result.output or "requires" in result.output
 
 

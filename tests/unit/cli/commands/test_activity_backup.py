@@ -20,7 +20,8 @@ from synology_apm.sdk.enums import (
     WorkloadCategory,
 )
 from synology_apm.sdk.models.activity import ActivityLogEntry, BackupActivity
-from tests.unit.cli.conftest import invoke_cli
+from tests.unit.cli.conftest import assert_usage_error, invoke_cli
+from tests.unit.client_double import make_mock_client
 
 SAMPLE_ACT = BackupActivity(
     activity_id="act-uid-001",
@@ -124,7 +125,6 @@ def test_activity_list_table_output(mock_apm: AsyncMock) -> None:
 
 
 def test_activity_list_json_output(mock_apm: AsyncMock) -> None:
-    """activity list --output json should output a JSON array."""
     mock_apm.activities.backup.list.return_value = ([SAMPLE_ACT], 5)
     result = invoke_cli(mock_apm, ["activity", "backup", "list", "--output", "json"])
     assert result.exit_code == 0, result.output
@@ -134,7 +134,6 @@ def test_activity_list_json_output(mock_apm: AsyncMock) -> None:
 
 
 def test_activity_backup_list_csv_output(mock_apm: AsyncMock) -> None:
-    """activity backup list --output csv should output CSV with an activity_id field."""
     mock_apm.activities.backup.list.return_value = ([SAMPLE_ACT], 1)
     result = invoke_cli(mock_apm, ["activity", "backup", "list", "--output", "csv"])
     assert result.exit_code == 0, result.output
@@ -143,25 +142,25 @@ def test_activity_backup_list_csv_output(mock_apm: AsyncMock) -> None:
     assert "act-uid-001" in result.output
 
 
-@pytest.mark.parametrize("status_flags,expected_status", [
+@pytest.mark.parametrize(("status_flags", "expected_status"), [
     (["--status", "backing_up"], [BackupActivityStatus.BACKING_UP]),
     (["--status", "failed", "--status", "partial"], [BackupActivityStatus.FAILED, BackupActivityStatus.PARTIAL]),
 ])
 def test_activity_backup_list_status_filter(mock_apm: AsyncMock, status_flags: list[str], expected_status: list[BackupActivityStatus]) -> None:
     mock_apm.activities.backup.list.return_value = ([SAMPLE_ACT], 5)
-    result = invoke_cli(mock_apm, ["activity", "backup", "list"] + status_flags)
+    result = invoke_cli(mock_apm, ["activity", "backup", "list", *status_flags])
     assert result.exit_code == 0, result.output
     call_kwargs = mock_apm.activities.backup.list.call_args.kwargs
     assert call_kwargs["status"] == expected_status
 
 
-@pytest.mark.parametrize("args,kwarg_name,expected_value", [
+@pytest.mark.parametrize(("args", "kwarg_name", "expected_value"), [
     (["--namespace", "ns-001"], "namespace", ["ns-001"]),
     (["--search", "corp-pc"], "keyword", "corp-pc"),
 ])
 def test_activity_backup_list_string_filter(mock_apm: AsyncMock, args: list[str], kwarg_name: str, expected_value: object) -> None:
     mock_apm.activities.backup.list.return_value = ([SAMPLE_ACT], 5)
-    result = invoke_cli(mock_apm, ["activity", "backup", "list"] + args)
+    result = invoke_cli(mock_apm, ["activity", "backup", "list", *args])
     assert result.exit_code == 0, result.output
     call_kwargs = mock_apm.activities.backup.list.call_args.kwargs
     assert call_kwargs[kwarg_name] == expected_value
@@ -174,14 +173,13 @@ def test_activity_backup_list_string_filter(mock_apm: AsyncMock, args: list[str]
     "--gws-type",
 ], ids=["status", "machine-type", "m365-type", "gws-type"])
 def test_activity_backup_list_invalid_filter_value(mock_apm: AsyncMock, option_flag: str) -> None:
-    """activity backup list with an invalid filter option value should exit with code 1."""
     result = invoke_cli(mock_apm, [
         "activity", "backup", "list", option_flag, "invalid",
     ])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
 
 
-@pytest.mark.parametrize("args,expected_machine_types,expected_m365_types,expected_gws_types", [
+@pytest.mark.parametrize(("args", "expected_machine_types", "expected_m365_types", "expected_gws_types"), [
     (
         ["--machine-type", "vm", "--machine-type", "fs"],
         [MachineWorkloadType.VM, MachineWorkloadType.FS],
@@ -207,9 +205,9 @@ def test_activity_backup_list_workload_type_filter(
     expected_m365_types: list[M365WorkloadType] | None,
     expected_gws_types: list[GWSWorkloadType] | None,
 ) -> None:
-    mock_apm = AsyncMock()
+    mock_apm = make_mock_client()
     mock_apm.activities.backup.list.return_value = ([], 0)
-    result = invoke_cli(mock_apm, ["activity", "backup", "list"] + args)
+    result = invoke_cli(mock_apm, ["activity", "backup", "list", *args])
     assert result.exit_code == 0, result.output
     call_kwargs = mock_apm.activities.backup.list.call_args.kwargs
     assert call_kwargs["machine_types"] == expected_machine_types
@@ -239,11 +237,9 @@ def test_activity_get_with_id_option(mock_apm: AsyncMock) -> None:
     mock_apm.activities.backup.get.assert_called_once_with("act-uid-001")
 
 
-def test_activity_get_without_id_shows_help(mock_apm: AsyncMock) -> None:
-    """activity get without --id should show help and exit with code 0."""
+def test_activity_get_without_id_is_usage_error(mock_apm: AsyncMock) -> None:
     result = invoke_cli(mock_apm, ["activity", "backup", "get"])
-    assert result.exit_code == 0
-    assert "--id" in result.output
+    assert_usage_error(result, "Missing NAME or --id.")
 
 
 def test_activity_get_m365_shows_processed_items(mock_apm: AsyncMock) -> None:
@@ -271,10 +267,8 @@ def test_activity_get_m365_shows_processed_items(mock_apm: AsyncMock) -> None:
     mock_apm.activities.backup.get.return_value = m365_act
     result = invoke_cli(mock_apm, ["activity", "backup", "get", "--id", "act-m365-001"])
     assert result.exit_code == 0, result.output
-    assert "Processed items" in result.output
-    assert "5 succeeded" in result.output
-    assert "2 warning" in result.output
-    assert "1 error" in result.output
+    assert "Processed items:        5 succeeded, 2 warnings, 1 error" in result.output.splitlines()
+    assert "Actual Capacity Used:   -" in result.output.splitlines()
 
 
 def test_activity_get_machine_no_processed_items(mock_apm: AsyncMock) -> None:
@@ -297,7 +291,6 @@ def test_activity_cancel_with_yes_flag(mock_apm: AsyncMock) -> None:
 
 
 def test_activity_cancel_not_found_exits_error(mock_apm: AsyncMock) -> None:
-    """activity cancel should exit with code 1 when the activity is not found."""
     mock_apm.activities.backup.list.return_value = ([], 5)  # no running activities
     result = invoke_cli(mock_apm, [
         "activity", "backup", "cancel", "--id", "nonexistent", "--yes",
@@ -345,7 +338,6 @@ def test_activity_backup_list_yaml_output(mock_apm: AsyncMock) -> None:
 
 
 def test_activity_backup_list_apm_error_exits_with_code_1(mock_apm: AsyncMock) -> None:
-    """activity backup list should exit with code 1 when the SDK raises ResourceNotFoundError."""
     from synology_apm.sdk.exceptions import ResourceNotFoundError
 
     mock_apm.activities.backup.list.side_effect = ResourceNotFoundError(
@@ -416,11 +408,9 @@ def test_activity_backup_get_json_includes_backup_scope_and_verify_status(mock_a
     assert data["log_entries"][1]["message"] == "One item skipped"
 
 
-def test_activity_backup_cancel_without_id_shows_help(mock_apm: AsyncMock) -> None:
-    """activity backup cancel without --id should show help and exit with code 0."""
+def test_activity_backup_cancel_without_id_is_usage_error(mock_apm: AsyncMock) -> None:
     result = invoke_cli(mock_apm, ["activity", "backup", "cancel"])
-    assert result.exit_code == 0
-    assert "--id" in result.output
+    assert_usage_error(result, "Missing --id.")
 
 
 def test_activity_backup_cancel_confirmation_shows_items_processed(mock_apm: AsyncMock) -> None:
@@ -434,7 +424,6 @@ def test_activity_backup_cancel_confirmation_shows_items_processed(mock_apm: Asy
 
 
 def test_activity_backup_list_history_flag_passes_history_true(mock_apm: AsyncMock) -> None:
-    """activity backup list --history should pass history=True to the SDK."""
     mock_apm.activities.backup.list.return_value = ([SAMPLE_ACT], 1)
     result = invoke_cli(mock_apm, ["activity", "backup", "list", "--history"])
     assert result.exit_code == 0, result.output
@@ -452,7 +441,6 @@ def test_activity_backup_list_default_mode_is_ongoing(mock_apm: AsyncMock) -> No
 
 
 def test_activity_backup_list_offset_passed_to_sdk(mock_apm: AsyncMock) -> None:
-    """activity backup list --offset 50 should pass offset=50 to the SDK."""
     mock_apm.activities.backup.list.return_value = ([SAMPLE_ACT], 100)
     result = invoke_cli(mock_apm, ["activity", "backup", "list", "--offset", "50"])
     assert result.exit_code == 0, result.output
@@ -481,7 +469,6 @@ def test_activity_backup_cancel_uses_recent_mode_without_status_filter(mock_apm:
 
 
 def test_activity_backup_list_history_empty_does_not_show_ongoing_message(mock_apm: AsyncMock) -> None:
-    """activity backup list --history with empty result should NOT show the 'No ongoing' message."""
     mock_apm.activities.backup.list.return_value = ([], 0)
     result = invoke_cli(mock_apm, ["activity", "backup", "list", "--history"])
     assert result.exit_code == 0, result.output
@@ -505,3 +492,28 @@ def test_activity_backup_list_page_all_combines_pages(mock_apm: AsyncMock, monke
     assert "Showing 2 of 2" in result.output
     assert mock_apm.activities.backup.list.call_args_list[0].kwargs["offset"] == 0
     assert mock_apm.activities.backup.list.call_args_list[1].kwargs["offset"] == 1
+
+
+def test_backup_cancel_finds_activity_on_the_second_page(mock_apm: AsyncMock) -> None:
+    others = [dataclasses.replace(RUNNING_ACT, activity_id=f"other-{i}") for i in range(500)]
+    mock_apm.activities.backup.list.side_effect = [(others, 501), ([RUNNING_ACT], 501)]
+
+    result = invoke_cli(mock_apm, ["activity", "backup", "cancel", "--id", RUNNING_ACT.activity_id, "--yes"])
+
+    assert result.exit_code == 0, result.output
+    assert [c.kwargs for c in mock_apm.activities.backup.list.await_args_list] == [
+        {"limit": 500, "offset": 0}, {"limit": 500, "offset": 500},
+    ]
+    mock_apm.activities.backup.cancel.assert_awaited_once_with(RUNNING_ACT)
+
+
+def test_backup_cancel_reports_not_found_after_the_last_page(mock_apm: AsyncMock) -> None:
+    others = [dataclasses.replace(RUNNING_ACT, activity_id=f"other-{i}") for i in range(501)]
+    mock_apm.activities.backup.list.side_effect = [(others[:500], 501), (others[500:], 501)]
+
+    result = invoke_cli(mock_apm, ["activity", "backup", "cancel", "--id", RUNNING_ACT.activity_id, "--yes"])
+
+    assert result.exit_code == 1
+    assert "Running activity not found, or it has already completed." in result.stderr
+    assert mock_apm.activities.backup.list.await_count == 2
+    mock_apm.activities.backup.cancel.assert_not_awaited()

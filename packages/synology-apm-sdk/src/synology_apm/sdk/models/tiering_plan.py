@@ -6,13 +6,13 @@ from datetime import time
 from typing import Any
 
 from ..enums import CopyReason, VersionCopyStatus
-from ._shared import auto_to_dict
+from ._base import _Model
 from .location import LocationInfo
 from .remote_storage import RemoteStorage
 
 
 @dataclass(frozen=True)
-class TieringStatus:
+class TieringStatus(_Model):
     """Tiering operation status for a Tiering Plan or backup server.
 
     Attributes:
@@ -30,13 +30,9 @@ class TieringStatus:
     pending_version_count: int = 0
     remaining_bytes: int | None = None
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(self)
-
 
 @dataclass(frozen=True)
-class TieringPlan:
+class TieringPlan(_Model):
     """Tiering plan configuration for moving backup versions to remote storage.
 
     Attributes:
@@ -61,13 +57,11 @@ class TieringPlan:
     tiering_status: TieringStatus | None = None
     run_schedule_by_controller_time: bool = False
 
-    def to_dict(self) -> dict[str, Any]:
-        """Return a JSON-safe dict representation."""
-        return auto_to_dict(
-            self,
-            exclude=frozenset({"daily_check_time"}),
-            extra={"daily_check_time": f"{self.daily_check_time.hour:02d}:{self.daily_check_time.minute:02d}"},
-        )
+    _dict_exclude = frozenset({"daily_check_time"})
+
+    def _dict_extra(self) -> dict[str, Any]:
+        # Excluded and added back so that it keeps its place at the end of the output.
+        return {"daily_check_time": self.daily_check_time}
 
 
 @dataclass(frozen=True)

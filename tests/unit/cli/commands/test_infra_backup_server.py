@@ -13,7 +13,8 @@ from synology_apm.sdk.exceptions import InvalidOperationError
 from synology_apm.sdk.models.backup_server import BackupServer
 from synology_apm.sdk.models.location import LocationInfo
 from synology_apm.sdk.models.tiering_plan import TieringPlan, TieringStatus
-from tests.unit.cli.conftest import invoke_cli
+from tests.unit.cli.conftest import assert_usage_error, invoke_cli
+from tests.unit.client_double import make_mock_client
 
 SAMPLE_SERVER = BackupServer(
     backup_server_id="bs-001",
@@ -131,7 +132,6 @@ def test_server_list_table_output(mock_apm: AsyncMock) -> None:
 
 
 def test_server_list_json_output(mock_apm: AsyncMock) -> None:
-    """server list --output json should output a JSON array."""
     mock_apm.backup_servers.list.return_value = ([SAMPLE_SERVER], 5)
 
     result = invoke_cli(mock_apm, ["infra", "server", "list", "--output", "json"])
@@ -143,7 +143,6 @@ def test_server_list_json_output(mock_apm: AsyncMock) -> None:
 
 
 def test_server_list_csv_output(mock_apm: AsyncMock) -> None:
-    """infra server list --output csv should output CSV with a backup_server_id field."""
     mock_apm.backup_servers.list.return_value = ([SAMPLE_SERVER], 5)
 
     result = invoke_cli(mock_apm, ["infra", "server", "list", "--output", "csv"])
@@ -155,7 +154,6 @@ def test_server_list_csv_output(mock_apm: AsyncMock) -> None:
 
 
 def test_server_list_shows_ip_by_default(mock_apm: AsyncMock) -> None:
-    """server list (without --verbose) should show the IP field by default."""
     mock_apm.backup_servers.list.return_value = ([SAMPLE_SERVER], 5)
 
     result = invoke_cli(mock_apm, ["infra", "server", "list"], env={"COLUMNS": "300"})
@@ -166,7 +164,6 @@ def test_server_list_shows_ip_by_default(mock_apm: AsyncMock) -> None:
 
 
 def test_server_list_verbose_shows_description_server_id_and_namespace(mock_apm: AsyncMock) -> None:
-    """server list --verbose should additionally show Description, Server ID, and Namespace columns."""
     described_server = BackupServer(
         backup_server_id="bs-001",
         namespace="ns-001",
@@ -200,7 +197,6 @@ def test_server_list_verbose_shows_description_server_id_and_namespace(mock_apm:
 
 
 def test_server_list_verbose_empty_description_shows_dash(mock_apm: AsyncMock) -> None:
-    """server list --verbose should show '-' in Description column when description is empty."""
     mock_apm.backup_servers.list.return_value = ([SAMPLE_SERVER], 5)
 
     result = invoke_cli(mock_apm, ["infra", "server", "list", "--verbose"], env={"COLUMNS": "300"})
@@ -210,7 +206,6 @@ def test_server_list_verbose_empty_description_shows_dash(mock_apm: AsyncMock) -
 
 
 def test_server_get_shows_description(mock_apm: AsyncMock) -> None:
-    """server get should display the Description field."""
     described_server = BackupServer(
         backup_server_id="bs-001",
         namespace="ns-001",
@@ -238,7 +233,6 @@ def test_server_get_shows_description(mock_apm: AsyncMock) -> None:
 
 
 def test_server_get_empty_description_shows_dash(mock_apm: AsyncMock) -> None:
-    """server get should display '-' when description is empty."""
     mock_apm.backup_servers.get.return_value = SAMPLE_SERVER
 
     result = invoke_cli(mock_apm, ["infra", "server", "get", "--id", "bs-001"])
@@ -264,7 +258,6 @@ def test_server_get_direct_mode_table_output(mock_apm: AsyncMock) -> None:
 
 
 def test_server_get_direct_mode_json_output(mock_apm: AsyncMock) -> None:
-    """server get --id --output json should output a JSON object."""
     mock_apm.backup_servers.get.return_value = SAMPLE_SERVER
 
     result = invoke_cli(mock_apm, ["infra", "server", "get", "--id", "bs-001", "--output", "json"])
@@ -304,19 +297,16 @@ def test_server_get_search_mode_not_found(mock_apm: AsyncMock) -> None:
     assert result.exit_code == 1
 
 
-def test_server_get_no_args_shows_help() -> None:
-    """server get (no arguments) should show help and exit 0."""
-    result = invoke_cli(AsyncMock(), ["infra", "server", "get"])
+def test_server_get_no_args_is_usage_error() -> None:
+    result = invoke_cli(make_mock_client(), ["infra", "server", "get"])
 
-    assert result.exit_code == 0
-    assert "Usage" in result.output
+    assert_usage_error(result, "Missing NAME or --id.")
 
 
 def test_server_get_id_and_name_conflict() -> None:
-    """Providing both <name> and --id should return exit 1."""
-    result = invoke_cli(AsyncMock(), ["infra", "server", "get", "apm-server-01", "--id", "bs-001"])
+    result = invoke_cli(make_mock_client(), ["infra", "server", "get", "apm-server-01", "--id", "bs-001"])
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
 
 
 def test_server_get_shows_storage_usage_and_data_reduction(mock_apm: AsyncMock) -> None:
@@ -327,7 +317,7 @@ def test_server_get_shows_storage_usage_and_data_reduction(mock_apm: AsyncMock) 
 
     assert result.exit_code == 0, result.output
     assert "Storage Usage" in result.output
-    assert "Used:" in result.output           # new label (was "Backup:")
+    assert "Used:" in result.output
     assert "(30%)" in result.output           # 3 / 10 TiB = 30%, shown inline after used bytes
     assert "Data Reduction Summary" in result.output
     assert "60.0%" in result.output           # 10 GiB transfer, 4 GiB used → 60% saved
@@ -345,7 +335,6 @@ def test_server_list_shows_healthy_status(mock_apm: AsyncMock) -> None:
 
 
 def test_server_list_nas_shows_abb_system_version(mock_apm: AsyncMock) -> None:
-    """NAS server list should display the ABB system version."""
     mock_apm.backup_servers.list.return_value = ([NAS_SERVER], 5)
 
     result = invoke_cli(mock_apm, ["infra", "server", "list"], env={"COLUMNS": "300"})
@@ -357,7 +346,6 @@ def test_server_list_nas_shows_abb_system_version(mock_apm: AsyncMock) -> None:
 
 
 def test_server_list_empty_system_version_shows_dash(mock_apm: AsyncMock) -> None:
-    """A server with no system version should display '-' in the System Version column."""
     mock_apm.backup_servers.list.return_value = ([NO_STORAGE_SERVER], 5)
 
     result = invoke_cli(mock_apm, ["infra", "server", "list"], env={"COLUMNS": "300"})
@@ -378,45 +366,44 @@ def test_server_list_no_storage_shows_dash(mock_apm: AsyncMock) -> None:
     assert "- / -" not in result.output
 
 
-@pytest.mark.parametrize("status_flags,expected_filter", [
+@pytest.mark.parametrize(("status_flags", "expected_filter"), [
     (["--status", "healthy"], [ServerStatus.HEALTHY]),
     (["--status", "healthy", "--status", "disconnected"], [ServerStatus.HEALTHY, ServerStatus.DISCONNECTED]),
     ([], None),
 ])
 def test_server_list_status_filter_passes_to_sdk(mock_apm: AsyncMock, status_flags: list[str], expected_filter: list[ServerStatus] | None) -> None:
     mock_apm.backup_servers.list.return_value = ([SAMPLE_SERVER], 5)
-    result = invoke_cli(mock_apm, ["infra", "server", "list"] + status_flags)
+    result = invoke_cli(mock_apm, ["infra", "server", "list", *status_flags])
     assert result.exit_code == 0, result.output
     mock_apm.backup_servers.list.assert_called_once_with(
         keyword=None, status_filter=expected_filter, type_filter=None, limit=25, offset=0,
     )
 
 
-@pytest.mark.parametrize("type_flags,expected_filter", [
+@pytest.mark.parametrize(("type_flags", "expected_filter"), [
     (["--type", "dp"], [BackupServerType.DP]),
     (["--type", "nas"], [BackupServerType.NAS]),
     (["--type", "dp", "--type", "nas"], [BackupServerType.DP, BackupServerType.NAS]),
 ])
 def test_server_list_type_filter_passes_to_sdk(mock_apm: AsyncMock, type_flags: list[str], expected_filter: list[BackupServerType]) -> None:
     mock_apm.backup_servers.list.return_value = ([SAMPLE_SERVER], 5)
-    result = invoke_cli(mock_apm, ["infra", "server", "list"] + type_flags)
+    result = invoke_cli(mock_apm, ["infra", "server", "list", *type_flags])
     assert result.exit_code == 0, result.output
     mock_apm.backup_servers.list.assert_called_once_with(
         keyword=None, status_filter=None, type_filter=expected_filter, limit=25, offset=0,
     )
 
 
-@pytest.mark.parametrize("option_flag,invalid_value", [
+@pytest.mark.parametrize(("option_flag", "invalid_value"), [
     ("--status", "nope"),
     ("--type", "cloud"),
 ], ids=["status", "type"])
-def test_server_list_invalid_filter_value_exits_1(mock_apm: AsyncMock, option_flag: str, invalid_value: str) -> None:
-    """infra server list with an invalid --status/--type value should exit 1 with a
-    styled error, not Click's native UsageError (exit 2) — regression test for the
-    native-Enum-binding -> parse_enum_list() migration."""
+def test_server_list_invalid_filter_value(mock_apm: AsyncMock, option_flag: str, invalid_value: str) -> None:
+    """infra server list with an invalid --status/--type value exits with a styled error, not Click's
+    native UsageError."""
     result = invoke_cli(mock_apm, ["infra", "server", "list", option_flag, invalid_value])
-    assert result.exit_code == 1, result.output
-    assert "Unsupported" in result.output
+    assert result.exit_code == 2, result.output
+    assert f"✗ Unsupported {option_flag} value: {invalid_value}" in result.output
     mock_apm.backup_servers.list.assert_not_called()
 
 
@@ -499,7 +486,6 @@ TIERING_SERVER = BackupServer(
 
 
 def test_server_list_shows_tiering_plan_name(mock_apm: AsyncMock) -> None:
-    """server list should show the tiering plan name in the Tiering Plan column."""
     mock_apm.backup_servers.list.return_value = ([TIERING_SERVER], 1)
 
     result = invoke_cli(mock_apm, ["infra", "server", "list"], env={"COLUMNS": "300"})
@@ -510,7 +496,6 @@ def test_server_list_shows_tiering_plan_name(mock_apm: AsyncMock) -> None:
 
 
 def test_server_list_shows_dash_for_no_tiering_plan(mock_apm: AsyncMock) -> None:
-    """server list should show '-' in the Tiering Plan column when no plan is assigned."""
     mock_apm.backup_servers.list.return_value = ([SAMPLE_SERVER], 1)
 
     result = invoke_cli(mock_apm, ["infra", "server", "list"], env={"COLUMNS": "300"})
@@ -533,7 +518,6 @@ def test_server_get_shows_tiering_plan_section(mock_apm: AsyncMock) -> None:
 
 
 def test_server_get_shows_not_configured_when_no_tiering_plan(mock_apm: AsyncMock) -> None:
-    """server get should display 'Not configured' when no tiering plan is assigned."""
     mock_apm.backup_servers.get.return_value = SAMPLE_SERVER
 
     result = invoke_cli(mock_apm, ["infra", "server", "get", "--id", "bs-001"])
@@ -580,7 +564,6 @@ SECONDARY_SERVER = BackupServer(
 
 
 def test_server_list_shows_primary_badge_in_name_for_primary_server(mock_apm: AsyncMock) -> None:
-    """Server with role=PRIMARY should show '(Primary)' badge next to the name."""
     mock_apm.backup_servers.list.return_value = ([SAMPLE_SERVER], 1)
 
     result = invoke_cli(mock_apm, ["infra", "server", "list"], env={"COLUMNS": "300"})
@@ -592,7 +575,6 @@ def test_server_list_shows_primary_badge_in_name_for_primary_server(mock_apm: As
 
 
 def test_server_list_shows_secondary_badge_in_name_for_secondary_server(mock_apm: AsyncMock) -> None:
-    """Server with role=SECONDARY should show '(Secondary)' badge next to the name."""
     mock_apm.backup_servers.list.return_value = ([SECONDARY_SERVER], 1)
 
     result = invoke_cli(mock_apm, ["infra", "server", "list"], env={"COLUMNS": "300"})
@@ -662,7 +644,6 @@ def test_server_list_page_all_combines_pages(mock_apm: AsyncMock, monkeypatch: p
 
 
 def test_server_list_shows_tiering_status_in_progress(mock_apm: AsyncMock) -> None:
-    """server list should show Tiering Status column with IN_PROGRESS for a server with active tiering."""
     server = dataclasses.replace(
         TIERING_SERVER,
         tiering_status=TieringStatus(
@@ -680,7 +661,6 @@ def test_server_list_shows_tiering_status_in_progress(mock_apm: AsyncMock) -> No
 
 
 def test_server_list_shows_dash_when_no_tiering_status(mock_apm: AsyncMock) -> None:
-    """server list should show '-' in Tiering Status column when tiering_status is None."""
     mock_apm.backup_servers.list.return_value = ([SAMPLE_SERVER], 1)
 
     result = invoke_cli(mock_apm, ["infra", "server", "list"], env={"COLUMNS": "300"})
@@ -705,12 +685,11 @@ def test_server_get_shows_tiering_status_with_pending_and_reason(mock_apm: Async
 
     assert result.exit_code == 0, result.output
     assert "Tiering Status" in result.output
-    assert "5 version(s) pending" in result.output
+    assert "5 versions pending" in result.output
     assert "disconnected" in result.output.lower()
 
 
 def test_server_get_no_tiering_status_block_when_not_configured(mock_apm: AsyncMock) -> None:
-    """server get should not show Tiering Status when no tiering plan is configured."""
     mock_apm.backup_servers.get.return_value = SAMPLE_SERVER
 
     result = invoke_cli(mock_apm, ["infra", "server", "get", "--id", "bs-001"])
@@ -741,7 +720,6 @@ def test_server_change_plan_search_mode_apply(mock_apm: AsyncMock) -> None:
 
 
 def test_server_change_plan_search_mode_remove(mock_apm: AsyncMock) -> None:
-    """change-plan --remove calls change_tiering_plan with plan=None."""
     mock_apm.backup_servers.get_by_name.return_value = SAMPLE_SERVER
     mock_apm.backup_servers.change_tiering_plan.return_value = None
 
@@ -818,22 +796,20 @@ def test_server_change_plan_remove_shows_warning(mock_apm: AsyncMock) -> None:
 
 
 def test_server_change_plan_error_both_plan_and_remove() -> None:
-    """Providing both --plan and --remove exits with code 1."""
+    """Providing both --plan and --remove exits with code 2, as providing neither does."""
     result = invoke_cli(
-        AsyncMock(),
+        make_mock_client(),
         ["infra", "server", "change-plan", "apm-server-01", "--plan", "foo", "--remove"],
     )
 
-    assert result.exit_code == 1
-    assert "--plan and --remove are mutually exclusive" in result.output
+    assert result.exit_code == 2
+    assert result.stderr == "✗ --plan and --remove are mutually exclusive\n"
 
 
 def test_server_change_plan_error_neither_plan_nor_remove() -> None:
-    """Providing neither --plan nor --remove shows help."""
-    result = invoke_cli(AsyncMock(), ["infra", "server", "change-plan", "apm-server-01"])
+    result = invoke_cli(make_mock_client(), ["infra", "server", "change-plan", "apm-server-01"])
 
-    assert result.exit_code == 0
-    assert "Usage:" in result.output
+    assert_usage_error(result, "Specify --plan or --remove.")
 
 
 def test_server_change_plan_nas_server_propagates_invalid_operation(mock_apm: AsyncMock) -> None:
@@ -852,3 +828,18 @@ def test_server_change_plan_nas_server_propagates_invalid_operation(mock_apm: As
     )
 
     assert result.exit_code == 1
+
+
+def test_server_get_empty_values_show_dash(mock_apm: AsyncMock) -> None:
+    """Model, IP, serial and the tiering destination's endpoint print "-" when the server reports none."""
+    mock_apm.backup_servers.get_by_name.return_value = dataclasses.replace(
+        SAMPLE_SERVER, model="", hostname="", serial="", tiering_plan_name="30-Day Tiering",
+        tiering_plan_destination=LocationInfo(
+            is_remote_storage=True, identifier="rs-001", name="DSM-Storage", endpoint="", vault=None,
+        ),
+    )
+    result = invoke_cli(mock_apm, ["infra", "server", "get", "apm-server-01"])
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    for line in ("Model:          -", "IP:             -", "Serial:         -", "  Endpoint:     -"):
+        assert line in lines

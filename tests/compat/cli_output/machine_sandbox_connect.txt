@@ -1,0 +1,45 @@
+=== default
+$ synology-apm-cli machine sandbox connect prod-server-01
+exit code: 0
+--- stdout
+https://apm.corp.com/console?token=example
+--- stderr
+⚠ Single-use link with no sign-in: open it now and don't share it. The console can take a moment to appear.
+
+=== direct
+$ synology-apm-cli machine sandbox connect --id sandbox
+exit code: 0
+--- stdout
+https://apm.corp.com/console?token=example
+--- stderr
+⚠ Single-use link with no sign-in: open it now and don't share it. The console can take a moment to appear.
+
+=== no arguments
+$ synology-apm-cli machine sandbox connect
+exit code: 2
+--- stderr
+Usage: synology-apm-cli machine sandbox connect [OPTIONS] [name]
+Try 'synology-apm-cli machine sandbox connect -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --id.                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli machine sandbox connect vm-web-01 --id vm
+exit code: 2
+--- stderr
+✗ NAME and --id are mutually exclusive
+
+=== no sandbox
+$ synology-apm-cli machine sandbox connect vm-web-01
+exit code: 1
+--- stderr
+✗ vm-web-01 has no ongoing sandbox.
+
+=== several sandboxes
+$ synology-apm-cli machine sandbox connect prod-server-01
+exit code: 1
+--- stderr
+✗ prod-server-01 has 2 ongoing sandboxes; choose one with --id:
+  rst-uid-001  drill-01
+  123e4567-e89b-12d3-a456-426614174096  -

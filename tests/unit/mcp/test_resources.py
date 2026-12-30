@@ -16,13 +16,8 @@ import pytest
 from fastmcp import Client, FastMCP
 
 from synology_apm.sdk import SiteInfo, SiteStorageStats, WorkloadUsageSummary
-from tests.unit.mcp.conftest import (
-    make_backup_server,
-    make_m365_tenant_info,
-    make_protection_plan,
-    make_retirement_plan,
-    make_tiering_plan,
-)
+from tests.unit.factories import make_backup_server, make_m365_tenant_info, make_retirement_plan
+from tests.unit.mcp.conftest import make_protection_plan, make_tiering_plan
 
 
 def _make_site_info() -> SiteInfo:

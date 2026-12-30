@@ -1,0 +1,109 @@
+=== default
+$ synology-apm-cli machine sandbox screenshot prod-server-01 --filename screen.png
+exit code: 0
+--- stdout
+✓ Screenshot saved: screen.png
+
+=== direct
+$ synology-apm-cli machine sandbox screenshot --id sandbox --filename screen.png
+exit code: 0
+--- stdout
+✓ Screenshot saved: screen.png
+
+=== no arguments
+$ synology-apm-cli machine sandbox screenshot
+exit code: 2
+--- stderr
+Usage: synology-apm-cli machine sandbox screenshot [OPTIONS] [name]
+Try 'synology-apm-cli machine sandbox screenshot -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing NAME or --id.                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== name and id
+$ synology-apm-cli machine sandbox screenshot vm-web-01 --id vm
+exit code: 2
+--- stderr
+✗ NAME and --id are mutually exclusive
+
+=== no sandbox
+$ synology-apm-cli machine sandbox screenshot vm-web-01 --filename screen.png
+exit code: 1
+--- stderr
+✗ vm-web-01 has no ongoing sandbox.
+
+=== several sandboxes
+$ synology-apm-cli machine sandbox screenshot prod-server-01 --filename screen.png
+exit code: 1
+--- stderr
+✗ prod-server-01 has 2 ongoing sandboxes; choose one with --id:
+  rst-uid-001  drill-01
+  123e4567-e89b-12d3-a456-426614174096  -
+
+=== no file
+$ synology-apm-cli machine sandbox screenshot prod-server-01
+exit code: 2
+--- stderr
+Usage: synology-apm-cli machine sandbox screenshot [OPTIONS] [name]
+Try 'synology-apm-cli machine sandbox screenshot -h' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────────────────────────╮
+│ Missing --filename.                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== keys and delay
+$ synology-apm-cli machine sandbox screenshot prod-server-01 --filename screen.png --press shift --press enter --delay 5
+exit code: 0
+--- stdout
+✓ Screenshot saved: screen.png
+
+=== unknown key
+$ synology-apm-cli machine sandbox screenshot prod-server-01 --filename screen.png --press hyper
+exit code: 2
+--- stderr
+✗ Unsupported --press value: hyper (available: enter, esc, space, tab, backspace, up, down, left, right, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, shift, ctrl_alt_delete)
+
+=== delay without keys
+$ synology-apm-cli machine sandbox screenshot prod-server-01 --filename screen.png --delay 5
+exit code: 2
+--- stderr
+✗ --delay applies only with --press
+
+=== file exists, answered yes
+$ synology-apm-cli machine sandbox screenshot prod-server-01 --filename screen.png
+input: "y\n"
+exit code: 0
+--- stdout
+Overwrite? [y/N]: y
+✓ Screenshot saved: screen.png
+--- stderr
+! File already exists: screen.png
+
+=== file exists, answered no
+$ synology-apm-cli machine sandbox screenshot prod-server-01 --filename screen.png
+input: "n\n"
+exit code: 4
+--- stdout
+Overwrite? [y/N]: n
+--- stderr
+! File already exists: screen.png
+
+Cancelled.
+
+=== file exists, no input
+$ synology-apm-cli --no-input machine sandbox screenshot prod-server-01 --filename screen.png
+exit code: 1
+--- stderr
+✗ File already exists: screen.png
+  Pass --yes to overwrite it when using --no-input.
+
+=== file exists, yes
+$ synology-apm-cli machine sandbox screenshot prod-server-01 --filename screen.png --yes
+exit code: 0
+--- stdout
+✓ Screenshot saved: screen.png
+
+=== missing directory
+$ synology-apm-cli machine sandbox screenshot prod-server-01 --filename missing/screen.png
+exit code: 1
+--- stderr
+✗ Could not write missing/screen.png: No such file or directory

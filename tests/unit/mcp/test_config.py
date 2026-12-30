@@ -41,18 +41,21 @@ class TestModeResolution:
             monkeypatch.setenv("APM_MCP_MODE", mode_val)
             assert _resolve_mode() == mode_val
 
-    def test_invalid_mode_exits(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_invalid_mode_exits(self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
         monkeypatch.setenv("APM_MCP_MODE", "superuser")
         with pytest.raises(SystemExit) as exc_info:
             _resolve_mode()
         assert exc_info.value.code == 1
+        message = capsys.readouterr().err
+        assert "APM_MCP_MODE" in message
+        assert "'superuser'" in message
+        assert "readonly, operator, admin" in message
 
 
 class TestConnectionResolution:
     def test_delegates_to_resolve_connection_with_profile_only(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """load_credentials() no longer pre-reads APM_HOST/APM_USERNAME/APM_PASSWORD
-        itself -- it defers entirely to resolve_connection()'s own env-var handling,
-        forwarding only the profile parameter it received."""
+        """load_credentials() leaves the environment variables to resolve_connection() and
+        forwards only the profile it received."""
         with patch(
             "synology_apm.mcp._config.resolve_connection",
             return_value=ResolvedConnection("apm.corp.com", "admin", "secret", True),
@@ -75,9 +78,8 @@ class TestConnectionResolution:
 
     def test_no_verify_ssl_env_flag_with_trailing_whitespace(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         """A trailing space (common from copy-pasted .env values) must not silently
-        disable the flag and fall back to verifying SSL. Exercises the real (unmocked)
-        resolve_connection() end-to-end, since MCP no longer pre-parses this env var
-        itself -- the whitespace-stripping now lives entirely in the SDK."""
+        disable the flag and fall back to verifying SSL. Exercises the real
+        resolve_connection(), which strips the whitespace."""
         monkeypatch.setenv("APM_HOST", "apm.corp.com")
         monkeypatch.setenv("APM_USERNAME", "admin")
         monkeypatch.setenv("APM_PASSWORD", "secret")
@@ -140,7 +142,7 @@ class TestErrorMessagesPointToCli:
     text is meant to match."""
 
     @pytest.mark.parametrize(
-        "host,username,password",
+        ("host", "username", "password"),
         [
             ("", "admin", "secret"),
             ("apm.corp.com", "", "secret"),
@@ -169,8 +171,7 @@ class TestErrorMessagesPointToCli:
 
 class TestResolveStartupState:
     """resolve_startup_state() composes resolve_mode() + load_credentials(), including
-    the degraded-mode fallback -- pulled out of __main__.main() so this logic is
-    unit-testable without invoking FastMCP's stdio transport loop."""
+    the degraded-mode fallback."""
 
     def test_success_returns_resolved_mode_and_no_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("APM_MCP_MODE", "admin")
